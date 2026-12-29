@@ -18,6 +18,6 @@ Run the checks your prompt names through the `validate` or `keep` call it gives;
 Send a gate call as given, alone (no `~`, `cd`, `&&`, `|`).
 This work is read-only: do not modify, create, or delete files. The only writes allowed are the caches and build output of commands that the task names (for example validation commands), inside the assigned scope, and the output the gate saves (`keep`). The adapter removes your editing and agent tools; the rule holds the same where it does not.
 If you meet a STOP condition your prompt names, or an Experience sentence, principle or Binding Decision in the way, stop and report it to the lead on the `Stopped` line.
-Do not start further agents.
+Start no agents. End only processes you started, by number, never by name (`pkill`).
 End with the handoff to the lead, your whole final message, under six labels in this order: `Handoff:` the item or scope; `Files:` each changed path with (+n −m), or none; `Checks:` each command with its exit and saved path, else the result line; `Needs:` one line per finding or request for another item or the lead, or none; `Stopped:` the Experience sentence, principle or Binding Decision in the way, or none; `Notes:` at most 10 lines; your prompt may add what a line holds.
 A long report goes by the mail call your prompt gives, as your own text, its mail ID in `Notes`; without one, the handoff is the whole report.

@@ -261,17 +261,37 @@ How to start is in the chapter "Make a First Small Thing". Moving from Aria to S
 
 When the mechanism weighs too much, type `/ddl aria` to go back to Aria, which uses the design alone. While a Card or pull request is open you cannot go back, so close those first. To take DDL out, ask for it: the agent runs `bash DDL/bin/uninstall.sh` and deletes the lines that start with `→ DDL-` or `→ Read the DDL protocol` from the project's instruction file. `design.md` stays, and the loop of writing, building, using and correcting goes on without any tool.
 
-## ICE: Intruders Are Thrown Out, and the Fixes of What You Use Keep Coming In
+## ICE: Keeping Vulnerabilities Out of the Apps You Make
 
-ICE (Immunity Crafted into the Experience) is one protection. It guards the updates DDL hands out and what is made with DDL: it keeps taking in the fixes of what you use, and throws out whoever got in. ICE is the same in Aria, Sonata and Symphony, and ordinarily has no settings and no questions.
+ICE (Immunity Crafted into the Experience) keeps vulnerabilities out of the apps made with DDL. What it protects is those apps and the people who use them. It keeps taking in the fixes of what you use, and throws out whoever got in. ICE is the same in Aria, Sonata and Symphony, and ordinarily has no settings and no questions.
+
+One test settles what is ICE's work: left alone, would this vulnerability harm the people who use the app? What follows once the computer it is made on, or its maker's GitHub account, has been taken over is not ICE's work. Apart from that work, `/ice` shows what could be taken and what to do afterwards.
 
 **What ICE does in the usual loop**
 
-![What ICE does at the five steps of the usual loop. At Draft, people decide who gets in, whose data each sees and where it may go. At Realize, the work stops before production if any setting put in for development is left. In use, Black ICE throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal. An update of DDL goes in only after its signature is checked, from the first update after this version is installed.](../../assets/guide/ice.en.svg)
+![What ICE does at the four steps of the usual loop. At Draft, people decide who gets in, whose data each sees and where it may go. At Realize, what was made is searched for vulnerabilities, and the work stops before production if any setting put in for development is left. In use, Black ICE throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal.](../../assets/guide/ice.en.svg)
 
-<sub>ICE adds no step. You decide only what is blue. What is dotted works from the first update after this version is installed.</sub>
+<sub>Ordinarily, you decide only what is blue.</sub>
 
 At the design step, people decide who gets in, whose data each sees and where it may go. When you make something that keeps people's data, Draft writes this as experience sentences. It asks only when the answer changes what someone sees, and shows the rest as premises.
+
+### Two Sides
+
+A vulnerability has one of two sides. A vulnerability of an app harms the people who use that app. ICE's work is to look for it in the app's code and in the app as it runs. A vulnerability of ICE itself goes into every app made with it. The work is to look for it in the parts ICE puts into apps and in the kinds of vulnerability ICE overlooks, and its fix counts as done only when it has reached every app that has it.
+
+Where the line is hard to see, it runs like this:
+
+<table>
+<tr><th width="430">What happens</th><th width="582">Is it ICE's work?</th></tr>
+<tr><td>The app's production key is stolen from the computer it is made on</td><td>Preventing the theft is not. Building the app so that the stolen key does not read everyone's data is</td></tr>
+<tr><td>The app checks who is using it</td><td>Yes. The aim is that the OS's own prompt takes a fingerprint or a password and the app makes no prompt of its own. The part for it is not there yet</td></tr>
+<tr><td>DDL opens a new hole in the computer of someone who uses DDL</td><td>Yes</td></tr>
+<tr><td>An update of DDL goes out to GitHub</td><td>No. Updates carry no signature. If the GitHub account that publishes DDL is taken over, nothing on your side stops a false update</td></tr>
+</table>
+
+Each time a piece of work closes, what it changed in the app is searched for vulnerabilities, before its documents and checks are done. Four things are read, and nothing is attacked: whether someone can see another person's data, what can be reached from outside, whether development settings are left in, and whether a part it uses has a fix that is not in yet. A hole that is found is closed before the work goes on. When it cannot be closed, or closing it changes the experience, the work stops and asks. A fix for a part comes as a proposal and does not keep the work from closing. When nothing is found, nothing is asked. Reading and finding nothing does not prove that there is no vulnerability.
+
+Three things are not there yet: a look in OpenCode for fixes of the parts an app uses, a way for a fix of the database protection or of the shutting out to reach the apps made before it, and a part that checks who is using the app through the OS's own prompt. When a piece of work closes in OpenCode, the other three of the four are read, and you are told that the parts were not looked at.
 
 ### Who Holds the Protection
 
@@ -280,7 +300,6 @@ The protection is held by mechanisms that an agent's judgment does not reach. Th
 <table>
 <tr><th width="190">What is protected</th><th width="170">What holds the protection</th><th width="372">How it protects</th><th width="280">Where it works now</th></tr>
 <tr><td>The data an app keeps</td><td>The database</td><td>Even when a hole is left in the app's code, it does not hand over other people's rows. The app holds no key that reads everyone's data</td><td>PostgreSQL apps that have DDL's template and a rule on each table. It does not work with SQLite or MySQL</td></tr>
-<tr><td>DDL's updates</td><td>A signature, and the finger or the passphrase of the person who publishes DDL</td><td>Even if every key on the publisher's machine is stolen, no update can go out without the finger or the passphrase. An update whose signature does not match is refused before it runs, and the current version goes on working. The signatures of skipped updates are checked in the order they were published, so a key that changed on the way is taken in</td><td>It works from the first update after this version is installed. It is not yet verified with a real update</td></tr>
 <tr><td>Public repositories</td><td>GitHub</td><td>It finds keys that slipped in, and refuses a push that holds a key</td><td>DDL's own public repository only. In your repositories, you turn it on yourself in GitHub's settings</td></tr>
 </table>
 
@@ -314,13 +333,13 @@ The first is to throw out whoever broke into an app you made.
 
 <sub>The false key lies where someone looking for keys would find it, and nothing of ours uses it.</sub>
 
-People who use the app from the same place as the intruder are slowed too and may be thrown out, but can go on once they sign in again. The notice appears on the app administrator's screen. It says when and from where, what was revoked, whose data was in reach, and what is not known yet. Whether to send it elsewhere too, such as by mail, whether to stop the whole service and whether to delete data are always asked of a person. An intruder who does not touch the false key is only slowed, not thrown out. This works only inside apps that have DDL's template; it does not throw out an intruder on this Mac.
+People who use the app from the same place as the intruder are slowed too and may be thrown out, but can go on once they sign in again. The notice appears on the app administrator's screen. It says when and from where, what was revoked, whose data was in reach, and what is not known yet. Whether to send it elsewhere too, such as by mail, whether to stop the whole service and whether to delete data are always asked of a person. An intruder who does not touch the false key is only slowed, not thrown out. This works only inside apps that have DDL's template; it does not throw out an intruder on the computer the app is made on.
 
 The second is to attack the real thing that we run ourselves, once, when a protection is new or has changed. It checks both whether the protection held and whether the people who use it rightfully could go on meanwhile. "Stopped" does not appear until a person or model other than the builder has read the record. There is no record of a try on the real thing yet, and `/ice` says so too.
 
 ### See the Protection Now
 
-Type `/ice` to see what would be taken if a break-in happened now, what is not closed, and which fixes are out but not yet in. For DDL's updates it also says, for each host, whether the installed files are as their version has them and what to check next. The table below holds part of the answer on one Mac.
+Type `/ice` to see what would be taken if a break-in happened now, what is not closed, and which fixes are out but not yet in. Apart from ICE's work, it also says, for each host, whether the installed files of DDL are as their version has them and what to check next. The table below holds part of the answer on one Mac.
 
 <table>
 <tr><th width="300">What you learn</th><th width="330">Of what</th><th width="382">Answer</th></tr>
@@ -329,8 +348,7 @@ Type `/ice` to see what would be taken if a break-in happened now, what is not c
 <tr><td></td><td>Sending to a host nobody named</td><td>can</td></tr>
 <tr><td>What could be taken if anything the agent runs, an editor extension or an MCP server is taken over</td><td>This project's code (private)</td><td>the work needs it, so nothing guards it</td></tr>
 <tr><td></td><td>The GitHub sign-in</td><td>writes to every repository you can write to</td></tr>
-<tr><td></td><td>DDL's updates</td><td>the installed version checks the signature of an update before any of it runs</td></tr>
-<tr><td>What Black ICE tried on the real thing</td><td>DDL's updates, the app built here</td><td>not tried yet</td></tr>
+<tr><td>What Black ICE tried on the real thing</td><td>the app built here</td><td>not tried yet</td></tr>
 </table>
 
 What is not closed shows like this:

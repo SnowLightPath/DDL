@@ -1,5 +1,6 @@
 """What a project learns from the versions it has recorded."""
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -32,6 +33,11 @@ class Project(unittest.TestCase):
         self.root = Path(work.name) / "calendar"
         self.root.mkdir()
         self.cache = Path(work.name) / "cache"
+        self.config = Path(work.name) / "config"
+        (self.config / "ddl").mkdir(parents=True)
+        no_table_of_the_persons = patch.dict(os.environ, XDG_CONFIG_HOME=str(self.config))
+        no_table_of_the_persons.start()
+        self.addCleanup(no_table_of_the_persons.stop)
 
     def write(self, name, data):
         (self.root / name).write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
@@ -309,6 +315,84 @@ class Project(unittest.TestCase):
         self.assertEqual((verdict["defense"], verdict["reported_harm"]), ("unknown", "booking lost"))
         live["target"] = "different app"
         self.assertEqual(patches.evidence(request)["delivery"], "unknown")
+
+    def defended(self, said="", ends=0, put=None):
+        """The scan where the table names a defense whose program says `said` and ends so."""
+        program = Path(self.config, "put.py")
+        program.write_text("#!{}\nimport sys\nopen({!r}, 'a').write(repr(sys.argv[1:]))\nprint({!r})\n"
+                           "print('why', file=sys.stderr)\nsys.exit({})\n".format(sys.executable, str(self.config / "asked"),
+                                                                                said, ends), encoding="utf-8")
+        program.chmod(0o700)
+        (self.config / "ddl/resources.toml").write_text('[box]\nroles = ["compute"]\n\n[shield]\nroles = ["defense"]\n'
+                                                        'put = "{}"\n'.format(put or program), encoding="utf-8")
+        return patches.report(self.root, self.cache, offline=True)
+
+    def test_without_a_named_defense_the_scan_says_so_and_runs_nothing(self):
+        self.assertEqual(patches.report(self.root, self.cache, offline=True)["defense"], [])
+        (self.config / "ddl/resources.toml").write_text("not a table", encoding="utf-8")
+        guard, = patches.report(self.root, self.cache, offline=True)["defense"]
+        self.assertEqual((guard["name"], guard["state"]), ("resources.toml", "unknown"))
+        # A path that depends on where the scan runs is not run.
+        self.assertEqual([(guard["state"], guard["said"]) for guard in self.defended(put="put.py")["defense"]],
+                         [("unknown", ["ValueError"])])
+
+    @unittest.skipIf(os.name == "nt", "a program with a first line of its own does not start there")
+    def test_how_the_copy_of_a_defense_stands_is_what_its_own_program_says(self):
+        step, touched = "js: Shield of 1 (a) -> Shield of 2 (b): core.mjs reply.mjs", "js: changed since it was put: core.mjs"
+        for said, ends, state, newer in (
+                ("js: current", 0, "current", 0), ("", 4, "none", 0), (step, 3, "newer", 1), (touched, 1, "changed", 0),
+                (step + "\n" + touched, 1, "changed", 1), ("js: cannot compare: no history", 5, "unknown", 0),
+                (step, 5, "unknown", 0), ("", 1, "unknown", 0), ("js: current", 77, "unknown", 0)):
+            with self.subTest(said=said, ends=ends):
+                found = self.defended(said, ends)
+                self.assertEqual([(guard["name"], guard["state"]) for guard in found["defense"]], [("shield", state)])
+                self.assertEqual(len(found["notices"]), newer)
+        self.assertEqual(self.defended("", 1)["defense"][0]["said"], ["", "why"])
+        self.assertEqual(set((self.config / "asked").read_text().split("][")), {repr(["--check", str(self.root)])[1:-1]}
+                         | {"[" + repr(["--check", str(self.root)])[1:-1], repr(["--check", str(self.root)])[1:-1] + "]"})
+        self.assertEqual(self.defended(put=str(self.config / "gone"))["defense"][0]["state"], "absent")
+
+    @unittest.skipIf(os.name == "nt", "a program with a first line of its own does not start there")
+    def test_a_newer_defense_becomes_one_card_and_a_decline_holds_until_the_next_version(self):
+        def pitched(version, *cards):
+            found = self.defended("js: Shield of 1 (a) -> Shield of {0} (b): core.mjs\n"
+                                  "python: Shield of 1 (a) -> Shield of {0} (b): core.py".format(version), 3)["notices"]
+            patches.proposals(found, "acme/calendar", patches.tracked(list(cards), "acme/calendar"), self.root)
+            return found
+        first = pitched(2)
+        self.assertEqual([item["action"] for item in first], ["create", "group"])
+        self.assertEqual((first[0]["version"], first[0]["fixed"], first[0]["files"]),
+                         ("Shield of 1 (a)", "Shield of 2 (b)", ["core.mjs"]))
+        declined = {"number": 7, "state": "CLOSED", "stateReason": "NOT_PLANNED", "body": first[0]["marker"]}
+        self.assertEqual({item["action"] for item in pitched(2, declined)}, {"seen"})
+        self.assertEqual([(item["action"], item["card"]) for item in pitched(3, declined)][0], ("update", 7))
+
+    @unittest.skipIf(os.name == "nt", "a program with a first line of its own does not start there")
+    def test_a_copy_below_the_folder_is_found_and_keeps_one_card_from_wherever_it_is_scanned(self):
+        for folder in ("apps/mail/shield", "apps/notes", "node_modules/x/shield", ".old/shield"):
+            (self.root / folder).mkdir(parents=True)
+        step = "js: 1 (a) -> 2 (b): core.mjs"
+        found = self.defended(step, 3)
+        self.assertEqual([guard["folder"] for guard in found["defense"]], ["", "apps/mail"])
+        below = found["notices"][1]
+        self.assertEqual(below["files"], [os.path.join("apps/mail", "core.mjs")])
+        near, = patches.report(self.root / "apps/mail", self.cache, offline=True)["notices"]
+        (self.root / ".git").mkdir()
+        patches.proposals([below], "acme/calendar", {}, self.root)
+        patches.proposals([near], "acme/calendar", {}, self.root / "apps/mail")
+        self.assertEqual(below["marker"], near["marker"])
+        # Below the top of a repository a scan for Cards leaves the fix to the scan at the top; an app of its own is told.
+        for given, told in (((), 1), (("--repo", "acme/calendar"), 0)):
+            ran = subprocess.run([sys.executable, "-I", "-B", patches.__file__, "--offline", *given], capture_output=True,
+                                 cwd=self.root / "apps/mail", check=True, text=True, encoding="utf-8",
+                                 env=dict(os.environ, XDG_CONFIG_HOME=str(self.config), XDG_CACHE_HOME=str(self.cache)))
+            again = json.loads(ran.stdout)
+            self.assertEqual(([guard["state"] for guard in again["defense"]], len(again["notices"])), (["newer"], told))
+        # Another repository inside is a project of its own.
+        (self.root / "apps/mail/.git").write_text("gitdir: elsewhere", encoding="utf-8")
+        self.assertEqual([guard["folder"] for guard in self.defended(step, 3)["defense"]], [""])
+        with patch.object(patches, "MAX_FOLDERS", 1):
+            self.assertEqual(self.defended("js: current")["defense"][-1]["said"], ["too many folders"])
 
     def test_different_roots_and_reintroduced_dependencies(self):
         item = dict(ecosystem="npm", name="lib", version="1.0.0", fixed="1.0.2",

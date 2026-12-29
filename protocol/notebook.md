@@ -90,7 +90,7 @@ Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 |-------|-----------------------|------------|------|
 | S0 | Settle the search API as a CLI | sample CLI output | `npm test`, passed 2026-10-20 |
 | S1 | Three screen states (normal, empty, failure), one lane each | three screenshots | human approval, approved in advance (2026-10-20), passed 2026-10-21 |
-| Close | reflect, docs, resonate, validate, Git review of the whole change set | final diff and the summary of design.md changes | Git review |
+| Close | reflect, ICE, docs, resonate, validate, Git review of the whole change set | final diff and the summary of design.md changes | Git review |
 
 Approved plan (2026-10-20): files `cli/search.ts`, `app/search/**`; approach: CLI first, then the three states as three lanes; Unbound choices made: Language → TypeScript
 ```

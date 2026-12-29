@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read the project's pins and public advisories. Never run a package manager."""
+"""Read the project's pins and public advisories, and compare its copy of a model's defense. Never run a package manager."""
 import argparse
 from collections import defaultdict
 import hashlib
@@ -9,6 +9,7 @@ from pathlib import Path
 import platform
 import re
 import stat
+import subprocess
 import sys
 import time
 import tomllib
@@ -20,7 +21,11 @@ import ice_match
 
 MAX_FILE = 24 * 1024 * 1024
 MAX_PINS = 20000
+MAX_FOLDERS = 20000  # how many a look for the copies of a defense may open
+PACKAGES = ("node_modules", "site-packages", "__pycache__", "venv")  # what an install or a run fills
 PAGE = 25
+CHECK_SECONDS = 20  # the longest one comparison of a defense may take
+NEWER = re.compile(r"([\w.+-]{1,40}): (\S.{0,99}?) -> (\S.{0,99}?)(?:: (.+))?", re.ASCII)
 ABOUT = 600  # characters of a publisher's words: a summary and, for most advisories, all of the details
 PY_NAME = r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?"
 NPM_NAME = r"(?:@[\w.-]+/)?[\w.-]+"
@@ -231,13 +236,80 @@ def tried_lately(path):
     return path.exists() and time.time() - path.stat().st_mtime < ice_data.FRESH
 
 
-def report(root, cache, offline=False):
+def holders(root, names):
+    """{name: the folders of the project at `root`, itself first, that hold a folder so named}: each is an app with a copy
+    of that defense. Hidden folders, installed packages and another repository inside are not looked into; None when there
+    are too many to see all."""
+    found, seen = {name: [""] for name in names}, 0
+    for place, folders, files in os.walk(root):
+        if place != str(root) and ".git" in (*folders, *files):
+            folders.clear()
+            continue
+        seen += 1
+        if seen > MAX_FOLDERS:
+            return found, None
+        here = Path(place).relative_to(root).as_posix()
+        for name in names:
+            if name in folders and here != ".":
+                found[name].append(here)
+        folders[:] = sorted(name for name in folders if name not in names and name not in PACKAGES and name[0] != ".")
+    return found, seen
+
+
+def defenses(root):
+    """What the person's resource table names (the role `defense`) to guard an app that calls a model, and how it stands
+    in each app of the project at `root`: ([{name, put, folder, state, said}], a notice for each newer version). An entry
+    is named as the folder its program puts into an app. That program is asked to compare alone: `<put> --check <app>`
+    ends with 0 current, 1 changed since it was put, 3 newer, 4 none, and any other when it cannot tell; its lines are
+    `<part>: <version here> -> <newer version>: <files>` and `<part>: changed since it was put: <files>` (without such a
+    line, 1 is a failure). `absent`: it is not on this machine. `said` is what it said, data."""
+    base = os.environ.get("XDG_CONFIG_HOME") or ""
+    table = Path(base if os.path.isabs(base) else Path.home() / ".config") / "ddl" / "resources.toml"
+    found, newer = [], []
+    try:
+        entries = tomllib.loads(read(os.path.realpath(table)))
+    except FileNotFoundError:
+        return found, newer
+    except (OSError, ValueError, RecursionError) as error:
+        return [{"name": table.name, "put": None, "folder": "", "state": "unknown", "said": [type(error).__name__]}], newer
+    named = {name: entry["put"] for name, entry in entries.items() if isinstance(entry, dict)
+             and entry.get("roles") == ["defense"] and isinstance(entry.get("put"), str)}
+    places, whole = holders(root, named) if named else ({}, 0)
+    for name, folder in ((name, folder) for name in named for folder in places[name]):
+        put = os.path.expanduser(named[name])
+        try:
+            if not os.path.isabs(put):
+                raise ValueError
+            run = subprocess.run([put, "--check", str(root / folder)], stdin=subprocess.DEVNULL, capture_output=True,
+                                 timeout=CHECK_SECONDS)
+            state, text = {0: "current", 1: "changed", 3: "newer", 4: "none"}.get(run.returncode, "unknown"), run.stdout
+            if state == "changed" and b": changed since " not in text:
+                state, text = "unknown", text + run.stderr
+        except FileNotFoundError:
+            state, text = "absent", b""
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            state, text = "unknown", type(error).__name__.encode()
+        said = [line[:ABOUT] for line in text.decode("utf-8", "replace").splitlines()[:PAGE] if line.isprintable()]
+        found.append({"name": name, "put": named[name], "folder": folder, "state": state, "said": said})
+        for part, here, fixed, files in (match.groups() for match in map(NEWER.fullmatch, said)
+                                         if match and state in ("newer", "changed")):
+            newer.append({"ecosystem": "defense", "name": name, "version": here, "fixed": fixed, "id": name, "issue": part,
+                          "folder": folder, "files": [os.path.join(folder, file) for file in (files or "").split()],
+                          "status": "affected", "current": True, "reason": "", "source": named[name],
+                          "about": " / ".join(said)[:ABOUT]})
+    if whole is None:
+        found += [{"name": name, "put": named[name], "folder": "", "state": "unknown", "said": ["too many folders"]}
+                  for name in named]
+    return found, newer
+
+
+def report(root, cache, offline=False, guards=True):
     pins, missing = inventory(root)
     gaps = set(missing)
     grouped = defaultdict(lambda: defaultdict(list))
     for (eco, name, version), files in sorted(pins.items()):
         grouped[eco][name].append((version, files))
-    updates, feeds, closed = [], {}, []
+    (guards, updates), feeds, closed = defenses(root) if guards else ([], []), {}, []
     for eco, packages in grouped.items():
         feed = ice_data.fetch(eco, cache, offline=offline, names=set(packages), given=ice_data.gate_folder())
         closed += [] if feed.get("reached", True) else [eco]
@@ -278,7 +350,7 @@ def report(root, cache, offline=False):
                                    item["name"], item["version"], item["id"]))
     call = gate_call(closed, gaps)
     result = {"coverage": "Project root only. Check nested projects and unlisted formats separately.",
-              "inventory": len(pins), "feeds": feeds, "unverified": sorted(gaps), "notices": updates}
+              "inventory": len(pins), "feeds": feeds, "unverified": sorted(gaps), "notices": updates, "defense": guards}
     return dict(result, gate_call=call) if call else result
 
 
@@ -331,12 +403,17 @@ def proposal(item, repo, known, location="."):
         item.update(reason="Multiple Cards already track this update")
 
 
+def project(root):
+    """The top of the repository that holds `root`, or `root` itself outside of one."""
+    return next((parent for parent in (root, *root.parents) if (parent / ".git").exists()), root)
+
+
 def proposals(items, repo, known, root):
-    base = next((parent for parent in (root, *root.parents) if (parent / ".git").exists()), root)
-    location = root.relative_to(base).as_posix()
+    location = root.relative_to(project(root)).as_posix()
     grouped = set()
     for item in items:
-        proposal(item, repo, known, location)
+        # A copy below the scanned folder is known by its own place, from whichever folder it is found.
+        proposal(item, repo, known, os.path.normpath(os.path.join(location, item.get("folder", ""))).replace(os.sep, "/"))
         if item["action"] in ("create", "update"):
             # Later fixes must find just one Card even when several advisories
             # have no fixed release yet. Keep each distinct revision on it.
@@ -370,12 +447,9 @@ def evidence(receipt):
     elif live["version"] == receipt.get("previous"):
         result["delivery"] = "not applied"
     if not (isinstance(record, dict) and record.get("target") == receipt["target"]
-            and record.get("of") in ("keys", "updates", "app") and live.get("of") == record["of"]
+            and record.get("of") in ("updates", "app") and live.get("of") == record["of"]
             and record.get("version") == live["release"] and record.get("rights") == live.get("rights")
             and isinstance(live.get("rights"), str) and re.fullmatch(r"[0-9a-f]{64}", live["rights"])):
-        return result
-    if record["of"] == "keys" and (live.get("host") not in ("claude", "codex") or
-                                   record.get("host") != live["host"]):
         return result
     if "reported_harm" in result:
         result["defense"] = "harm"
@@ -405,6 +479,11 @@ group: use the same Card for the same key across pages. Include every distinct
 marker and advisory. Track issues without a fix separately on that Card.
 verify: check whether
 the dependency has returned on main since completion, only then reopen.
+defense: what the person's resource table names (as the folder its put makes) to guard an
+app that calls a model, and how its copy stands in each folder that is an app here (current, newer, changed, none,
+unknown). [], absent or unknown: this machine cannot give it. A newer version is a
+notice with put in its source: put it in by `<put> <app folder>`; where said names
+changed files, first show how they differ.
 wait: no proposal. A null fixed release calls for tracking only. Confirm origin,
 publisher, current state and mandate again before writing. Never auto-merge.
 
@@ -412,9 +491,9 @@ publisher, current state and mandate again before writing. Never auto-merge.
 records, never unverified project text. This checks consistency, not authenticity.
 Supply target, component (e.g. npm:moment), previous, fixed, merged (boolean).
 running: same target and component, observed version, release and source of the
-observation. For a defense comparison add of (app, keys or updates), host for keys,
-and the current rights digest to running. defense: the reviewed record with of,
-version (release), rights, host, tried, reached, answered, harm (empty string for
+observation. For a defense comparison add of (app or updates) and the current
+rights digest to running. defense: the reviewed record with of,
+version (release), rights, tried, reached, answered, harm (empty string for
 none), went_on and read_by; include its target, source, maker and real (boolean)
 only from independent evidence. Missing proof stays unknown. No evidence is sent.
 """
@@ -444,6 +523,9 @@ def main():
         home = Path.home() / ".cache"
     result = report(Path.cwd(), home / "ddl" / "osv", args.offline)
     if args.cards or args.repo:
+        if project(Path.cwd()) != Path.cwd():
+            # The scan at the project's top finds every copy of a defense: two scans over one list would make two Cards.
+            result["notices"] = [item for item in result["notices"] if item["ecosystem"] != "defense"]
         try:
             known = card_index(args.cards, args.repo, args.card_limit)
         except (OSError, ValueError, AttributeError, KeyError, TypeError, RecursionError):

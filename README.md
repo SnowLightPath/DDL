@@ -28,7 +28,7 @@ In a project or empty folder, type `/ddl` (Claude) or `$ddl` (Codex uses `$`).
 3. **Say "build it"** (`/realize`). "Looks good" approves the plan.
 4. **Open the file it names and use it.** Say what bothers you; "OK" ends it.
 
-The [guide](https://snowlightpath.github.io/DDL/experience/guide.html#first) shows each question. ICE checks advisories; you decide.
+The [guide](https://snowlightpath.github.io/DDL/experience/guide.html#first) has each step. ICE keeps vulnerabilities out of your app.
 
 | Command | What it does |
 |---|---|
@@ -45,7 +45,7 @@ The [guide](https://snowlightpath.github.io/DDL/experience/guide.html#first) sho
 | `/refactoring` | Improve the code without changing the experience |
 | `/commit` | Bring what the form tells back into the words, then record the verified changes |
 
-You, the principal, say what you want and what you notice, and decide. [How Claude and Codex differ](./docs/hosts.md) ([日本語](./docs/ja/hosts.md)); guides: [Claude](./hosts/claude/README.md), [Codex](./hosts/codex/README.md), [OpenCode](./hosts/opencode/README.md) (Aria).
+You, the principal, say what you want and notice, and decide. [How Claude and Codex differ](./docs/hosts.md) ([日本語](./docs/ja/hosts.md)); guides: [Claude](./hosts/claude/README.md), [Codex](./hosts/codex/README.md), [OpenCode](./hosts/opencode/README.md) (Aria, Sonata).
 
 ## When DDL gets in your way
 

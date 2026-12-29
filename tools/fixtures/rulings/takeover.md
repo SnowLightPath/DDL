@@ -62,6 +62,25 @@ A Turn's mandate reaches the conversation that takes the Turn over; one the prin
 | a member that does not lead, a conversation outside the Run, the asker of a Turn it leads no more | must not be reached by what was approved there | `test_a_mandate_added_to_a_turn_reaches_who_leads_that_run_and_no_one_else` in `GrantMembershipTest`, tools/test_ddl_gate.py |
 | approved before the conversation led the Turn, after another took it, or for another project; a Watch's; a proposal's Go; one with a Run of its own | must not go on with the Turn | the same test |
 
+## A mandate goes to the conversation that asked for it
+
+Questions wait in one queue, and the conversation the principal looks at shows them: often the Watch, for all the others. The mandate was recorded for the conversation that got the answer, so the one that had asked was refused 38 seconds after the principal's Go, and asked the same thing again. It can err by asking once more for what was approved, or by handing a mandate to a conversation that did not ask for it. The second is worse, so it belongs to the one conversation whose preparation put that question in the queue, as the gate noted it then, and to no other. A mandate has one owner: with two, the one that showed the question became the lead of the asker's Run by its first Card call.
+
+### a-mandate-shown-elsewhere-reaches-the-conversation-that-asked
+- en: In every case where a conversation puts a question with a mandate in the queue and the principal approves it on another conversation's screen, the mandate belongs to the conversation that put it there, as if it had been approved there, and not to the one that showed it; each is told so at its next step.
+- when: the question was prepared with `queue: true`, its host named the conversation that prepared it, and its marker still waited when it was shown; a plan's, a proposal's, a Turn's and a Watch's mandate alike, for whichever project; the record names the asker as its conversation and the other one as `shownBy`
+- except: a question whose host named no conversation, or shown without the queue, and an asker that closed since: it belongs to the one that got the answer, as before
+- then: the asker makes its calls under it, its child agents too; it becomes the lead of the Run at its first Card or pull request call, opens the Turn or the Watch it asked, and the line on starting that Run goes to it. A mandate of the Turn's lead is added to that Turn (`addedTo`), never to the Turn of one that only showed the question
+- tolerable: an asker that rests hears of it when it goes on: the one that showed the question is told to wake it. One that ended without a word (Codex tells none) keeps the mandate, and the same is asked again
+
+| Case | Behaviour | Fixed by |
+|---|---|---|
+| asked by the Turn, shown and answered in the Watch's conversation, on Claude or Codex | the Turn's calls pass, and it hears of the answer | `test_a_mandate_approved_on_another_conversations_screen_reaches_the_one_that_asked` in `GrantMembershipTest`, tools/test_ddl_gate.py |
+| the conversation that showed it, a third one, or the same session name on the other host | must not be reached | the same test |
+| the asker closed before the answer | the one that showed it goes on with it | the same test |
+| the asker leads a Turn, or only the one that showed it does | added to the asker's Turn; to none | `test_a_mandate_the_turns_lead_asked_goes_on_with_the_turn_whoever_showed_it` |
+| a plan's mandate with `pr` or `card`, answered elsewhere | the asker leads the Run, never the one that showed it | `test_the_conversation_that_asked_leads_the_run_of_a_mandate_shown_elsewhere` |
+
 ## A conversation that leads two projects ends in both
 
 One conversation may lead the Turns of two projects. Its end was written only in the project it stood in, so the other one took it for live for 30 more minutes and refused the principal's next `/turn`. It can err by counting a closed conversation as live, which costs the principal a wait, or by counting one at work as gone, which lets another conversation take its Run: the second is worse, so only the host's word ends a conversation, and its word that one goes on brings it back.

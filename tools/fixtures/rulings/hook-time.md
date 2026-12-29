@@ -5,7 +5,7 @@ The host gives a hook a set time, 10 seconds where nothing else is said, and the
 ### the-gate-answers-before-the-host-cancels-it
 - en: In every case where a hook of the gate has not decided 2 seconds before the end of the time the host gives it, the gate answers then, by the rules of `gate-rules.md` (When the gate runs out of time), and every wait of the decision (Git, GitHub, a lock) ends before that.
 - when: any hook event on either host. The host's time is 10 seconds, or what the hook's own command says with `--within` (10 to 60), which the settings write beside the `timeout` of that hook; so the gate answers at 8 seconds, or at 28 where they give 30. The seconds count from the start of the process the host started, the shell and the interpreter's own start included where the system tells it (macOS, Linux), else from the gate's first line
-- except: a decision already made, whose record or mail is still being written: that decision is given. But a call that DDL's door was still to take (`gh`, Git with GitHub, the gate's own calls from a Card's work tree) is refused as one that ran out of time, since as typed it would run in the sandbox, without the sign-in and with the project's record closed
+- except: a decision already made, whose record or mail is still being written: that decision is given.
 - then: one answer, once, and in a DDL project one `late` ledger line {event, tool, toolUseId, shape, rule: what the call was read as, said: deny, host or warn, seconds}. A refusal is one sentence, the same for every call: nothing ran, send the same call again; for several questions asked in one call it adds that they may be asked one at a time
 - tolerable: a call refused so would have passed: it is sent again. What the cut-off decision had not written (an overlap told, a mail line, an outline) comes with a later call
 
@@ -81,7 +81,6 @@ The host gives a hook a set time, 10 seconds where nothing else is said, and the
 | a lock another process holds | the wait ends with the deadline | `test_a_held_lock_ends_with_the_deadline` in `LateHookTest` |
 | a decision that hangs where no wait can be bounded | the process answers and ends by itself | `test_a_decision_that_hangs_is_answered_by_the_process` in `LateHookTest` |
 | the decision was made and its bookkeeping hangs | the decision, not a late answer | the same test |
-| the decision was made and DDL's door had not taken the call yet | refused, one `late` line | `test_a_line_that_writes_a_linked_work_tree_goes_to_the_door` in `DoorLineTest`, tools/test_ddl_gate.py |
 | three merges asked in one dialog, the hook before it cut off, all three answered | each merge passes; one `asked` and one `answered` line each | `test_answers_count_though_their_hook_was_cut_off.py` |
 | one question alike, on Claude and on Codex | counts | `test_one_question_whose_hook_was_cut_off_counts` in `HeardAnswerTest`, tools/test_ddl_gate.py |
 | the same with an option added to the question; prepared before the last typed prompt; resolved by the idle timeout; answered in typed text; a prompt typed after the answer, also before the record holds it; the record of a Codex child agent | counts nothing | `test_no_other_question_or_answer_counts` in `HeardAnswerTest` |

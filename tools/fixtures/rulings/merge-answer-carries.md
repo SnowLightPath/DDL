@@ -33,6 +33,19 @@ The principal answers Approve to a pull request at one head. Another pull reques
 | kept on an item without a Card, on the Card of the pull request's branch, on one its `Closes` lines name | the mark is refused, saying how to name another Card | `test_a_finding_marked_as_mains_is_kept_on_a_card_that_stays_open_after_the_pull_request` in tools/test_ddl_run.py |
 | kept on an item of another Card, or on `'#9'` | marked | the same test |
 
+### an-approved-pull-request-takes-no-commit-of-its-own
+- en: In every case where a push would add a commit of its own to an open pull request the principal's latest answer approved, the gate refuses it and says that the fix goes to the next Card.
+- when: the push of its Card branch by the lead, Claude or Codex alike, within the answer's days
+- except: a merge of main; a pull request a review found a defect of its own in, in ordinary use, untriaged or confirmed, by the last review of the approved head or of it with main brought in: it cannot go in as it stands, so the fix is pushed and the principal is asked once more with what changed; one that is closed, or whose head on GitHub holds such a commit already; when GitHub does not tell which pull request the branch has
+- then: the refusal names the pull request, the head and the time of the answer, how to make the next Card's branch from here, and what to record when the pull request itself has a defect. The commit stays where it is
+- tolerable: another approved pull request goes into main first, and comes in with it. A small fix waits for its own Card, where taking it along would ask the principal the same pull request again: three of them were asked six times on 2026-12-28
+
+| Case | Behaviour | Fixed by |
+|---|---|---|
+| main merged into #31, which is approved | pushed, on Claude and Codex | `test_an_approved_pull_request_takes_no_commit_of_its_own_and_the_fix_goes_to_the_next_card` in `TurnPullRequestTest` |
+| a commit of its own on top | refused, with the next step; passes with a defect of its own on record, found at the approved head or after main came in, closed, or already there on GitHub | the same test |
+| the defect was found in the commit added after the answer; or found at the approved head, and gone by the review once main came in | refused as before | the same test |
+
 ### the-brief-does-not-ask-what-merges-on-its-answer
 - en: In every case where the principal's latest answer to an open pull request is Approve, given at an earlier head, and the merge would take it at the head as it is now, the morning brief does not ask that pull request, and one line names it.
 - when: `brief`, also with `--pr`; the reading is the merge's own, over the answers any conversation of the project was given

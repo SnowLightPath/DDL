@@ -468,12 +468,11 @@ def write_adapters(repo):
         write(repo / f"hosts/{host}/README.md", f"# {host}\n")
     for host in check_ddl.SONATA_HOSTS:
         write(repo / f"hosts/{host}/{check_ddl.SONATA}", "# Sonata\n\nShow, then record after the OK.\n")
-    for name in (check_ddl.PAGE_GUIDE, "hosts/opencode/aria.md"):  # the two files its commands are cut from, as they are
+    for name in (check_ddl.PAGE_GUIDE, *check_ddl.PAGE_FILES):  # what its commands and pages are made of, as they are
         write(repo / name, (ROOT / name).read_text(encoding="utf-8"))
     write(repo / "tools/ddl_gate.py", "# fixture gate\n")
     write(repo / "tools/ddl_gate_core.py", "# fixture gate core\n")
     write(repo / "tools/ddl_run.py", "# fixture run\n")
-    write(repo / "tools/ddl_door.py", "# fixture door\n")
     write(repo / "tools/ddl_ice.py", "# fixture ice\n")
     write(repo / "tools/field_notes.json", '{"fixed": [], "declined": []}\n')
 
@@ -608,12 +607,12 @@ REFERENCE_FIXTURES = {
         opening=pin("protocol/approval.md", "Operation", "Run these steps in order:")),
     "close": dict(
         title="Close", syntax=None,
-        operands=(("Command", "Authority for steps 1–3", "Git review"),
+        operands=(("Command", "Authority for steps 1–4", "Git review"),
                   [("`/realize`", "the approved plan", "one review"), ("`/commit`", "one batch approval", "one review")]),
-        operation=["**Reflect:** add Experience.", "**Docs:** fix references.", "**Resonate:** update counterparts.",
+        operation=["**Reflect:** add Experience.", "**ICE:** look for a hole.", "**Docs:** fix references.", "**Resonate:** update counterparts.",
                    "**Validate:** run the Validation block.", "**Git review:** stage the whole set."],
         example="```\n+++DDL_REPORT\nOutcome: nothing remains\n```",
-        implementation="Step 5 uses " + implementation_links("git-review"),
+        implementation="Step 6 uses " + implementation_links("git-review"),
         opening=pin("protocol/close.md", "Operation", "Run Close after the last implementation stage's gates ")),
     "git-review": dict(
         title="Content-bound Git review", syntax="```\npython3 <gate> prepare-git-review --runtime <host>\n```",
@@ -732,7 +731,8 @@ PINNED_RULES = {
     },
     "protocol/close.md": {
         "Operation": ("Run Close after the last implementation stage's gates ",
-                      "**Reflect:** Compare the code and what use taught "),
+                      "**Reflect:** Compare the code and what use taught ",
+                      "**ICE:** Look for a hole in what the change set made, "),
         "Formats": ("Pull request body: ", "Added sentences, in that body, "),
         "Exceptions": ("| A Binding Drift is found in Reflect | ",),
     },
@@ -797,7 +797,7 @@ PINNED_RULES = {
                       "**Open:** At `/turn` with no active Turn mandate, ",
                       "**Take:** Within minutes, a Card per symptom said ", "**Fix:** Record, not reproduce: ", "Lead's call: decide build, ",
                       "Choose: stop before building only ",
-                      "**Deliver:** Pass the Turn gate in its minutes, ", "Impact review, Delivery not waiting: ",
+                      "**Deliver:** ICE per Card (Close step 2; a hole left makes it Choose), then the Turn gate ", "Impact review, Delivery not waiting: ",
                       "**Solved:** Past the Turn gate and its Impact review, ",
                       "A threshold, a value whose either side breaks something: ",
                       "**Rolling close:** Per closed Card, ", "**Exit gate:** Only push, publish, deploy and Release "),
@@ -845,12 +845,12 @@ PINNED_RULES = {
 EXPLORER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
                   "Run the checks your prompt names through the `validate` or `keep` call it gives; ",
                   "This work is read-only: do not modify, create, or delete files. ",
-                  "If you meet a STOP condition your prompt names, ", "Do not start further agents.",
+                  "If you meet a STOP condition your prompt names, ", "Start no agents. ",
                   "End with the handoff to the lead, ", "A long report goes by the mail call ")
 WORKER_LINES = ("1. Your prompt is your context: ", "3. Search first, then read only the ranges needed",
                 "Run the checks your prompt names through the `validate` or `keep` call it gives; ",
                 "If you meet a STOP condition (a DETECT with `+++STOP: on D{n}`, ",
-                "Never operate a Card, ask the principal, commit or push: ", "Do not start further agents; ",
+                "Never operate a Card, ask the principal, commit or push: ", "Start no agents. ",
                 "End with the handoff to the lead, ", "A long report goes by the mail call ")
 EXPLORER_PARTS = (("hosts/claude/agents/explorer.md", "body"),
                   ("hosts/codex/agents/explorer.toml", "developer_instructions"))
@@ -1076,30 +1076,501 @@ class ProtocolTest(unittest.TestCase):
             errors = check_ddl.check_aria(host, {key: data for key, data in files.items() if key != sheet})
             self.assertIn(f"aria: dist {host}: missing {sheet}", errors)
 
-    def test_the_page_of_a_host_with_aria_alone_gives_each_command_its_own_steps(self):
-        """OpenCode's three commands are cut from one page: each holds the shared parts and its own steps, once. A page
-        without a command's section stops the build; a command that grew, lost a part or carries another's steps, and a
-        file nobody expects, each fail the page check."""
+    def test_a_command_of_opencode_prints_a_page_with_its_own_steps(self):
+        """OpenCode's pages for Aria and Sonata are cut by command: each holds the shared parts and its command's steps,
+        once, and the command file holds none of them. A page without a command's section, a template without its name and a
+        table without its line stop the build; a page that grew, lost a part or carries another's steps, a command without
+        the words typed after it, and a file nobody expects, each fail the page check."""
         write_protocol_fixture(self.repo)
         build = build_module("generate")
         with mock.patch.object(check_ddl, "ROOT", self.repo):
             files = generated_files(build, self.repo)
             self.assertEqual(check_ddl.check_page_host(files), [])
-            draft = files["opencode/commands/draft.md"]
+            page, command = "opencode/ddl/pages/sonata-draft.md", "opencode/ddl/pages/typed-draft.md"
+            draft = files[page]
+            self.assertEqual(b"## Asking" in draft, b"## Asking" not in files[command])
             for change, expected in (
-                    ({"opencode/commands/draft.md": draft + b"x" * 200}, "bytes exceeds"),
-                    ({"opencode/commands/draft.md": draft.replace(b"## Asking", b"### Asking")}, "its sections are"),
-                    ({"opencode/commands/realize.md": draft}, "commands/realize.md: its sections are"),
-                    ({"opencode/commands/turn.md": b""}, "commands/turn.md: not a file this host has")):
+                    ({page: draft + b"x" * 4500}, "bytes exceeds 4500"),
+                    ({page: draft.replace(b"## Asking", b"### Asking")}, "it lacks ['Asking']"),
+                    ({"opencode/ddl/pages/aria-realize.md": draft}, "aria-realize.md: its steps are ['draft', 'realize']"),
+                    ({command: files[command].replace(b"$ARGUMENTS", b"")}, "draft.md: lacks $ARGUMENTS"),
+                    ({"opencode/plugins/ddl.js": b"export default {}"}, "plugins/ddl.js: its id is not 'ddl'"),
+                    ({"opencode/ddl/pages/card.md": b"# One Card\n\n## Asking\n"}, "card.md: lacks ['realize', "),
+                    ({"opencode/commands/draft.md": b""}, "commands/draft.md: not a file this host has")):
                 with self.subTest(expected=expected):
                     errors = check_ddl.check_page_host({**files, **change})
                     self.assertTrue(any(expected in error for error in errors), errors)
-            self.assertIn("page: dist opencode: commands/ddl.md: missing", check_ddl.check_page_host(
-                {key: data for key, data in files.items() if key != "opencode/commands/ddl.md"}))
-            page = self.repo / "hosts/opencode/aria.md"
-            page.write_text(page.read_text(encoding="utf-8").replace("## realize", "## build"), encoding="utf-8")
-            with self.assertRaisesRegex(SystemExit, "needs one section ## realize"):
-                build.generate(self.repo)
+            self.assertIn("page: dist opencode: ddl/pages/typed-ddl.md: missing", check_ddl.check_page_host(
+                {key: data for key, data in files.items() if key != "opencode/ddl/pages/typed-ddl.md"}))
+            for name, old, new, expected in (("aria.md", "## realize", "## build", "needs one section ## realize"),
+                                             ("sonata.md", "## draft", "## write", "needs one section ## draft"),
+                                             ("command.md", "{name}", "it", "has no {name}"),
+                                             ("guidance.md", "| `/draft` |", "| draft |", "no line for /draft")):
+                source = self.repo / "hosts/opencode" / name
+                kept = source.read_text(encoding="utf-8")
+                source.write_text(kept.replace(old, new), encoding="utf-8")
+                with self.subTest(expected=expected), self.assertRaisesRegex(SystemExit, re.escape(expected)):
+                    build.generate(self.repo)
+                source.write_text(kept, encoding="utf-8")
+
+    def walk_plugin(self, place, env, calls):
+        """The plugin with a stand-in for OpenCode in `place`: what became of each call's input, and what it put on the screen.
+        A call's `text` is written to its path between the two hooks, as the tool would. A call `by` a conversation of its
+        own that opens a shell says whose the shell is, `whose`; one the `host` refuses opens none and comes back failed."""
+        shutil.copy(ROOT / "hosts/opencode/plugin.js", place / "plugin.mjs")
+        (place / "walk.mjs").write_text("""import { pathToFileURL } from "node:url"
+            import { writeFileSync } from "node:fs"
+            const hooks = {}, hook = async (name, run) => { hooks[name] = run }, screen = [], calls = []
+            const { default: plugin } = await import(pathToFileURL(process.argv[2]))
+            const synthetic = async (said) => { screen.push(said) }
+            await plugin.setup({ location: { directory: process.cwd() }, session: { hook, synthetic, get: async () => ({}) }, tool: { hook }, shell: { hook } })
+            for (const [id, { tool, input, text, by, host }] of JSON.parse(process.argv[3]).entries()) {
+              const event = { sessionID: by ?? "s", id: String(id), tool, input }
+              calls.push(await hooks["execute.before"](event).then(() => event.input, (why) => ({ refused: why.message })))
+              if (host) await hooks["execute.after"]({ ...event, status: "error", error: { message: "refused by the host" } })
+              else if (by && tool === "shell" && !calls.at(-1).refused) {
+                const opened = { command: event.input.command, env: {} }
+                await hooks["create.before"](opened)
+                calls[calls.length - 1] = { ...calls.at(-1), whose: opened.env.CLAUDE_CODE_SESSION_ID }
+              }
+              if (text === undefined) continue
+              writeFileSync(input.path, text)
+              await hooks["execute.after"]({ ...event, status: "completed", result: { content: [] } })
+            }
+            console.log(JSON.stringify({ calls, screen }))""", encoding="utf-8")
+        out = subprocess.run(["node", str(place / "walk.mjs"), str(place / "plugin.mjs"), json.dumps(calls)], cwd=place, env=env,
+                             capture_output=True, encoding="utf-8")
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+        return json.loads(out.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_words_typed_after_a_command_reach_the_model_as_typed_and_run_nothing(self):
+        """The plugin makes DDL's commands, so nobody's words, pasted after one, run on the person's computer. The page that
+        fits the folder comes first, a file added to the message stays with it, and one that cannot be read sends nothing."""
+        words = "Read this: !`touch ran` and `$(touch ran)`, $ARGUMENTS, $1, $& \\ 'x' \"y\"\n\n!`touch ran`"
+        walk = """import { pathToFileURL } from "node:url"
+            const made = new Map(), sent = [], hook = async () => {}
+            const { default: plugin } = await import(pathToFileURL(process.argv[2]))
+            const command = { transform: async (change) => change({ add: (one) => made.set(one.name, one) }) }
+            await plugin.setup({ location: { directory: process.cwd() }, command, session: { hook, prompt: async (one) => { sent.push(one) } }, tool: { hook }, shell: { hook } })
+            for (const [name, text] of JSON.parse(process.argv[3])) {
+              await made.get(name).execute({ sessionID: "s", delivery: "queue", prompt: { text, files: ["a.png"] } }).catch((why) => sent.push(why.message))
+            }
+            console.log(JSON.stringify({ sent, made: [...made.values()].map((one) => [one.name, one.description]) }))"""
+        build = build_module("generate")
+        write_protocol_fixture(self.repo)
+        files = generated_files(build, self.repo)
+        with tempfile.TemporaryDirectory(prefix="a folder ") as folder:
+            top = Path(folder).resolve()
+            place, config = top / "project", top / "my config"
+            place.mkdir()
+            (place / "AGENTS.md").write_text("\u2192 DDL-PROTOCOL\n\u2192 DDL-SYMPHONY\n", encoding="utf-8")
+            for key, data in files.items():
+                if key.startswith("opencode/"):
+                    path = config / key.removeprefix("opencode/")
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(data)
+            shutil.copy(config / "plugins/ddl.js", top / "plugin.mjs")
+            (top / "walk.mjs").write_text(walk, encoding="utf-8")
+            env = dict(os.environ, OPENCODE_CONFIG_DIR=str(config), XDG_STATE_HOME=str(top / "state"), LC_ALL="C")
+
+            def walked(*typed):
+                out = subprocess.run(["node", str(top / "walk.mjs"), str(top / "plugin.mjs"), json.dumps(typed)], cwd=place, env=env,
+                                     capture_output=True, encoding="utf-8")
+                self.assertEqual((out.returncode, out.stderr), (0, ""))
+                return json.loads(out.stdout)
+            out = walked(["draft", words], ["realize", ""])
+            self.assertEqual([name for name, _ in out["made"]], ["ddl", "draft", "realize"])
+            for name, says in out["made"]:
+                self.assertIn(f"| `/{name}` | {says} |", files["opencode/ddl/guidance.md"].decode("utf-8"))
+            now = "\n\n## Now\n\nThey typed `/{0}`: do what stands under {0}. What they typed after it, if anything:"
+            drafted, built = out["sent"]
+            self.assertEqual((drafted["sessionID"], drafted["delivery"], drafted["files"]), ("s", "queue", ["a.png"]))
+            for page, said in (("card-draft", drafted["text"]), ("card", built["text"])):
+                self.assertTrue(said.startswith(files[f"opencode/ddl/pages/{page}.md"].decode("utf-8").strip()), said[:80])
+            self.assertTrue(drafted["text"].endswith(now.format("draft") + "\n\n" + words), drafted["text"][-300:])
+            self.assertTrue(built["text"].endswith(now.format("realize")), built["text"][-200:])
+            self.assertEqual([path.name for path in place.iterdir()], ["AGENTS.md"])
+            (config / "ddl/page.sh").unlink()
+            [said] = walked(["draft", words])["sent"]
+            self.assertRegex(said, r"^/draft did not begin, and nothing was sent: DDL's page cannot be read \((?s:.+)\)\. Install DDL again\.$")
+            (config / "ddl/page.sh").write_bytes(files["opencode/ddl/page.sh"])
+            (config / "ddl/pages/typed-ddl.md").unlink()  # one that cannot be read takes neither the others nor the guard away
+            (config / "ddl/pages/card.md").unlink()  # a page that broke off is not sent
+            (config / "ddl/pages/typed-draft.md").write_bytes(files["opencode/ddl/pages/typed-draft.md"].replace(b"\n", b"\r\n"))
+            out = walked(["ddl", ""], ["realize", ""], ["draft", words])
+            self.assertEqual([name for name, _ in out["made"]], ["ddl", "draft", "realize"])
+            self.assertIn("install DDL again", out["made"][0][1])
+            self.assertEqual([isinstance(one, str) for one in out["sent"]], [True, True, False])
+            self.assertTrue(out["sent"][2]["text"].endswith(words))
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_shows_the_person_which_sentences_a_correction_changed(self):
+        """OpenCode folds an edit away: each sentence of the design that a correction changed, dropped or added goes on the
+        screen before the rest is changed, whatever the model did with the `Built:` line, and also where indented lines go on
+        with it. A first draft, a moved number, words outside the sentences and a folder without DDL put nothing there."""
+        head, tail = "# Bookings\n\n", "\n## Premises\n\n1. One room.\n"
+        draft = head + "## Experience\n\n1. A list shows three lines.\n2. **A click** opens the day.\n3. No booking says so.\n" + tail
+        built = draft.replace(head, head + "Built: 1 to 3. Open: index.html\n\n")
+        fixed = draft.replace("three", "five").replace("3. No", "3. A booking can be moved.\n4. No")
+        dropped = built.replace("three", "five").replace("2. **A click** opens the day.\n3. No", "2. No")
+        steps = ((head + tail, None), (draft, None), (built, None),
+                 (fixed, "1. A list shows three lines. → A list shows five lines.\n+ 3. A booking can be moved."),
+                 (dropped, "− 2. A click opens the day.\n− 3. A booking can be moved."),
+                 (dropped.replace("One room", "Two rooms"), None),
+                 (dropped + "\n## Experience\n\n### Later\n\n1. A list\n   1. shows ten lines.\n", "+ 1. A list 1. shows ten lines."),
+                 (dropped + "\n## Experience\n\n### Later\n\n1. A list\n   1. shows two lines.\n",
+                  "1. A list 1. shows ten lines. → A list 1. shows two lines."))
+        for marker, shows in (("→ DDL-ARIA", True), ("→ DDL-ARIA is not a line of its own here", False)):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as folder:
+                place = Path(folder).resolve()
+                (place / ".git").mkdir()
+                (place / "AGENTS.md").write_text(marker + "\n", encoding="utf-8")
+                env = dict(os.environ, OPENCODE_CONFIG_DIR=str(place), XDG_STATE_HOME=str(place / "state"))
+                screen = self.walk_plugin(place, env, [{"tool": "write", "input": {"path": str(place / "design.md")}, "text": text}
+                                                       for text, _ in steps])["screen"]
+                self.assertEqual([said["description"] for said in screen], [line for _, line in steps if line] if shows else [])
+                for said in screen:  # it starts no turn, and reads as the plugin's own
+                    self.assertEqual((said["resume"], said["text"].startswith("<ddl>\n")), (False, True))
+                    self.assertIn(said["description"], said["text"])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_hands_the_gate_a_patch_with_its_files_and_a_shell_with_its_own_conversation(self):
+        """The gate refuses a write by the file it names: a patch reaches it as the edit it knows, with the patch whole, also
+        one that writes into a DDL folder from elsewhere. A shell belongs to the conversation that opened it: a call the gate
+        or the host refused opens none, and the same command of another conversation is not taken for it."""
+        patch = "*** Begin Patch\n*** Update File: {}\n@@\n-a\n+b\n*** End Patch"
+        with tempfile.TemporaryDirectory() as folder:
+            top = Path(folder).resolve()
+            place, away = top / "ddl-project", top / "away"
+            away.mkdir()
+            gate = ("import json, sys\ndata = json.load(sys.stdin)\nopen({!r}, 'a').write(json.dumps(data) + '\\n')\n"
+                    "no = data['session_id'] == 'refused' and data['hook_event_name'] == 'PreToolUse'\n"
+                    "print(json.dumps({{'hookSpecificOutput': {{'permissionDecision': 'deny', 'permissionDecisionReason': 'no'}}}} if no else {{}}))\n"
+                    ).format(str(top / "heard"))
+            for path, words in ((place / ".git/HEAD", ""), (place / "AGENTS.md", "\u2192 DDL-PROTOCOL\n\u2192 DDL-SONATA\n"),
+                                (top / "ddl/hooks/ddl_gate.py", gate)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(words, encoding="utf-8")
+            env = dict(os.environ, OPENCODE_CONFIG_DIR=str(top), XDG_STATE_HOME=str(top / "state"))
+            shell = {"tool": "shell", "input": {"command": "ls"}}
+            given = self.walk_plugin(place, env, [
+                {"tool": "patch", "input": {"patchText": patch.format("a.txt")}}, {**shell, "by": "refused"}, {**shell, "by": "b"},
+                {**shell, "by": "c", "host": True}, {**shell, "by": "d"}])["calls"]
+            self.assertEqual([(one.get("refused"), one.get("whose")) for one in given[1:]],
+                             [("no", None), (None, "b"), (None, None), (None, "d")])
+            self.walk_plugin(away, env, [{"tool": "patch", "input": {"patchText": patch.format(place / "a.txt")}}])
+            heard = [json.loads(line) for line in (top / "heard").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([(one["tool_name"], one["tool_input"]) for one in heard if one["hook_event_name"] == "PreToolUse" and one["tool_name"] != "Bash"],
+                             [("apply_patch", {"patch": patch.format(path)}) for path in ("a.txt", place / "a.txt")])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_carries_the_page_and_the_work_over_a_summary(self):
+        """OpenCode's summary of a long conversation drops the page of the typed command, and a model that lost it stopped. Every
+        request after a summary holds the page's rules, what no commit holds yet and the step DDL named last, once and in the
+        same words, also in Aria and when OpenCode was closed and opened again; before a summary there is nothing of it.
+        Aria uses no Git, so there it names no file of a repository around its folder. Once the person answered a question
+        the gate prepared, the step after their answer is the last one, not the question."""
+        page = ("# One page\n\n## The calls\n\n- `ddl show` shows it.\n\n## This folder\n\nAn old list.\n\n## Now\n\n"
+                "They typed `/realize`: do what stands under realize. What they typed after it, if anything: #7")
+        summary = "<conversation-checkpoint>\n<summary># One page, says the summary</summary>"
+        walk = """import { pathToFileURL } from "node:url"
+            const hooks = {}, hook = async (name, run) => { hooks[name] = run }, out = []
+            const { default: plugin } = await import(pathToFileURL(process.argv[2]))
+            await plugin.setup({ location: { directory: process.cwd() }, session: { hook, synthetic: async () => {}, get: async () => ({}) }, tool: { hook }, shell: { hook } })
+            for (const [name, event] of JSON.parse(process.argv[3])) {
+              await hooks[name]({ sessionID: "s", ...event })
+              if (name === "context") out.push(event.messages.map((one) => typeof one.content === "string" ? [one.content] : one.content.map((part) => part.text)))
+            }
+            console.log(JSON.stringify(out))"""
+        said = ("Card #7\nFolder: {}\nNext: a line of the Card's own words.\n\nNext:\n1. Work there.\n5. `ddl show`\n"
+                '{{"reviewId": "G-0123456789abcdef", "nativeRequest": {{}}}}\n')
+        request = lambda *words: ["context", {"messages": [{"role": "user", "content": one} for one in words]}]  # noqa: E731
+        for marker, gated in (("\u2192 DDL-ARIA", False), ("\u2192 DDL-PROTOCOL\n\u2192 DDL-SYMPHONY", True)):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as folder:
+                place = Path(folder).resolve() / "project"
+                config, card = place.parent / "config", place / ".ddl" / "trees" / "card-7"
+                for path, words in ((place / "AGENTS.md", marker + "\n"), (config / "ddl/hooks/ddl_gate.py", "print('{}')\n"),
+                                    (card / "new.txt", "new\n"), (place / "own.txt", "own\n"), (place / ".ddl/.gitignore", "*\n")):
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(words, encoding="utf-8")
+                for at in (place, card):
+                    subprocess.run(["git", "init", "-q", str(at)], check=True)
+                (place.parent / "plugin.mjs").write_bytes((ROOT / "hosts/opencode/plugin.js").read_bytes())
+                (place.parent / "walk.mjs").write_text(walk, encoding="utf-8")
+                env = dict(os.environ, OPENCODE_CONFIG_DIR=str(config), XDG_STATE_HOME=str(place.parent / "state"))
+
+                def walked(*steps):
+                    done = subprocess.run(["node", str(place.parent / "walk.mjs"), str(place.parent / "plugin.mjs"), json.dumps(steps)],
+                                          cwd=place, env=env, capture_output=True, encoding="utf-8")
+                    self.assertEqual((done.returncode, done.stderr), (0, ""))
+                    return json.loads(done.stdout)
+                call = {"id": "1", "tool": "shell", "input": {"command": "ddl take 7"}}
+                asked = {**call, "input": {"command": 'python3 "ddl_gate.py" take 7'}}
+                took = [["execute.before", call], ["execute.after", {**asked, "status": "completed", "result": {
+                    "output": {"output": said.format(card)}, "content": []}}]] if gated else []
+                [first], [once], [again, later] = walked(["prompt", {"prompt": {"text": page}}], request(page), *took,
+                                                         ["compaction", {}], request(summary), request(summary, "go on"))
+                self.assertEqual(first, [page])
+                self.assertEqual(once, again)
+                self.assertEqual((len(again), again[0], later), (2, summary, ["go on"]))
+                self.assertIn("\n# One page\n\n## The calls\n\n- `ddl show` shows it.\n\n## Where the work stands\n", again[1])
+                self.assertNotIn("An old list", again[1])
+                self.assertEqual("Changed there and in no commit: new.txt (1)" in again[1], gated)
+                self.assertEqual("own.txt" in again[1] or "AGENTS.md" in again[1], False)
+                self.assertEqual("`ddl take 7` prints the Card's words again." in again[1], gated)
+                self.assertEqual(again[1].endswith("\nWhat DDL said last:\nNext:\n1. Work there.\n5. `ddl show`\n</ddl>"), gated)
+                if gated:  # Aria keeps no record to read it back from
+                    (card / "new.txt").unlink()
+                    [reopened], [anew] = walked(["prompt", {"prompt": {"text": "go on"}}], request(summary), ["compaction", {}], request(summary))
+                    self.assertEqual(reopened, once)
+                    self.assertEqual(anew[1], once[1].replace("Changed there and in no commit: new.txt (1). They are this work's: read "
+                                                              "them before you build anything again.\n", ""))
+                    ours = "G-0123456789abcdef"
+                    shown = json.dumps({"reviewId": ours, "nativeRequest": {"questions": [
+                        {"question": "Record it?\nID: " + ours, "header": "Git", "options": [{"label": "OK"}, {"label": "Say more"}]}]}})
+                    ask = {"id": "3", "tool": "question", "input": {"questions": [{"question": ours, "header": "Git", "options": [{"label": "OK"}]}]}}
+                    show = {"id": "2", "tool": "shell", "input": {"command": 'python3 "ddl_gate.py" show'}}
+                    change = "edit the sentences that change in `design.md` first, then change what was built, run it, and show it again."
+                    # Once they typed after "Say more", what to change is said: nothing asks them for it again.
+                    for answer, step, since in (
+                            ("OK", "They answered: OK. Next: `ddl record {}`.".format(ours), None),
+                            ("Later", "They answered: Later. These are their own words and no yes. Next: when they ask for a change, " + change, None),
+                            ("Say more", "They answered: Say more. Next: ask them in plain words, with no tool, what to change, and end there.",
+                             "They answered no, and have said since what to change. Next: " + change)):
+                        [[answered]] = walked(
+                            ["execute.before", {**show, "input": {"command": "ddl show"}}],
+                            ["execute.after", {**show, "status": "completed", "result": {"output": {"output": "Next: ask it.\n" + shown}, "content": []}}],
+                            ["execute.before", ask], ["execute.after", {**ask, "status": "completed", "result": {"output": {"answers": [[answer]]}, "content": []}}],
+                            ["compaction", {}], request(summary))
+                        [[closed]] = walked(["prompt", {"prompt": {"text": "go on"}}], ["compaction", {}], request(summary))
+                        [[twice]] = walked(["prompt", {"prompt": {"text": "go on"}}], ["compaction", {}], request(summary))
+                        for words, last in ((answered[1], step), (closed[1], since or step), (twice[1], since or step)):
+                            self.assertTrue(words.endswith("\nWhat DDL said last:\n" + last + "\n</ddl>"), words[-400:])
+                    record = {"id": "4", "tool": "shell", "input": {"command": 'python3 "ddl_gate.py" record ' + ours}}
+                    [[refused]] = walked(["execute.before", {**record, "input": {"command": "ddl record " + ours}}], ["execute.after", {
+                        **record, "status": "completed", "result": {"output": {"output": "Nothing was recorded: a file changed. Show it again.\n"},
+                                                                    "metadata": {"exit": 1}, "content": []}}], ["compaction", {}], request(summary))
+                    self.assertTrue(refused[1].endswith("\nWhat DDL said last:\nNothing was recorded: a file changed. Show it again.\n</ddl>"), refused[1][-300:])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_puts_a_path_into_the_cards_folder_once(self):
+        """Once a Card is taken, a relative path means its folder, also where a model writes that folder before the name again:
+        the read went to a folder inside it that is not there."""
+        walk = """import { pathToFileURL } from "node:url"
+            const hooks = {}, hook = async (name, run) => { hooks[name] = run }, out = []
+            const { default: plugin } = await import(pathToFileURL(process.argv[2]))
+            await plugin.setup({ location: { directory: process.cwd() }, session: { hook, synthetic: async () => {}, get: async () => ({}) }, tool: { hook }, shell: { hook } })
+            const take = { sessionID: "s", id: "1", tool: "shell", input: { command: "ddl take 7" } }
+            await hooks["execute.before"](take)
+            await hooks["execute.after"]({ ...take, status: "completed", result: { output: { output: `Folder: ${process.argv[3]}\\nNext: go on.` }, content: [] } })
+            for (const path of JSON.parse(process.argv[4])) {
+              const event = { sessionID: "s", id: "2", tool: "read", input: { path } }
+              await hooks["execute.before"](event)
+              out.push(event.input.path)
+            }
+            console.log(JSON.stringify(out))"""
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder).resolve() / "project"
+            card, config = place / ".ddl" / "trees" / "card-7", place.parent / "config"
+            for path, words in ((place / "AGENTS.md", "\u2192 DDL-PROTOCOL\n\u2192 DDL-SYMPHONY\n"), (card / "design.md", "# Design\n"),
+                                (config / "ddl/hooks/ddl_gate.py", "print('{}')\n"), (place.parent / "walk.mjs", walk)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(words, encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(place)], check=True)
+            (place.parent / "plugin.mjs").write_bytes((ROOT / "hosts/opencode/plugin.js").read_bytes())
+            here = os.path.join(".ddl", "trees", "card-7")
+            paths = ["design.md", os.path.join(here, "design.md"), here, os.path.join(".ddl", "trees", "card-70", "a.txt"), str(place / "design.md")]
+            done = subprocess.run(["node", str(place.parent / "walk.mjs"), str(place.parent / "plugin.mjs"), str(card), json.dumps(paths)],
+                                  cwd=place, env=dict(os.environ, OPENCODE_CONFIG_DIR=str(config), XDG_STATE_HOME=str(place.parent / "state")),
+                                  capture_output=True, encoding="utf-8")
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertEqual(json.loads(done.stdout), [str(card / "design.md"), str(card / "design.md"), str(card),
+                                                       str(card / paths[3]), paths[4]])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_gives_the_next_step_after_an_answer_that_was_cut_off_in_its_thoughts(self):
+        """A model on the person's machine spent its whole answer on thoughts, was cut off, and thought the same again. Where a
+        page of DDL's was typed, each such request holds one step, in the same words; elsewhere it holds nothing."""
+        cut = "Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself."
+        walk = """import { pathToFileURL } from "node:url"
+            const hooks = {}, hook = async (name, run) => { hooks[name] = run }
+            const { default: plugin } = await import(pathToFileURL(process.argv[2]))
+            await plugin.setup({ location: { directory: process.cwd() }, session: { hook, synthetic: async () => {}, get: async () => ({}) }, tool: { hook }, shell: { hook } })
+            const messages = JSON.parse(process.argv[3]), out = []
+            await hooks.prompt({ sessionID: "s", prompt: { text: messages[0] } })
+            for (let i = 0; i < 2; i++) {
+              const event = { sessionID: "s", messages: messages.map((content) => ({ role: "user", content })) }
+              await hooks.context(event)
+              out.push(event.messages.map((one) => typeof one.content === "string" ? [one.content] : one.content.map((part) => part.text)))
+            }
+            console.log(JSON.stringify(out))"""
+        now = "\n\n## Now\n\nThey typed `/draft`: do what stands under draft. What they typed after it, if anything: a clock"
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder).resolve()
+            (place / "plugin.mjs").write_bytes((ROOT / "hosts/opencode/plugin.js").read_bytes())
+            (place / "walk.mjs").write_text(walk, encoding="utf-8")
+            for page, step in (((ROOT / "hosts/opencode/card-draft.md").read_text(encoding="utf-8"), "Ask now with the `question` tool"),
+                               ("# Another page", "Make the next call now"), (None, None)):
+                with self.subTest(step=step):
+                    typed = "Hello" if page is None else page + now
+                    done = subprocess.run(["node", str(place / "walk.mjs"), str(place / "plugin.mjs"), json.dumps([typed, cut, "Go on"])],
+                                          cwd=place, env=dict(os.environ, OPENCODE_CONFIG_DIR=str(place), XDG_STATE_HOME=str(place / "state")),
+                                          capture_output=True, encoding="utf-8")
+                    self.assertEqual((done.returncode, done.stderr), (0, ""))
+                    first, second = json.loads(done.stdout)
+                    self.assertEqual((first, first[0], first[2], first[1][0]), (second, [typed], ["Go on"], cut))
+                    self.assertEqual(len(first[1]), 1 if step is None else 2)
+                    if step:
+                        self.assertIn(step, first[1][1])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_takes_no_number_a_card_quotes_for_a_prepared_question(self):
+        """A model that shows a Card whole shows the numbers its comments quote, of other conversations' questions. Only a number
+        prepared in this conversation puts the gate's own question on the screen, wherever it stands; a short question that
+        names another is a prepared one no longer at hand."""
+        ours, theirs = "G-0123456789abcdef", "R-fedcba9876543210"
+        prepared = {"question": "Decide: record it?\nID: " + ours, "header": "Git", "options": [{"label": "OK"}, {"label": "Say more"}]}
+        card = "The Card's sentences:\n1. The page shows one price.\nIts comment: the work goes under " + theirs + ".\nGo on?"
+        ask = lambda words: {"questions": [{"question": words, "header": "DDL", "options": [{"label": "Looks good"}]}]}  # noqa: E731
+        walk = """import { pathToFileURL } from "node:url"
+            const hooks = {}, hook = async (name, run) => { hooks[name] = run }, out = []
+            const { default: plugin } = await import(pathToFileURL(process.argv[2]))
+            await plugin.setup({ location: { directory: process.cwd() }, session: { hook, synthetic: async () => {}, get: async () => ({}) }, tool: { hook }, shell: { hook } })
+            for (const [id, { tool, input, result }] of JSON.parse(process.argv[3]).entries()) {
+              const event = { sessionID: "s", id: String(id), tool, input }
+              const why = await hooks["execute.before"](event).then(() => null, (error) => error.message)
+              const done = { ...event, status: "completed", result: { content: [], ...result } }
+              if (!why) await hooks["execute.after"](done)
+              out.push({ why, input: event.input, content: done.result.content })
+            }
+            console.log(JSON.stringify(out))"""
+        shown = {"tool": "shell", "input": {"command": "ddl show"}, "result": {"output": {"output": json.dumps(
+            {"reviewId": ours, "nativeRequest": {"questions": [prepared]}})}}}
+        chosen = {"output": {"answers": [["OK"]]}}
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder).resolve() / "project"
+            for path, words in ((place / "AGENTS.md", "\u2192 DDL-PROTOCOL\n\u2192 DDL-SONATA\n"),
+                                (place.parent / "config/ddl/hooks/ddl_gate.py", "print('{}')\n")):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(words, encoding="utf-8")
+            (place.parent / "plugin.mjs").write_bytes((ROOT / "hosts/opencode/plugin.js").read_bytes())
+            (place.parent / "walk.mjs").write_text(walk, encoding="utf-8")
+            done = subprocess.run(
+                ["node", str(place.parent / "walk.mjs"), str(place.parent / "plugin.mjs"), json.dumps(
+                    [{"tool": "question", "input": ask(words)} for words in (card, theirs, ours)]
+                    + [shown] + [{"tool": "question", "input": ask(words), "result": chosen} for words in (ours, card + " " + ours)])],
+                cwd=place, env=dict(os.environ, OPENCODE_CONFIG_DIR=str(place.parent / "config"), XDG_STATE_HOME=str(place.parent / "state")),
+                capture_output=True, encoding="utf-8")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        quoted, other, early, _, named, both = json.loads(done.stdout)
+        self.assertEqual((quoted["why"], quoted["input"]), (None, ask(card)))
+        for refused in (other, early):
+            self.assertIn("this question is not at hand any more", refused["why"])
+        for asked in (named, both):
+            self.assertEqual((asked["why"], asked["input"]["questions"][0]["question"]), (None, prepared["question"]))
+            self.assertEqual(asked["content"][0]["text"], "They answered: OK. Next: `ddl record {}`.".format(ours))
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_answers_a_search_for_ddl_where_the_gate_stands(self):
+        """No search finds `ddl`, which only the plugin reads, and a model that searched stopped: it hears that `ddl` is here.
+        Elsewhere, and for another name, the search runs."""
+        searches = ("which ddl; ls -la; git status --short", "git status && command -v ddl", "type -a ddl", "ddl --help", "ddl",
+                    "cd src && ddl help | head", 'find / -name "*ddl*" 2>/dev/null', "find . -type f -iname ddl")
+        others = ("which node", "echo ddl", 'find . -name "*.ddl"', "find . -name schema.py", 'find db -name "ddl.sql"',
+                  'grep -rnE "(ddl|dml)" src', "which ddl-lint")
+        shown = 'ddl show -m "Keep the schema (ddl) apart" --try "Seen"'
+        for marker, here in (("\u2192 DDL-PROTOCOL\n\u2192 DDL-SONATA", True), ("\u2192 DDL-ARIA", False)):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as folder:
+                place = Path(folder).resolve()
+                for path, words in ((".git/HEAD", ""), ("AGENTS.md", marker + "\n"), ("ddl/hooks/ddl_gate.py", "print('{}')\n")):
+                    (place / path).parent.mkdir(parents=True, exist_ok=True)
+                    (place / path).write_text(words, encoding="utf-8")
+                env = dict(os.environ, OPENCODE_CONFIG_DIR=str(place), XDG_STATE_HOME=str(place / "state"))
+                given = self.walk_plugin(place, env, [{"tool": "shell", "input": {"command": typed}} for typed in (*searches, *others, shown)])
+                self.assertEqual(["`ddl` is here" in one.get("refused", "") for one in given["calls"]],
+                                 [here] * len(searches) + [False] * (len(others) + 1))
+                self.assertEqual([one.get("command") for one in given["calls"][len(searches):-1]], list(others))
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_hands_the_shell_what_a_model_wrote_and_nothing_to_run(self):
+        """In a `ddl` call, a command in backquotes, `$(…)` or `$NAME` inside a text is that text: the shell runs none of it.
+        What stands outside the quotes, and a quote left open, is refused with the form to type."""
+        told = {'ddl show -m "It\'s up" --try "Open it with `touch ran`, $(touch ran), $HOME or \\"x\\"; then\nlook"':
+                    ["show", "-m", "It's up", "--try", 'Open it with `touch ran`, $(touch ran), $HOME or "x"; then\nlook'],
+                " ddl show -m 'a `touch ran` \\ b' --try \"c\\d\"": ["show", "-m", "a `touch ran` \\ b", "--try", "c\\d"],
+                "ddl record G-0123456789abcdef": ["record", "G-0123456789abcdef"], 'ddl show -m ""': ["show", "-m", ""],
+                "ddl words": ["words"], 'ddl show -m "open': None, "ddl show -m `touch ran`": None, "ddl show -m a > ran": None,
+                **{line: None for line in ('(ddl show -m "`touch ran`")', 'A=1 ddl show -m "`touch ran`"', 'time ddl show -m "$(touch ran)"',
+                                           '{ ddl show -m "`touch ran`"; }')}}
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder).resolve()
+            gate = place / "ddl" / "hooks" / "ddl_gate.py"
+            gate.parent.mkdir(parents=True)
+            gate.write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n", encoding="utf-8")
+            env = dict(os.environ, OPENCODE_CONFIG_DIR=str(place), XDG_STATE_HOME=str(place / "state"))
+            given_all = self.walk_plugin(place, env, [{"tool": "shell", "input": {"command": typed}} for typed in told])["calls"]
+            for (typed, words), given in zip(told.items(), given_all):
+                with self.subTest(typed=typed):
+                    if words is None:
+                        self.assertRegex(given["refused"], '`ddl show -m "…" --try "…"`|`ddl …` as a command of its own')
+                        continue
+                    self.assertEqual((given["timeout"], given["background"]), (600000, False))  # its checks may take minutes
+                    ran = subprocess.run(["/bin/sh", "-c", given["command"]], cwd=place, env=env, capture_output=True, encoding="utf-8")
+                    self.assertEqual((json.loads(ran.stdout), ran.stderr), (words, ""))
+            self.assertFalse((place / "ran").exists())
+
+    def test_the_sources_of_opencode_are_required_and_checked(self):
+        """The plugin and the script go out byte for byte. A build without a source stops with its name, but for a delivery
+        from before it, whose command holds Aria's page itself where there was no template; a plugin that loads what the
+        host lacks or has another id, and a page that names another host's tool, fail the source check."""
+        write_protocol_fixture(self.repo)
+        build = build_module("generate")
+        files = generated_files(build, self.repo)
+        for name, key in (("plugin.js", "plugins/ddl.js"), ("start.sh", "ddl/start.sh"), ("page.sh", "ddl/page.sh"),
+                          ("card.md", "ddl/pages/card.md")):
+            self.assertEqual(files[f"opencode/{key}"], (self.repo / "hosts/opencode" / name).read_bytes())
+        with mock.patch.object(check_ddl, "ROOT", self.repo):
+            self.assertEqual(check_ddl.check_page_sources(), [])
+            for name, text, expected in (
+                    ("plugin.js", 'import x from "left-pad"\nexport default { id: "ddl" }', "loads 'left-pad'"),
+                    ("plugin.js", 'const x = await import("./own.js")\nexport default { id: "ddl" }', "loads './own.js'"),
+                    ("plugin.js", 'const x = require("node:fs")\nexport default { id: "ddl" }', "calls require()"),
+                    ("plugin.js", 'export default { id: "other" }', "its id is not 'ddl'"),
+                    ("sonata.md", "Ask with AskUserQuestion.", "names AskUserQuestion, a tool opencode does not have")):
+                source = self.repo / "hosts/opencode" / name
+                kept = source.read_bytes()
+                source.write_text(text, encoding="utf-8")
+                errors = check_ddl.check_page_sources()
+                with self.subTest(expected=expected):
+                    self.assertTrue(len(errors) == 1 and expected in errors[0], errors)
+                source.write_bytes(kept)
+            for path in check_ddl.PAGE_FILES:
+                kept = (self.repo / path).read_bytes()
+                (self.repo / path).unlink()
+                with self.subTest(missing=path):
+                    self.assertEqual(check_ddl.check_page_sources(), [f"plugin: missing {path}"])
+                    with self.assertRaisesRegex(SystemExit, f"{path}: missing"):
+                        build.generate(self.repo)
+                (self.repo / path).write_bytes(kept)
+            # A delivery whose command file printed its page itself has it where OpenCode reads it: its plugin makes no command.
+            source = self.repo / "hosts/opencode/command.md"
+            source.write_text(source.read_text(encoding="utf-8").replace("## Now", "!`page.sh {name}`\n\n## Now"), encoding="utf-8")
+            earlier = build.generate(self.repo, of=self.repo)
+            self.assertIn(b"\n!`page.sh draft`\n", earlier["opencode/commands/draft.md"])
+            self.assertNotIn("opencode/ddl/pages/typed-draft.md", earlier)
+            for name in ("command.md", "sonata.md", "card.md", "card-draft.md", "plugin.js", "start.sh", "page.sh"):
+                (self.repo / "hosts/opencode" / name).unlink()
+            earlier = {key: data for key, data in build.generate(self.repo, of=self.repo).items()
+                       if key.startswith("opencode/")}
+            self.assertEqual(sorted(earlier), ["opencode/commands/ddl.md", "opencode/commands/draft.md",
+                                               "opencode/commands/realize.md", "opencode/ddl/guidance.md"])
+            self.assertIn(files["opencode/ddl/pages/aria-draft.md"], earlier["opencode/commands/draft.md"])
+            write(self.repo / "tools/ddl_door.py", "# what an earlier gate starts\n")
+            hooks = ["claude/.claude/hooks/ddl_door.py", "codex/.codex/hooks/ddl_door.py"]
+            self.assertEqual([key for key in hooks if key in build.generate(self.repo, of=self.repo)], hooks)
+            (self.repo / "tools/ddl_door.py").unlink()
+            self.assertEqual([key for key in build.generate(self.repo, of=self.repo) if "door" in key], [])
 
     def test_source_and_generated_skill_links(self):
         """The links check over this repository: the generated protocol of each host and the source rendered per
@@ -1872,11 +2343,12 @@ class ProtocolTest(unittest.TestCase):
                 self.assertRegex(error, rf"\Asame: {re.escape(path)}:{line or '[0-9]+'}: ")
                 self.assertTrue(error.endswith(f"says '{there}', not the deciding sentence '{said}' "
                                                f"({name}, docs/ja/GLOSSARY.md:N)"), error)
+        row = (check_ddl.ROOT / "README.md").read_text(encoding="utf-8").split("| `/docs` |")[0].count("\n") + 1
         for path, old, new, line, there, end in (
                 ("skills/docs/SKILL.md", f"\n{first}.", f"\n{first} today.", 12, f"{first} today.", "."),
                 ("skills/docs/SKILL.md", f"description: {first}", f"description: {first}, in short", 3,
                  f"{first}, in short", ""),
-                ("README.md", f"| `/docs` | {first} |", "| `/docs` | Improve the documents |", 43, "Improve the documents", "")):
+                ("README.md", f"| `/docs` | {first} |", "| `/docs` | Improve the documents |", row, "Improve the documents", "")):
             with self.subTest(path, line=line):
                 self.assertEqual(self.same_errors((path, old, new)), [
                     f"same: {path}:{line}: says '{there}', not the one line of /docs '{first}{end}' (docs/ja/GLOSSARY.md:N)"])
@@ -2977,6 +3449,19 @@ class ProtocolTest(unittest.TestCase):
                 f"budget: {host} instruction file: tools/{file}: {table} gives no byte limit for 'absent'"
                 for host in HOST_NAMES])
 
+    def test_budget_rejects_what_every_close_reads_grown_over_its_limit(self):
+        """What a close reads to look for a hole has a limit of its own: no route counts it."""
+        write_protocol_fixture(self.repo)
+        closing, limit = self.repo / "skills/ice/closing.md", check_ddl.SKILL_FILE_LIMITS["ice/closing.md"]
+        closing.parent.mkdir(parents=True, exist_ok=True)
+        for size, over in ((limit, False), (limit + 1, True)):
+            closing.write_text("x" * (size - 1) + "\n", encoding="utf-8")
+            build_module("generate")
+            with mock.patch.object(check_ddl, "ROOT", self.repo):
+                found = [e for e in check_ddl.check_dist() if "ice/closing.md: " in e]
+            self.assertEqual([f"budget: {host} ice/closing.md: {limit + 1} bytes exceeds {limit}"
+                              for host in ("claude", "codex")] if over else [], found)
+
     def test_budget_rejects_generated_run_over_its_own_limit(self):
         """The generated run.md has a limit of its own, below the cumulative paths it is read on."""
         bundle = write_protocol_fixture(self.repo)
@@ -3334,7 +3819,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 155),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 156),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 50)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -3793,8 +4278,10 @@ class ProtocolTest(unittest.TestCase):
              "write the changed sentences at its close"),
             ("protocol/turn.md", "Operation", "Choose: stop before building ", "holding that Card alone",
              "holding every Card"),
-            ("protocol/turn.md", "Operation", "**Deliver:** ", "never deliver a version known broken",
+            ("protocol/turn.md", "Operation", "**Deliver:** ", "deliver none known broken",
              "deliver what is ready"),
+            ("protocol/turn.md", "Operation", "**Deliver:** ", "a hole left makes it Choose",
+             "a hole left goes on its Card"),
             ("protocol/turn.md", "Operation", "Impact review, Delivery not waiting: ", "Fix only ordinary-use ones",
              "Fix every finding"),
             ("protocol/turn.md", "Operation", "Impact review, Delivery not waiting: ",
@@ -4207,7 +4694,7 @@ class ProtocolTest(unittest.TestCase):
         attribution = "+++NEVER: Add AI attribution to commits or generated code"
         handoff = adapter_pin("hosts/claude/agents/worker.md", "body", "End with the handoff to the lead, ")
         readonly = {path: adapter_pin(path, part, "This work is read-only: ") for path, part in EXPLORER_PARTS}
-        workers = {path: adapter_pin(path, part, "Do not start further agents; ") for path, part in WORKER_PARTS}
+        alone = {path: adapter_pin(path, part, "Start no agents. ") for path, part in EXPLORER_PARTS + WORKER_PARTS}
         cases = (
             ("hosts/claude/settings.json", "env", [depth], [(depth, depth.replace('"1"', '"5"'))]),
             ("hosts/claude/settings.json", "env", [depth], [('"env": {', '"environment": {')]),
@@ -4217,11 +4704,9 @@ class ProtocolTest(unittest.TestCase):
             ("hosts/claude/agents/worker.md", "body", [handoff], [(handoff + "\n", f"```\n{handoff}\n```\n")]),
             *((path, part, [readonly[path]], [("and the output the gate saves (`keep`)", "and arbitrary files")])
               for path, part in EXPLORER_PARTS),
-            *((path, part, ["Do not start further agents."], [("Do not start further agents.", changed)])
-              for path, part in EXPLORER_PARTS
-              for changed in ("Do not start further agents unless the task needs them.", "Start further agents.")),
-            *((path, part, [workers[path]], [("Do not start further agents;", "Start further agents when useful;")])
-              for path, part in WORKER_PARTS),
+            *((path, part, [alone[path]], [changed]) for path, part in EXPLORER_PARTS + WORKER_PARTS
+              for changed in (("Start no agents.", "Start no agents unless the task needs them."), ("Start no agents.", "Start agents."),
+                              ("by number, never by name", "by number or by name"))),
             ("hosts/codex/agents/worker.toml", "developer_instructions",
              adapter_pins("hosts/codex/agents/worker.toml", "developer_instructions"),
              [("developer_instructions =", "[profile]\ndeveloper_instructions =")]),

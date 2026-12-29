@@ -67,12 +67,13 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 ## What the models do with the wording
 
 - **OpenAI models**: broke instructions, not rules the gate held (walked) → a rule whose breach ends the day goes in the gate; count the rest.
-- **luna**: asked to save before making the Card until a refusal listed the steps; with no `claude` program, never typed the gate's `turn … review` → name the gate's call, not the program.
+- **luna**: asked to save before making the Card until a refusal listed the steps; without `claude`, never typed the gate's `turn … review` → name the gate's call.
 - **terra**: stopped after `gh pr ready` without a pitch → print the next step after it.
 - **astra**: silently rewrote agreed sentences → keep the before, after, dropped form.
-- **Claude**: a pitch's body opened with the sentence and its question, as written (walked) → write the question's first line too.
-- **both**: the gate cut a sentence at a quoted stop and refused the whole (walked) → take what readers call a sentence.
-- **Haiku**: left `test` and `check` out of its mandate: every check was refused → compare the two as it is prepared.
+- **astra**: missed at the plan a rule only the build phase held (12-28) → say it there.
+- **Claude**: a pitch opened with the sentence and its question, as written (walked) → write its first line too.
+- **both**: the gate cut a sentence at a quoted stop and refused the whole (walked) → cut as readers do.
+- **Haiku**: left `test` and `check` out of its mandate: each was refused → compare early.
 
 ## Testing
 

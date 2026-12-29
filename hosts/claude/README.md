@@ -68,7 +68,7 @@ Where the project's settings give the lead model DDL's size (`modelSettings.<mod
 
 ## Updates and other installation options
 
-Install the newest version; one without DDL's signature is refused:
+Install the newest version:
 
 ```bash
 bash DDL/bin/update.sh --claude

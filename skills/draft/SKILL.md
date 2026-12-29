@@ -65,7 +65,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
    - **GitHub** — `- Repository: <owner>/<repo>`, the private repository for Card branches and pull requests: write it when named; ask when work is to go by pull requests
 3. For a library, a CLI or an API, write the code or command its user types and what comes back, in the language and platform the Binding Decisions name, part of the Experience: ask if unnamed, and record it as a Binding Decision
 4. Show Phase 1's technology and any decision only in automatic memory as premises (Notebook Exceptions). With none fixed or delegated, invent no comparison or Unbound item
-5. Where people's data is kept or they sign in, who lets them in, whose data each sees, where it may go are Experience: return what was said as sentences, ask only if it changes what one sees; the rest, and if outsiders reach it, are premises
+5. Where people's data is kept, they sign in or a model is called, who lets them in, whose data each sees, where it may go are Experience: return what was said as sentences, ask only what changes what one sees or where a model's app sends; the rest, and if outsiders reach it, are premises
 6. For a delegated choice, give 2–3 options with trade-offs and list them as Unbound (Notebook) until the principal picks one or approves it in the `/realize` plan
 7. A sample or screen is asked before the save, by its prepared question (`kind: sample`; Approval step 2), never in words
 
@@ -90,9 +90,9 @@ For D7, present options (change the Binding Decision or the Experience, or confi
 
 +++STOP: always
 
-With a private `## GitHub` outside Sonata, save first, unasked, on a Card's branch, inside the `/draft` mandate (Run Formats). Make the Card (Queued) or take `#<n>`; in its work tree (Turn), on `card/<n>-<slug>` cut from main or an unmerged proposal's branch it builds on (2 levels at most; Close step 5), save (Phase 4 step 1) and commit only the notebook and its history. Then:
+With a private `## GitHub` outside Sonata, save first, unasked, on a Card's branch, inside the `/draft` mandate (Run Formats). Make the Card (Queued) or take `#<n>`; in its work tree (Turn), on `card/<n>-<slug>` cut from main or an unmerged proposal's branch it builds on (2 levels at most; Close step 6), save (Phase 4 step 1) and commit only the notebook and its history. Then:
 
-- Nothing to build (wording, a reason): run the checks of what changed, push, open one pull request, queue its build pitch (Close step 5)
+- Nothing to build (wording, a reason): check what changed, push, open one pull request with ICE's line, queue its pitch (Close step 6)
 - Something to build: a proposal, asked on the Card, no pull request. Push, then:
   1. Comment it on the Card (`gh issue comment`): whole, each Experience sentence it adds, changes (before and after) or takes out (the gate compares them); Binding Decision changes; Direction; `Assumptions` (Close Formats); the mandate: paths with the notebook and its history, classes with `commit`, `pr` and `card`, expiry. Label the Card Choose
   2. Prepare its question: `card` with the pushed head and that mandate as `grant` (Approval Formats), `Assumptions` in its report too, after an agreed sample its consequence line naming the screens that will work and will not yet. Queue it for the morning brief or, when the principal said so, open the Card's page and ask now; never ask when to ask
@@ -109,7 +109,7 @@ Choices: one approval for the whole draft shown (Approval).
 
 ### Phase 4: EXECUTE
 
-**Pre-condition.** Enter this phase only after the principal's explicit approval of its scope at the Phase 3 STOP gate (per Approval), or with any answer to a proposal or a build pitch, carried out as Close step 5 says in place of step 1. If the actual answer to a save does not authorize it, return to Phase 3 and re-present it.
+**Pre-condition.** Enter this phase only after the principal's explicit approval of its scope at the Phase 3 STOP gate (per Approval), or with any answer to a proposal or a build pitch, carried out as Close step 6 says in place of step 1. If the actual answer to a save does not authorize it, return to Phase 3 and re-present it.
 
 1. Save the approved draft as Notebook says, into `design.md` and the history, which holds the principal's words whole (missing, it is made outside Aria): each section the draft uses under its own heading; principles from D5 go to the principles section. While a Run is open (any Run in the ledger holds an item neither done nor dropped), a session that is not its lead writes nothing (Notebook), reads the Run operation and the Flow operation and mails the approved sections, the principal's words whole and the report ID to the lead as an amendment (`mail send --kind amend --to lead`); the lead saves them and takes them in at the next item boundary.
 2. After Go, save any unsaved draft and build here, as `/realize #<n>`. After a save, suggest: "Run `/realize` to build it", except after only a Turn contract

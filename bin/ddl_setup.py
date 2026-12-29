@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Install, check, or remove DDL at the user level (bin/install.sh, bin/doctor.sh, bin/uninstall.sh); with
---project DIR, install its copies into one project or remove them there. Open one project's .env (bin/env.sh).
+--project DIR, install its copies into one project or remove them there.
 
 DDL is installed into the environment, not into each project: the skills, the agent definitions
 and the gate hook are symlinked from this checkout's generated layout `dist/` into
@@ -10,9 +10,8 @@ and the gate hook are symlinked from this checkout's generated layout `dist/` in
 definition without following links, lists the role of a linked one and refuses to start it, so
 each is installed as a regular file, one marker line (a TOML comment that says the file is DDL's
 installed copy and that the next install overwrites it) and then the bytes of the file in `dist/`.
-So is `hooks/ddl_door.py` of both hosts, which the gate runs outside the sandbox: a link would run
-whatever the checkout holds, and an agent may be working there. For the same reason the links do not lead
-into the checkout where DDL itself is built (its private source): once the gate's `setup install` made it
+An agent may be working in the checkout where DDL itself is built (its private source), so the links do not
+lead into that one: once the gate's `setup install` made it
 (`--follow`), they lead to a copy of the newest `main` on GitHub in the gate's store (bin/ddl_copy.py).
 Where `agents/` is itself a link to a directory kept elsewhere, the copies are written, checked and
 removed in that directory, and each line about one names it: `~/.codex/agents/worker.toml (in <the
@@ -66,11 +65,9 @@ both come from `hosts/<host>/guidance.md`).
              gate's mandate store is left in place and named when it holds anything, and removed when
              it is empty; it searches for no project and says what stays in each one that used DDL
   update     take in the newest published version of this clone and install it (bin/update.sh): the installed version
-             checks the signatures first, of every version since it in the order published, the first against its
-             own bin/signers and each next against the list of the one before, and for an update that fails this
-             or is not one version after another from it on starts nothing and changes no file of this clone
-             (bin/ddl_update.py). An update whose install stopped half way is installed by the same command again.
-             Install makes `git pull` in this clone refuse a newest version that no key of the installed list signed
+             looks first, and for an update that does not go on from it starts nothing and changes no file of this
+             clone (bin/ddl_update.py). An update whose install stopped half way is installed by the
+             same command again. Install takes out what an older version set to refuse a `git pull` without a signature
   env        `open [folder]` and `close [folder]` were for the sandbox settings of versions 13 to 15, which hid a
              project's .env: where those are gone it says that nothing hides one
 
@@ -97,7 +94,8 @@ the content is written to a new file beside it, which then takes its place, so a
 leaves the old file whole; a settings file that is a link stays one.
 
 Runtimes: `--claude`, `--codex` and `--opencode` select one; by default each runtime whose home directory exists
-(`$HOME/.claude`, `$HOME/.codex`) is handled. `install --project DIR` copies the per-project layout
+(`$HOME/.claude`, `$HOME/.codex`) is handled, and OpenCode where its configuration folder does: it gets links to its
+commands, its plugin and Claude Code's gate files (bin/ddl_opencode.py). `install --project DIR` copies the per-project layout
 instead (`dist/claude/.claude/` into `DIR/.claude/`, `dist/codex/` into `DIR/`; an existing
 instruction file is kept, a settings file with entries of the person's gets DDL's merged as at the user level, any
 other existing file that differs is first kept once beside it as
@@ -352,11 +350,14 @@ GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
 # (the fixes the gate tells a person about) and RELEASE (the newest release tag; the build writes none without a tag).
 HOOK_FILES = GATE_FILES + ("ddl_ice.py", "VERSION", "field_notes.json", "RELEASE")
 OPTIONAL_HOOK_FILES = ("RELEASE",)
-# What the gate starts outside the sandbox for `gh`, pushes and the like. It is a copy: a link would run whatever the
-# checkout holds, and an agent may work in that checkout.
-DOOR = "ddl_door.py"
 # The first line of a file DDL installs as a copy: a comment in TOML and in Python.
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file."
+# What the gate started outside the sandbox that DDL's settings once were: its name under hooks/, and the digest of each
+# version DDL installed. A file with that name and another content holds somebody's change, and stays.
+DOOR = ("ddl_door.py", frozenset((
+    "00eda1bf8c86", "125740d94573", "353bc691c30b", "3585c26705f0", "3d6e5fa121b9", "444ab0b128f9", "5c45c9b0d125",
+    "60687d852dcc", "758ca0ed15f9", "75da42bbe3c8", "75de419c17d0", "9a6f28630689", "9c2aac792b81", "9fa4c3e103ff",
+    "abbe6b48ba62", "ae4520c60d97", "cd461862f8f0", "f12810b25991", "f227e6676a42", "f8125773e43e")))
 # In each host's folder, where the system refused to make links: what stands there as a copy instead (copies_made).
 COPIES = "ddl-copies.json"
 # What the settings of the adapter's `env` and `attribution` do, in the words install prints: at the user level they
@@ -381,9 +382,9 @@ RUNTIMES = {
         "home": ".claude",
         "label": "Claude Code",
         "start": "/ddl",  # what is typed there to start a project
-        "retired": {},  # home-relative link -> (its former source in dist/, the first line of its former copy)
-        # home-relative file -> (its source in dist/, the tracked file the build copies there unchanged)
-        "copies": {f"hooks/{DOOR}": (f"dist/claude/.claude/hooks/{DOOR}", f"tools/{DOOR}")},
+        # home-relative link or copy -> (its former source in dist/, how its former copy began or its copies' digests)
+        "retired": {f"hooks/{DOOR[0]}": (f"dist/claude/.claude/hooks/{DOOR[0]}", DOOR[1])},
+        "copies": {},  # home-relative file -> (its source in dist/, the tracked file the build copies there unchanged)
         "links": {**{f"skills/{n}": f"dist/claude/.claude/skills/{n}" for n in SKILLS},
                   "agents/explorer.md": "dist/claude/.claude/agents/explorer.md",
                   "agents/worker.md": "dist/claude/.claude/agents/worker.md",
@@ -404,11 +405,11 @@ RUNTIMES = {
                   **{f"hooks/{n}": f"dist/codex/.codex/hooks/{n}" for n in HOOK_FILES}},
         # Codex opens an agent definition without following links: it lists the role of a linked file and
         # refuses to start it. These are installed as regular files that begin with COPY_MARK.
-        "copies": {f"hooks/{DOOR}": (f"dist/codex/.codex/hooks/{DOOR}", f"tools/{DOOR}"),
-                   **{f"agents/{n}.toml": (f"dist/codex/.codex/agents/{n}.toml", f"hosts/codex/agents/{n}.toml")
-                      for n in ("explorer", "worker")}},
+        "copies": {f"agents/{n}.toml": (f"dist/codex/.codex/agents/{n}.toml", f"hosts/codex/agents/{n}.toml")
+                   for n in ("explorer", "worker")},
         # The push confirmation rule DDL once linked here; the gate now answers a reviewed push itself.
-        "retired": {"rules/ddl.rules": ("dist/codex/.codex/rules/ddl.rules", "# DDL adapter for Codex: command rules")},
+        "retired": {"rules/ddl.rules": ("dist/codex/.codex/rules/ddl.rules", "# DDL adapter for Codex: command rules"),
+                    f"hooks/{DOOR[0]}": (f"dist/codex/.codex/hooks/{DOOR[0]}", DOOR[1])},
         "settings": "hooks.json",
         "ice": "hosts/codex/ice.toml",
         "fragment": "dist/codex/.codex/hooks.json",
@@ -1179,10 +1180,22 @@ def put_link(source, link):
 
 
 def retired_links(base, rt):
-    """The links under base that DDL once installed and installs no more, still pointing into a DDL build
-    (a dangling one included). A file of that name that is not such a link is the user's."""
-    return [base / rel for rel, (source, _) in rt["retired"].items()
-            if os.path.islink(base / rel) and points_at_ddl(base / rel, source)]
+    """What DDL once installed under base and installs no more: a link still pointing into a DDL build (a dangling one
+    included), and a copy that holds DDL's mark and then what DDL wrote. Any other file of that name is the user's."""
+    return [base / rel for rel, (source, wrote) in rt["retired"].items()
+            if (points_at_ddl(base / rel, source) if os.path.islink(base / rel) else
+                as_ddl_wrote((file_bytes(base / rel, marked=True) or b"").partition(b"\n")[2], wrote))]
+
+
+def as_ddl_wrote(data, wrote):
+    """Whether `data` is a file DDL once installed: it begins with the text `wrote`, or has one of the digests in it."""
+    return data.startswith(wrote.encode("utf-8")) if isinstance(wrote, str) else \
+        hashlib.sha256(data).hexdigest()[:12] in wrote
+
+
+def retired_was(path):
+    """What a retired file is, for a line that names it."""
+    return os.readlink(path) if os.path.islink(path) else "DDL's copy"
 
 
 def selected_runtimes(args):
@@ -1198,7 +1211,7 @@ def selected_runtimes(args):
 def opencode_part(args):
     """How OpenCode takes part in a user install, doctor, update or uninstall (bin/ddl_opencode.py): "alone", "too" or None.
     By default it does where its configuration folder exists, beside the hosts that have a home there, or alone without one."""
-    if args.project or args.command == "env":
+    if args.project:
         return None
     if any(getattr(args, key) for key in RUNTIMES):
         return "too" if args.opencode else None
@@ -1213,19 +1226,25 @@ def hosts_named(args):
     return [*(selected_runtimes(args) if part != "alone" else ()), *(("opencode",) if part else ())]
 
 
-OPENCODE_HELPERS = argparse.Namespace(pretty=pretty, leads_to=leads_to, points_at_ddl=points_at_ddl,
-                                      is_empty_directory=is_empty_directory)
+OPENCODE_HELPERS = argparse.Namespace(
+    pretty=pretty, leads_to=leads_to, points_at_ddl=points_at_ddl, is_empty_directory=is_empty_directory,
+    gate={rel: src for rel, src in RUNTIMES["claude"]["links"].items() if rel.startswith("hooks/")}, optional=OPTIONAL_HOOK_FILES)
 
 
 def for_opencode(args, report):
-    """OpenCode's part of the command; the exit code it alone would give. Alone, it also keeps this clone to signed updates.
-    What cannot be read or written in its folder is one line here and stops no other host."""
+    """OpenCode's part of the command; the exit code it alone would give. Alone, it also looks after this clone's
+    Git settings for updates. What cannot be read or written in its folder is one line here and stops no other host."""
     before, whole = report.bad, True
+    # In a folder apart one version is tried: the links stay on this checkout, where a copy of `main` would replace it.
+    source = CHECKOUT if opencode.apart() else link_base()
     try:
         if args.command == "install":
-            whole = opencode.install(link_base(), report, OPENCODE_HELPERS)
+            whole = opencode.install(source, report, OPENCODE_HELPERS)
+            if source != link_base():
+                report.info(f"{opencode.LABEL} runs DDL from {pretty(source)} there: what changes in that folder "
+                            "changes its gate")
         elif args.command == "doctor":
-            opencode.doctor(link_base(), report, OPENCODE_HELPERS, asked=args.opencode)
+            opencode.doctor(source, report, OPENCODE_HELPERS, asked=args.opencode)
         else:
             opencode.uninstall(report, OPENCODE_HELPERS)
     except OSError as error:
@@ -1312,6 +1331,14 @@ def doctor_ice(base, source, settings, label, report):
             report.info(list_line(change.ca.path, change.ca.path.stat().st_mtime))
 
 
+def forget_clicked(report):
+    """Drop the note of the commit that a click installed last (tools/ddl_run.py, setup_base), before what stands here
+    changes: the next click then shows its files whole, not as they differ from a commit that is not installed."""
+    if not report.dry_run:
+        with contextlib.suppress(OSError):
+            (grant_store() / "setup" / "installed").unlink()
+
+
 def cmd_install(args, report):
     if args.project:
         return install_project(args, report)
@@ -1338,6 +1365,7 @@ def cmd_install(args, report):
             stopped = stop_for_backup(settings_path, report) or stopped
     if stopped:
         return 1
+    forget_clicked(report)
     # Settings files left unmerged and copies whose place may not be looked at: they alone make install exit 1,
     # as other `not OK` lines never did.
     refused, marks = [], []  # marks: the `not OK` lines so far, as each host begins
@@ -1421,7 +1449,7 @@ def cmd_install(args, report):
                 was = {"absent": "", "link": f" (was a link to {found})", "marked": " (updated)"}[state]
                 report.good(f"copy {name} from {source}{was}")
         for link in retired_links(base, rt):
-            old = os.readlink(link)
+            old = retired_was(link)
             if not report.dry_run:
                 link.unlink()
                 if is_empty_directory(link.parent):
@@ -1487,7 +1515,7 @@ def cmd_install(args, report):
 
 
 def cmd_update(args, report):
-    """The new version's own install runs last, in a process of its own, once its signature was found good."""
+    """The new version's own install runs last, in a process of its own, once the update was found to go on from here."""
     if args.dry_run:
         report.info("update has no dry run: it says what it found and changes nothing it refuses")
         return 1
@@ -1496,49 +1524,6 @@ def cmd_update(args, report):
         return 0 if came is False else 1
     return subprocess.run([sys.executable, "-I", str(ROOT / "bin/ddl_setup.py"), "install",
                            *(f"--{key}" for key in (*RUNTIMES, "opencode") if getattr(args, key))]).returncode
-
-
-def cmd_env(args, report):
-    """Open one project's .env files to what Claude Code runs, close them again, or list the open ones (bin/env.sh)."""
-    rt = RUNTIMES["claude"]
-    base = home() / rt["home"]
-    settings_path, record = base / rt["settings"], base / "ddl-env.json"
-    settings = user_settings(settings_path)[0] or {}
-    if not os.path.lexists(base / "ddl-ice.json"):
-        report.info("nothing of DDL's hides a .env: what an agent runs reads it as you do, so there is none to open or close")
-        return 0
-    if not is_wired(settings):
-        report.fail(f"DDL is not installed for {rt['label']}; first run {checkout_command('install.sh')}")
-        return 1
-    try:
-        before = ice.opened(base)
-        folder = real_folder(args.folder or ".")
-        names = [os.path.join(folder, name) for name in ice.ENV_NAMES]
-        if not args.word:
-            for where in sorted({os.path.dirname(path) for path in before}):
-                report.info(f"open: {below_home(where)}")
-            if not before:
-                report.info("no .env is open")
-            return 0
-        if args.word == "open" and not os.path.isdir(folder):
-            raise ValueError("no such folder")
-        if args.word == "close" and not set(names) & set(before):
-            report.info(f"{below_home(folder)} was not open")
-            return 0
-        after = [path for path in before if path not in names] + (names if args.word == "open" else [])
-        after = ice.allow_env(settings, before, after)
-    except ValueError as error:
-        report.fail(f"nothing changed: {error}")
-        return 1
-    if not report.dry_run:
-        if after:
-            replace_file(record, json.dumps(after, ensure_ascii=False) + "\n", follow=False)
-        elif os.path.lexists(record):
-            record.unlink()
-    write_json(settings_path, settings, report, backup=False)
-    report.good(f"{args.word} {below_home(names[0])} and .env.local for {rt['label']}, also in the conversations that run now" + (
-        "; packages installed in that project can read them too" if args.word == "open" else ""))
-    return 0
 
 
 # The change of the person's own settings that has a click, `ddl_gate.py setup threads` (tools/ddl_run.py): this one, and no
@@ -1598,25 +1583,6 @@ def write_setting(change):
     if change["backup"] is not None:
         keep_first_backup(change["path"])
     replace_file(change["path"], change["then"])
-
-
-def below_home(path):
-    """pretty(path) for a real path, also where the home directory is itself behind a link."""
-    real = os.path.realpath(home())
-    return "~" + path[len(real):] if path.startswith(real + os.sep) else path
-
-
-def real_folder(name):
-    """The folder as the disk spells it, since the sandbox compares names letter by letter: `cd` finds a folder typed in
-    another case or through a link."""
-    here = os.getcwd()
-    try:
-        os.chdir(name)
-        return os.getcwd()
-    except OSError:  # gone: its entries can still be closed
-        return os.path.realpath(name)
-    finally:
-        os.chdir(here)
 
 
 # The first sentence that says what DDL is, word for word as the instruction files' template (hosts/<host>/guidance.md).
@@ -1721,10 +1687,10 @@ def install_project(args, report):
                 if not report.dry_run:
                     shutil.rmtree(stale)
                 report.good(f"remove {stale} (stale implementations, now folded into the skill)")
-        # A retired file an earlier copy left: removed only when its first line is the one DDL's copy began with.
-        for source, first in rt["retired"].values():
+        # A retired file an earlier copy left: removed only when it is as DDL wrote it.
+        for source, wrote in rt["retired"].values():
             old = target / pathlib.PurePosixPath(source).relative_to(rt["project_src"])
-            if old.is_file() and not old.is_symlink() and read_text(old).startswith(first):
+            if as_ddl_wrote(file_bytes(old) or b"", wrote):
                 if not report.dry_run:
                     old.unlink()
                     if is_empty_directory(old.parent):
@@ -1923,11 +1889,11 @@ def doctor_git_hooks(key, base, settings, report):
 
 
 def doctor_retired(rt, base, report):
-    """A link DDL once installed and installs no more (the Codex push rule) is not OK until install removes it;
-    its absence is the check that no DDL rule is installed. A file of that name that is not DDL's link is named."""
+    """A link or copy DDL once installed and installs no more (retired_links) is not OK until install removes it. A file
+    of that name that is not DDL's is named."""
     found = retired_links(base, rt)
     for link in found:
-        report.fail(f"{pretty(link)} -> {os.readlink(link)}: DDL no longer installs it (run install to remove it)")
+        report.fail(f"{pretty(link)} -> {retired_was(link)}: DDL no longer installs it (run install to remove it)")
     for rel in rt["retired"]:
         link = base / rel
         if link in found:
@@ -1935,7 +1901,7 @@ def doctor_retired(rt, base, report):
         if os.path.lexists(link):
             report.info(f"{pretty(link)} is not DDL's; left in place")
         else:
-            report.good(f"{pretty(link)} absent (DDL installs no {rt['label']} rule)")
+            report.good(f"{pretty(link)} absent (DDL no longer installs it)")
 
 
 # The exit audit. It reads each allowing rule as text, classifies the commands the rule spells out,
@@ -3733,9 +3699,9 @@ def cmd_doctor(args, report):
 
 
 # The names of DDL's own files a failed check's line may hold at the end of a path; the field note's link keeps them.
-NOTE_FILE_NAMES = frozenset(GATE_FILES + (DOOR, "VERSION", "RELEASE", "field_notes.json", "settings.json", "hooks.json",
+NOTE_FILE_NAMES = frozenset(GATE_FILES + (DOOR[0], "VERSION", "RELEASE", "field_notes.json", "settings.json", "hooks.json",
                                           "config.toml", "SKILL.md", "explorer.md", "worker.md", "explorer.toml",
-                                          "worker.toml", "CLAUDE.md", "AGENTS.md"))
+                                          "worker.toml", "CLAUDE.md", "AGENTS.md", "ddl.js", "start.sh"))
 
 
 def check_name(text):
@@ -3968,6 +3934,7 @@ def project_stays(dest, keys, report):
 def cmd_uninstall(args, report):
     if args.project:
         return uninstall_project(args, report)
+    forget_clicked(report)
     refused = 0  # settings files whose fragment could not be removed, and copies whose place may not be looked at
     for key in selected_runtimes(args):
         if not args.dry_run:
@@ -4105,14 +4072,12 @@ def closed_settings():
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["install", "doctor", "uninstall", "update", "env"])
-    parser.add_argument("word", nargs="?", choices=["open", "close"], help="env: open or close one project's .env; without "
-                                                                          "it, list the open ones")
-    parser.add_argument("folder", nargs="?", help="env: the project's folder (default: the current one)")
+    parser.add_argument("command", choices=["install", "doctor", "uninstall", "update"])
     parser.add_argument("--claude", action="store_true", help="only Claude Code (~/.claude)")
     parser.add_argument("--codex", action="store_true", help="only Codex (~/.codex)")
     parser.add_argument("--opencode", action="store_true",
-                        help="only OpenCode (its configuration folder: $XDG_CONFIG_HOME/opencode, or ~/.config/opencode)")
+                        help="only OpenCode (its configuration folder: $OPENCODE_CONFIG_DIR, $XDG_CONFIG_HOME/opencode or "
+                             "~/.config/opencode)")
     parser.add_argument("--project", metavar="DIR", help="install: copy the per-project layout into DIR instead; uninstall: "
                                                          "take those copies out of DIR instead, but for what was changed")
     parser.add_argument("--dry-run", action="store_true", help="print the actions without performing them")
@@ -4128,14 +4093,12 @@ def main(argv):
     if args.checkout:
         global CHECKOUT
         CHECKOUT = pathlib.Path(args.checkout).resolve()
-    if args.word and args.command != "env":
-        parser.error("open and close belong to env")
     if args.project and args.command not in ("install", "uninstall"):
         parser.error("--project applies to install and uninstall only")
     if args.project == "" and args.command == "uninstall":  # an unset variable never means the home directory instead
         parser.error("--project needs a directory")
-    if args.opencode and (args.project or args.command == "env"):
-        parser.error("--opencode applies to the user install only, not to one project's copy or .env")
+    if args.opencode and args.project:
+        parser.error("--opencode applies to the user install only, not to one project's copy")
     if args.strict and args.command != "doctor":
         parser.error("--strict applies to doctor only")
     old = sys.version_info < MINIMUM_PYTHON  # uninstall works under any version
@@ -4168,8 +4131,8 @@ def main(argv):
                 elif args.command == "install" and not (report.bad or args.dry_run):
                     print(f"\n{WHAT_DDL_IS}\nNext: open your project in {opencode.LABEL} and type /ddl")
                 return code
-        return {"install": cmd_install, "doctor": cmd_doctor, "uninstall": cmd_uninstall, "update": cmd_update,
-                "env": cmd_env}[args.command](args, report)
+        return {"install": cmd_install, "doctor": cmd_doctor, "uninstall": cmd_uninstall,
+                "update": cmd_update}[args.command](args, report)
     except OSError as error:  # a file or directory that may not be read or changed: name it, without a traceback
         where = f"{pretty(error.filename)}: " if isinstance(error.filename, str) else ""
         report.fail(f"{where}{error.strerror or type(error).__name__} ({args.command} stopped here)")

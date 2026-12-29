@@ -16,12 +16,12 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | shell | yes, no | whether the call is a shell command | composition |
 | peer-rule | none, refuses | the rules of a Run's members: only the lead asks, records and sends; mail only as oneself; the gate's own files; Turn and Watch calls by their own conversation; a Card's work tree inside the project | composition |
 | restart-lead | none, refuses | a main conversation's join as the lead of a Run it already took over from a lead whose conversation ended | composition |
-| resource-rule | none, refuses | a call to a resource whose mandate belongs to another conversation | composition |
+| resource-rule | none, refuses | a call to a resource that only mandates of other conversations name | composition |
 | provisional-hold | none, refuses | a provisional question the calling conversation asked is unanswered and the call may leave the machine | composition |
 | review | none, matched, unmatched | the call is a Git exit (commit, push, tag, a pull request or issue the review names) and a reviewed proposal the principal approved matches it, or none does; matched too for the deletion of a label the principal approved by name (label-deletion) | composition |
 | record | waiting, open, unreadable, error | whether a question waits for the principal's answer, read from the conversation record and the marker (open for a call that acts only apart from what every waiting question holds, and, where only reports that ask nothing stand, for a Git step a mandate's work begins with); error: the reading failed | composition |
 | question | none, refuses | the call asks a question that is not the prepared one, unchanged and current | composition |
-| writes | yes, no | whether the call may change something; after a report that asks nothing, a read of the gate's own, of Cards or in Python changes nothing | composition |
+| writes | yes, no | whether the call may change something; after a report that asks nothing, a read of the gate's own, of Cards or in Python changes nothing, and neither does the start of an agent that holds no writing tool | composition |
 | preparation | yes, no | the call is the gate's own preparation of a report or a Git review | composition |
 | pitch-page | yes, no | the call only opens pages to look at beside the question, each one of a pull request a waiting question pitches or a local page file (a page, document or image) | composition |
 | page-step | none, allows | beside a waiting question, a Codex call that asks only to leave the sandbox opens the one page of a pull request of the repository of a mandate with `pr` or a typed `/draft` (codex-lets-out-the-page-a-pitch-opens) | composition |
@@ -68,6 +68,7 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | commit-hook | none, present | a hook the commit or the merge may run, or one that cannot be ruled out; those Git LFS writes itself, unchanged, are none (commit-hooks.md) | exit |
 | staged | inside, outside | the paths the commit stages (and a `git add` right before it, a directory by the files Git would stage from it) against the mandate's paths: all covered, a protected file only where a grant names it, committed from its own work tree or into a Card's work tree below the ledger that `git -C` names; or not (nothing staged, a path no glob covers, a protected file staged in another work tree, a directory whose files cannot be told, a line before the commit that writes a file outside the mandate or one the commit is judged by) | exit |
 | push-call | none, card-push, card-delete | a plain push of one Card branch of this repository to the repository a `pr` grant's `## GitHub` names, or its deletion there; none for any other call or push | exit |
+| approved-head | stands, changes | a push of a Card branch would add to its open pull request, which the principal's latest answer approved, a commit that is no merge of main (changes), while no review's finding in ordinary use keeps that pull request from going in as it is; stands for every other push, and when GitHub does not tell | exit |
 | notebook-changed | yes, no, unreadable | what the Card branch a push deletes, or the pull request a merge unasked merges, changes against main holds the notebook or its history (or too many files to tell; under the /draft mandate every deletion counts so), or, for that pull request, an instruction file (`CLAUDE.md` or `AGENTS.md` in any letter case and directory, or a name that ends in `-CLAUDE.md` or `-AGENTS.md`); or that cannot be read | exit |
 | answer | merge, pass, other, none | the principal's latest answer, in whichever conversation of the project, to that pull request's head (a merge) or that branch's tip (a deletion), when this conversation may act on it: it was given here, to one whose Card this one holds now, or in another project; an earlier answer given here never stands in for a later one elsewhere. Of a merge: merge for Approve, other for any other answer, none without one. Of a deletion: pass for one that lets the branch go (Pass to its Card's proposal, a Pass an older version recorded at that commit whatever pull request it was given to, or Don't approve, at the tip or at a commit of the same pull request the tip holds, once the Card is closed), other for Don't approve, in whichever conversation, while the Card is open or gh cannot tell, merge for Approve, none for any other and without one. For a merge, merge also when Approve was answered to an earlier head that carries to it (main brought in, the change the principal saw the same but for what main holds now, and, where the pull request's change differs, another model's review of the new head: Ruling merge-answer-carries.md) | exit |
 | stacked | yes, no, unreadable | another open pull request is built on the branch a call deletes, or gh cannot tell; for a merge, yes too while GitHub shows the pull request itself built on another branch than the default one, or when the Card branch it was built on as it was approved, or is now, has its own pull request closed without being merged and the head holds work of it that main does not (unreadable when gh cannot tell) | exit |
@@ -151,7 +152,7 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | watch-call | none, api, unliteral, unchecked, issue | a Watch conversation's `gh issue create`, `comment` or `edit`, or its `gh api` call that names issues: no such call (or the reading fails); such a `gh api` call; a command the gate cannot read as the shell runs it; one whose reading fails here; issue calls read literally | protect |
 | watch-label | none, role | those issue calls read literally, while the conversation has an open Watch (not closed, taken over or past its expiry) in the project it calls in, whichever of its records comes first, and from a conversation that leads no Turn of that project: one of them is a `gh issue edit` that removes a label naming a Card's role, by its own name or the name the Turn contract's Labels gives it, or adds one, unless what it adds of them is Queued's label alone, it removes no label (a reopened Card's one label given back) and the Card has no other role label as GitHub tells now, or it adds that label and removes exactly the other role labels of a Card this Watch reopened that no other conversation took, relabelled or reopened since, on any repository but DDL's public one (a label named where the reading fails, or while the notebook is there and cannot be read, counts as a role's; a Card GitHub does not tell in time counts as having none); none for any other, and for a Watch no longer open or the Turn's lead | protect |
 | watch-text | clean, carries-watched, unread, unchecked | those issue calls' titles and bodies against the projects the Watch watches: carrying none of what it read there; carrying a name, repository, path or copied line; a body file or standard input that cannot be read; the watched conversations' records not read to the end, or the reading failing | protect |
-| resource-owner | none, another | the gate's `remote`, `service` or `validate --on` call, read literally where it stands: a mandate with remote-run names its resource and does not reach this conversation; none for any other call, one with `--confirmed`, and one whose mandate reaches it or that no mandate names | protect |
+| resource-owner | none, another | the gate's `remote`, `service` or `validate --on` call, read literally where it stands: mandates with remote-run name its resource and none of them reaches this conversation; none for any other call, one with `--confirmed`, one that any of those mandates reaches, however many of other conversations are older, and one that no mandate names | protect |
 | resource | covered, each-run, unreadable, no-table, outside-grant, not-compute | the resource ssh or the gate's `remote`, `measure` or `service` reaches, against the grants and the resource table: a granted compute resource by its alias (without a table a granted machine is its own alias); one that asks each run (`confirm`), or shares its reach with one; a table that cannot be read; a service without a table; no grant names it (with code, for the gate's calls); a `codex:` service by ssh, a name that is not its alias, or no compute resource that takes code by the right reach | protect |
 | exit-behind | no, yes | the command ssh or the gate's `remote` runs names an exit | protect |
 | remote-grant | none, names | the gate's `remote`, `measure` or `service`: a grant with remote-run covers it (any for `measure`; the first that names the resource, with code for `remote`) | protect |
@@ -381,11 +382,11 @@ Rules of the reading part. The table never sees them; examples of each host's re
 - source: TurnPullRequestTest.test_a_live_lead_keeps_its_run_and_its_refusals_say_when_the_lead_passes; the order of the decision
 
 ### a-resource-of-another-conversation-is-refused
-- en: In every case where a shell call reaches a resource whose mandate belongs to another conversation, the gate refuses it, whether or not a question waits.
-- ja: ほかの会話の委任が名指すリソースに届くシェルの呼び出しは、問いが待っていてもいなくても、どの場合にもゲートが拒否する。
+- en: In every case where a shell call reaches a resource that only mandates of other conversations name, the gate refuses it, whether or not a question waits.
+- ja: ほかの会話の委任だけが名指すリソースに届くシェルの呼び出しは、問いが待っていてもいなくても、どの場合にもゲートが拒否する。
 - when: event=pre-tool-use, project=ddl, shell=yes, resource-rule=refuses
 - then: deny
-- source: ResourceAnswerTest.test_a_resource_call_requires_the_selected_grant_to_reach_its_caller
+- source: ResourceAnswerTest.test_a_resource_call_goes_under_a_mandate_that_reaches_its_caller_however_old_the_others_are
 
 ### a-provisional-hold-comes-before-the-record
 - en: In every case where a provisional question the calling conversation asked is unanswered and the call may leave the machine, the gate refuses it, whatever the record says.
@@ -583,8 +584,8 @@ Rules of the reading part. The table never sees them; examples of each host's re
 - source: GrantAnswerTest.test_no_grant_and_an_expired_grant_allow_nothing_and_deny_nothing_new
 
 ### codex-takes-no-allow-from-every-call
-- en: In every case on Codex, the hook that answers every call never allows: Codex takes the allow from its own confirmation step instead. (Once a call is decided, the hook may put in its place the command that reads what DDL's door does for it, and Codex takes a new command only with an allow; that command stays in the sandbox, and the door sends nothing without the gate's allow or the person's.)
-- ja: Codex では、どの場合にも、すべての呼び出しに答える hook は許可しない。許可は Codex 自身の確認の段で受け取る。（決まったあとの呼び出しを、DDLの窓口が代わりに行った結果を読むコマンドに置き換えることがあり、Codexは置き換えを許可と一緒にしか受け取らない。そのコマンドはサンドボックスの中で動き、窓口は、ゲートの許可か人の許可が無ければ何も送らない。）
+- en: In every case on Codex, the hook that answers every call never allows: Codex takes the allow from its own confirmation step instead.
+- ja: Codex では、どの場合にも、すべての呼び出しに答える hook は許可しない。許可は Codex 自身の確認の段で受け取る。
 - when: host=codex, event=pre-tool-use
 - then: deny/host/warn
 - source: AdapterDispatchTest; handle_pre_tool_use
@@ -749,10 +750,18 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 ### a-card-branch-push-is-the-leads
 - en: In every case where the lead of a mandate with `pr` pushes one Card branch of this repository to the repository `## GitHub` names, plainly, the gate allows it; a child agent or another conversation is refused, and every other push keeps its review.
 - ja: pr を持つ委任の lead が、このリポジトリの Card のブランチ 1 本を、## GitHub が名指すリポジトリへ普通の形で push するときは、どの場合にもゲートが許可する。子エージェントやほかの会話は拒否し、ほかの push はどれも確認案に残る。
-- when: push-call=card-push, role=lead, grant=reaches, shell-call=plain, project=ddl, record=open, review=unmatched, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none
+- when: push-call=card-push, approved-head=stands, role=lead, grant=reaches, shell-call=plain, project=ddl, record=open, review=unmatched, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none
 - except: host=codex, event=pre-tool-use | sandbox-escape=yes
 - then: allow
 - source: TurnPullRequestTest.test_a_card_branch_pushed_to_the_pull_request_repository_is_allowed_and_logged; test_only_the_lead_conversation_pushes_or_operates_a_pull_request
+
+### an-approved-pull-request-takes-no-commit-of-its-own
+- en: In every case where the lead pushes to the branch of an open pull request the principal's latest answer approved, and the push would add a commit that is no merge of main, the gate refuses it and says that the fix goes to the next Card, so that nothing approved is asked again; it passes once a review's finding, in ordinary use and of that pull request itself, keeps it from going in as it stands.
+- ja: Principalの最後の答えが「承認する」である開いたPRのブランチへ、leadがプッシュし、`main`を取り込んだだけではないコミットが足されるときは、どの場合にもゲートが拒否し、直しは次のCardへ行くと言う。承認したものを聞き直さないためである。そのPR自身についての、ふつうの使い方で起きるレビューの所見があって、そのままでは入れないときは通す。
+- when: push-call=card-push, approved-head=changes, role=lead, grant=reaches, shell-call=plain, event=pre-tool-use, project=ddl, review=unmatched
+- except: record=open, commit-mandate=allows | held=goes-on
+- then: deny
+- source: TurnPullRequestTest.test_an_approved_pull_request_takes_no_commit_of_its_own_and_the_fix_goes_to_the_next_card
 
 ### a-card-push-by-anyone-else-is-refused
 - en: In every case where a child agent or a conversation that does not lead the mandate pushes a Card branch or deletes one, the gate refuses it and names the lead.
@@ -1118,11 +1127,11 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 - source: LedgerTest-family tests: test_only_the_gate_writes_the_ledger_grant_or_not, test_only_the_gate_writes_the_notebook_outline_and_reading_it_stays_open
 
 ### a-resource-call-is-its-mandates-conversations
-- en: In every case where the gate's remote or service names a resource whose mandate with remote-run does not reach this conversation, the gate refuses it, naming the mandate, before any question, review or mandate is asked.
-- ja: ゲートの remote か service が、remote-run を持つ委任がこの会話に届かないリソースを名指すときは、問い、確認案、委任を聞く前に、どの場合にもゲートが拒否し、その委任を名指す。
+- en: In every case where the gate's remote or service names a resource that mandates with remote-run name and none of them reaches this conversation, the gate refuses it, naming the oldest, before any question, review or mandate is asked.
+- ja: ゲートのremoteかserviceが名指すリソースに、remote-runを持つ委任があり、そのどれもこの会話に届かないときは、問い、確認案、委任を聞く前に、どの場合にもゲートが拒否し、いちばん古い委任を名指す。
 - when: event=pre-tool-use, project=ddl, shell=yes, resource-owner=another
 - then: deny
-- source: ResourceAnswerTest.test_a_resource_call_requires_the_selected_grant_to_reach_its_caller
+- source: ResourceAnswerTest.test_a_resource_call_goes_under_a_mandate_that_reaches_its_caller_however_old_the_others_are
 
 ### a-write-the-gate-cannot-place-is-refused
 - en: In every case where a write's target cannot be read to the end and could land in what only the gate writes, the gate refuses it and says it could not read the place.
@@ -1186,7 +1195,7 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 - when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, shell=yes, grant=reaches, mandate-call=shell, keep-cwd=here/moved, turn-command=none, read-only=no, cwd=inside-root, validation-text=other, gh-refusal=none, command-form=literal/here-document, segment-form=plain, command-class=resource, exit-behind=no, draft-mandate=none
 - except: remote-grant=names, remote-input=none, resource=covered, handed=inside
 - then: host
-- source: ResourceAnswerTest.test_a_resource_call_requires_the_selected_grant_to_reach_its_caller
+- source: ResourceAnswerTest.test_a_resource_call_goes_under_a_mandate_that_reaches_its_caller_however_old_the_others_are
 
 ### a-broken-gate-fails-open-with-a-notice
 - en: In every case where the gate itself fails while deciding a call, the call is not refused and the gate says it failed open, an exit too; a Git review's refusal stays a refusal only where the review was read before the reading of the record failed.
@@ -1296,8 +1305,8 @@ A Run's items, a Card's role and a Watch are states the ledger, the Run's record
 - source: project_cards; CardsTest
 
 ### a-field-card-is-watched
-- en: In every case where a Card's role is Field, the Field record watches it, and it counts as watched.
-- ja: Card の役割が Field なら、どの場合にも Field record がそれを見張り、見張りとして数える。
+- en: In every case where a Card's role is Field, the list of Cards counts it as watched, and names it below when its text or two days without a word say that nobody watches it.
+- ja: Card の役割が Field なら、どの場合にも Card の一覧は見張りとして数え、必要な2行が無いか、2日間何も書かれていなければ、だれも見ていないとその下で名指す。
 - when: card-role=field
 - then: watched
 - source: project_cards; CardsTest

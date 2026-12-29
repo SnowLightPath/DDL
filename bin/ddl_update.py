@@ -1,18 +1,15 @@
-"""Updates of this clone of DDL (bin/update.sh): only what a key of bin/signers signed comes in, and only on top of the
-installed version.
+"""Updates of this clone of DDL (bin/update.sh): the newest published version, and only on top of the installed one. An
+update that does not go on from it, or that meets a change of the person's, changes no file.
 
-bin/update.sh checks every version since the installed one, in the order they were published: the first against the
-list the installed version holds, each next one against the list of the version before it. So a clone that skipped the
-version that brought a new key still takes in what that key signed. One version without such a signature refuses them all,
-and so does one with two parents: a published version is one commit on the one before. A version whose list holds no key
-ends the checking, as the installed list checks nothing when it holds none.
+Where bin/signers lists a key, every version since the installed one is checked first, in the order they were
+published: the first against the list the installed version holds, each next one against the list of the version before
+it, by its SSH signature. A version whose list holds no key ends the checking. DDL's own list holds none: its updates
+carry no signature, and what brings them is the GitHub account they are published from.
 
-Git itself does the check. Install sets two values in the clone's own configuration, so that `git pull` refuses an
-update before any file of it is there: `branch.main.mergeOptions` (`--ff-only --verify-signatures`) and
-`gpg.ssh.allowedSignersFile`, the list the installed version holds. `git pull` checks the newest version alone, against
-that list: past a change of keys, only bin/update.sh goes on.
-Nothing is set while bin/signers holds no key, nor in the private source, whose commits others sign. A value the person
-set stays. The first clone checks nothing, and neither does a version from before the list."""
+Versions 14 to 18 checked. Their install set two values in the clone's own Git configuration, so that `git pull`
+refused an unsigned update: `branch.main.mergeOptions` (`--ff-only --verify-signatures`) and
+`gpg.ssh.allowedSignersFile`. Install takes both out where the list holds no key, or `git pull` would refuse every
+later version. A value the person set stays."""
 
 import contextlib
 import os
@@ -25,6 +22,8 @@ from pathlib import Path
 SIGNERS = "bin/signers"
 OPTIONS = "branch.main.mergeOptions"
 LIST = "gpg.ssh.allowedSignersFile"
+PUBLISHED = re.compile(r"(?:(?:https|ssh)://(?:[^/@]*@)?|[^/@]*@)github\.com[:/]SnowLightPath/DDL(?:\.git)?/?",
+                       re.IGNORECASE)  # where DDL is published, and no mirror whose own address holds that name
 UNFINISHED = "ddl-update"  # in the clone's Git folder: the hosts whose install began, or waits, and did not end yet
 
 
@@ -56,17 +55,23 @@ def settings(root):
 
 
 def guard(root, action, report):
-    """Set, check or take out the two values. Install renews the path of a clone that was moved."""
-    if not (root / ".git").exists() or action != "uninstall" and (is_source(root) or not lists_a_key(root / SIGNERS)):
+    """Set, check or take out the two values: they go with DDL, and where the list holds no key. A path of the list that
+    is not this clone's is DDL's, from before the clone was moved, only beside DDL's own other value: a person may keep a
+    list of signers of their own in a file of that name."""
+    if not (root / ".git").exists() or action != "uninstall" and is_source(root):
         return
-    for name, value in settings(root).items():
-        have = git(root, "config", "--local", "--get-all", name).stdout.splitlines()
-        own = have == [value] or name == LIST and len(have) == 1 and have[0].endswith("/" + SIGNERS)
-        if action == "uninstall":
-            if own:
-                if not report.dry_run:
-                    git(root, "config", "--local", "--unset", name)
-                report.good(f"remove {name} from this clone's Git settings")
+    gone, ours = action == "uninstall" or not lists_a_key(root / SIGNERS), settings(root)
+    found = {name: git(root, "config", "--local", "--get-all", name).stdout.splitlines() for name in ours}
+    for name, value in ours.items():
+        have = found[name]
+        own = have == [value] or name == LIST and len(have) == 1 and have[0].endswith("/" + SIGNERS) \
+            and found[OPTIONS] == [ours[OPTIONS]]
+        if gone:
+            if own and action == "doctor":
+                report.fail(f"{name} of this clone is an older version's: `git pull` would refuse the next update (run install)")
+            elif own:
+                done = report.dry_run or git(root, "config", "--local", "--unset", name).returncode == 0
+                (report.good if done else report.fail)(f"remove {name} from this clone's Git settings")
         elif have and not own:
             report.info(f"{name} of this clone has a value of yours (kept): `git pull` may take in an unsigned update; "
                         "bash bin/update.sh never does")
@@ -88,12 +93,14 @@ def signed(root, commit, signers):
 
 
 def as_published(root, part):
-    """Whether `part` of this checkout is what a published version holds: a key of the checkout's own list signed its
-    last commit, and Git sees no file of `part` changed, gone or added since. False where Git cannot say."""
-    if is_source(root) or not (root / ".git").exists() or not lists_a_key(root / SIGNERS):
+    """Whether `part` of this checkout is what a published version holds: `main` of DDL's own public repository, as last
+    fetched here, holds its last commit, and Git sees no file of `part` changed, gone or added since. False where Git
+    cannot say."""
+    if is_source(root) or not (root / ".git").exists():
         return False
     try:
-        if not signed(root, "HEAD", root / SIGNERS):
+        if not PUBLISHED.fullmatch(git(root, "remote", "get-url", "origin").stdout.strip()) or git(
+                root, "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/main").returncode:
             return False
         seen = git(root, "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", part)
     except OSError:

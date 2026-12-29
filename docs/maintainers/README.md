@@ -13,13 +13,13 @@ Codex follows no link to an agent definition, so `~/.codex/agents/explorer.toml`
 | Claude | `~/.claude/settings.json` | Gate hooks; spawn depth 1 and attribution off, global for every project |
 | Codex | `~/.codex/hooks.json` | Gate hooks, PermissionRequest among them |
 
-Home installs take out the sandbox settings an earlier version added (`hosts/claude/ice.json`, `hosts/codex/ice.toml` are the samples they are known by, `ddl-ice.json` the record of what was added) and add none. `hooks/ddl_door.py` serves only a conversation those settings still hold.
+Home installs take out the sandbox settings an earlier version added (`hosts/claude/ice.json`, `hosts/codex/ice.toml` are the samples they are known by, `ddl-ice.json` the record of what was added) and add none; what ran outside that sandbox, `hooks/ddl_door.py`, goes with them.
 
-Install, doctor and uninstall take `--claude`, `--codex`, `--opencode` and `--dry-run`; doctor also accepts `--strict` ([Validation](#validation)). Where Windows refuses links, install puts copies (`ddl-copies.json`). Uninstall removes DDL's links, the agent copies equal to `hosts/codex/agents/` (a differing one is left and named) and the merged fragment. It leaves unrelated settings, a non-empty mandate store (named) and a project's `.ddl/`. Hooks need Python 3.11+ (install writes its path; an older one runs a newer), else fail open; the protocol still applies as instructions.
+Install, doctor and uninstall take `--claude`, `--codex`, `--opencode` and `--dry-run`; doctor also `--strict` ([Validation](#validation)). Where Windows refuses links, install puts copies (`ddl-copies.json`). Uninstall removes DDL's links, the agent copies equal to `hosts/codex/agents/` (a differing one is left and named) and the merged fragment. It leaves unrelated settings, a non-empty mandate store (named) and a project's `.ddl/`. Hooks need Python 3.11+ (install writes its path; an older one runs a newer), else fail open; the protocol still applies as instructions.
 
 ### Updates
 
-`bash DDL/bin/update.sh` takes in the published `main` only when each version since the installed one is one commit on the one before, signed by a key in that one's `bin/signers`, checked in that order; then it runs the new installer. Install makes `git pull` in the clone check the tip alone, against the installed list (`branch.main.mergeOptions`, `gpg.ssh.allowedSignersFile`). A first clone, a submodule and a list without a key check nothing; an install accepts a removed key until it updates.
+`bash DDL/bin/update.sh` takes in the published `main` only when it goes on from the installed version; then it runs the new installer. Updates carry no signature. Versions 14 to 18 check each version, in order, against the `bin/signers` of the one before, and a list without a key ends that; install takes out what they set to make `git pull` refuse an unsigned tip (`branch.main.mergeOptions`, `gpg.ssh.allowedSignersFile`).
 
 Between building the edition and pushing it, `release --sign` signs it with one of two keys `.public-edition/edition.json` names: `signing_key` (Secure Enclave; the finger) where a finger can be put on, otherwise or with `--passphrase` `passphrase_key` (an OpenSSH key file; a window asks its passphrase, kept nowhere). Either alone signs, so another Mac or Windows needs only the key file and its `.pub` at that path. A key signs only once the published `bin/signers` lists it, and the gate refuses the push of an unsigned edition.
 
@@ -37,7 +37,7 @@ Never edit `dist/` by hand: the [generator](../../tools/build.py) rebuilds it, u
 | `hosts/<host>/{start,approval,parallel-work,git-review,run,flow,turn}.md` | Folded into that host's protocol only: `start.md` becomes the entry's `## Host` section, the other six the `## Implementation` section (Mapping, Observed, Coverage) of the operation of the same name |
 | `hosts/claude/guidance.md`, `settings.json`, `agents/` | `dist/claude/.claude/CLAUDE.md`, `settings.json`, `agents/` |
 | `hosts/codex/guidance.md`, `hooks.json`, `config.toml`, `agents/` | `dist/codex/AGENTS.md` and `dist/codex/.codex/` |
-| `hosts/opencode/aria.md`, `guidance.md` | `dist/opencode/commands/`, cut from the one page, and `dist/opencode/ddl/` |
+| `hosts/opencode/` | `dist/opencode/`: a command per name from `command.md`, its pages cut from `aria.md` and `sonata.md`, `plugin.js` |
 | The same `guidance.md`; the generated entry, `approval.md`, `notebook.md` | Beside the ddl skill: `guidance.md` byte for byte (what `/ddl` writes) and Aria's copy `aria/{protocol,approval,notebook}.md`, whole parts adding no sentence |
 | the gate's five files, `tools/field_notes.json` | Side by side in `claude/.claude/hooks/` and `codex/.codex/hooks/`, with `VERSION` (the commit built, `unknown` outside Git, named in the ledger and by `context --observe`) and `RELEASE` (the newest `v<n>` tag, no file without one); `--check` only needs those two to exist |
 

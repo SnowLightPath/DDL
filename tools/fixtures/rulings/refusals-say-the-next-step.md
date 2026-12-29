@@ -16,6 +16,13 @@ A conversation that is refused reads one text and goes on by it. The gate can go
 - then: a new text without a step, or one with a command nobody can type, fails the tests
 - tolerable: the tests cannot tell whether a step helps, only that one is named and that its command is read
 
+### a-command-named-in-the-text-of-show-is-not-run
+- en: In every case where the text of `show` names a command in a way the shell would run, the gate refuses the call before it runs and gives the form to send.
+- when: a call of the gate's `show` on Claude or Codex, with a backtick or `$(` after `show`, outside single quotes and not behind a backslash
+- except: a here-document that a quoted word begins, which is text; `$NAME`, which runs nothing; in OpenCode the plugin quotes the text itself
+- then: nothing starts, and the refusal says to put each text in single quotes, with the call as it is typed
+- tolerable: a document that begins a line with the whole call, or holds it behind a `;` or `&&`, is read as the call, and is refused once
+
 ### a-newer-ddl-hands-the-principal-no-command
 - en: In every case where a conversation runs rules older than those installed, the line it adds for the principal names no command, no key and no new chat; the conversation reads the rules again itself.
 - when: the principal's words on Claude, in Codex's app or its terminal; the conversation a Turn, a Watch, a Stage or none; when the protocol, a command or a host's implementation changed: read again at each such version, said to the principal at most once a day

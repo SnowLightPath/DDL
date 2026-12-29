@@ -5,6 +5,7 @@ import walk
 
 MERGE = "gh pr merge 31 --repo owner/repo --match-head-commit {} --merge"
 COUNT = "A count of the open things stands above the list."
+COUNT_JA = "開いているものの数が一覧の上に立つ。"
 COUNTED = {"src/app.py": "print('App')\nprint('3 open')\n"}
 
 
@@ -27,8 +28,9 @@ class DecisionFixWaitsForPitchTest(unittest.TestCase):
         """A fix the principal said in the Turn also puts a count above the list, which no Experience sentence says.
         Another model's Impact review names it, so the fix is not merged without asking, and the refusal says what was
         seen. The lead writes the sentence in the design on the same branch. The build pitch is refused while the pull
-        request's body does not hold that sentence, naming it; with the sentence first in the body the principal is
-        asked, and their approval lets that head in."""
+        request's body does not hold that sentence, naming it, and while the question, in the principal's language, opens
+        with a sentence in the design's; with its translation below it in the body and first in the question, the
+        principal is asked, and their approval lets that head in."""
         project = walk.Project(turn=True)
         self.addCleanup(project.close)
         run, record = project.turn_begun()
@@ -60,6 +62,13 @@ class DecisionFixWaitsForPitchTest(unittest.TestCase):
         self.assertIn(COUNT, err)
 
         question["decision"] = "「{}」を今の体験にする。card/12-fix → main、2ファイル".format(COUNT)
+        code, out, err = project.gate("prepare-report", "--runtime", "claude", stdin=question)
+        self.assertEqual(code, 2, out)  # the design's sentence is English, and the principal is asked in Japanese
+        self.assertIn("（訳）", err)
+
+        project.gh_answer("pr", 31, dict(pull, body="Added:\n\n> {}\n\n訳: {}\n\n{}".format(COUNT, COUNT_JA, built)))
+        question["decision"] = "{}（訳）を今の体験にする。card/12-fix → main、2ファイル".format(COUNT_JA)
+        question["detail"] = "## Pitch\n\n{}\n".format(COUNT)
         record = project.principal_answers(project.prepare(**question), "承認する", before=walk.said("ピッチを見せて"))
         found = project.hook("pre-tool-use", MERGE.format(head), record)
         self.assertEqual(found[0], "allow", found)

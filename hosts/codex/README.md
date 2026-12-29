@@ -73,7 +73,7 @@ The [approval](approval.md#coverage), [Git review](git-review.md#coverage), [Run
 
 ## Updating
 
-Install the newest version. One without DDL's signature is refused:
+Install the newest version:
 
 ```bash
 bash DDL/bin/update.sh --codex

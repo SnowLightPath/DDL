@@ -10,7 +10,8 @@ Four modes, one line of output on success:
                         duplicates, pinned: the rules pinned word for word), the guidance twins
                         hosts/<host>/guidance.md and the adapter files under hosts/ with the lines pinned in them
                         (pinned), the settings the gate's table gives each worker role in that role's definition
-                        (roles), the gate's table of how much a subcommand prints (outputs), and, where it exists,
+                        (roles), OpenCode's plugin, which loads only what its host has, and the sources of its
+                        commands (plugin), the gate's table of how much a subcommand prints (outputs), and, where it exists,
                         this repository's own .claude/settings.json with the size the gate's table gives each lead
                         model for its summary (seams)
   dist    DIST_OK       the trees tools/build.py generates, in memory: each host's protocol is one file per
@@ -130,14 +131,25 @@ PLACEHOLDERS = ("{host}", "{Host}")
 IMPLEMENTATION_LINK = re.compile(r"\.\./hosts#([a-z-]+)")
 # The guidance twins: the instruction-file templates and the invocation prefix of their command table.
 GUIDES = {"claude": ("hosts/claude/guidance.md", "/"), "codex": ("hosts/codex/guidance.md", "$")}
-# The host where only Aria works yet: its instruction-file template opens as the twins do, its commands are cut from one
-# page (tools/build.py: PAGE_HOSTS), and a command's line there leaves out what that host cannot do.
+# The host whose commands print one short page: its instruction-file template opens as the twins do, its pages are cut
+# from two (tools/build.py: PAGE_HOSTS), and a command's line there leaves out what that host cannot do.
 PAGE_GUIDE = "hosts/opencode/guidance.md"
 PAGE_COMMANDS = ("ddl", "draft", "realize")
 PAGE_LINES = {"ddl": (" as Aria, Sonata or Symphony", " as Aria")}
-# What each may weigh, the measured value: a model on the person's own machine reads about 90 tokens a second, so a
-# byte added here is waited for at every command.
-PAGE_LIMITS = {"commands/ddl.md": 4400, "commands/draft.md": 4014, "commands/realize.md": 3204, "ddl/guidance.md": 2760}
+# What each may weigh: a command prints one page, and a model on the person's own machine reads about 90 tokens a second,
+# so a byte added here is waited for at every command.
+PAGE_LIMITS = {**{f"ddl/pages/typed-{name}.md": 1000 for name in PAGE_COMMANDS},
+               **{f"ddl/pages/aria-{name}.md": size for name, size in (("ddl", 4600), ("draft", 3950), ("realize", 3000))},
+               **{f"ddl/pages/sonata-{name}.md": 4500 for name in PAGE_COMMANDS}, "ddl/pages/card.md": 3000, "ddl/pages/card-draft.md": 3000,
+               "ddl/guidance.md": 3100}
+# What every page holds beside its command's steps; Aria's also reads what the folder says first (page.sh has done it for the others).
+PAGE_SHARED = ("Asking", "When they say something is wrong")
+# What is copied there as it is. The plugin stands before each tool call and asks the gate; it is installed with nothing
+# beside it, so it loads only what the host's own runtime has.
+PAGE_COPIES = ("plugins/ddl.js", "ddl/start.sh", "ddl/page.sh")
+PAGE_FILES = tuple(f"hosts/opencode/{name}" for name in ("plugin.js", "start.sh", "page.sh", "command.md", "aria.md", "sonata.md",
+                                                          "card.md", "card-draft.md"))
+PLUGIN_LOADS = re.compile(r"\b(?:from|import)\s*\(?\s*([\"'`])(.*?)\1")
 LOCAL_GUIDE = ".claude/CLAUDE.md"  # this repository's own instruction file, local-only: checked when it exists
 # The runtime artifacts both adapters ship, now under hosts/, and the gate's three source files.
 ADAPTER_FILES = ("hosts/claude/settings.json", "hosts/claude/agents/explorer.md", "hosts/claude/agents/worker.md",
@@ -151,7 +163,7 @@ DIST_GUIDE = {"claude": "claude/.claude/CLAUDE.md", "codex": "codex/AGENTS.md"}
 DIST_GATE = {"claude": "claude/.claude/hooks/ddl_gate.py", "codex": "codex/.codex/hooks/ddl_gate.py"}
 # The gate's three files (the entry, the code it loads, the Run subcommands), each copied into every host's
 # hooks/ beside the others: source -> copy per host.
-GATE_FILES = ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "tools/ddl_door.py", "tools/ddl_ice.py",
+GATE_FILES = ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "tools/ddl_ice.py",
               "tools/field_notes.json")
 DIST_GATE_FILES = {source: {host: f"{PurePosixPath(DIST_GATE[host]).parent}/{PurePosixPath(source).name}"
                             for host in HOST_NAMES} for source in GATE_FILES}
@@ -185,7 +197,7 @@ TOOL_NAMES = re.compile(r"\b(AskUserQuestion|request_user_input_async|request_us
                         r"task_name|fork_turns|run_in_background|multiSelect|afkTimeoutMs)\b")
 OPERANDS_HEADERS = {
     "approval": "| Form | Fires when |",
-    "close": "| Command | Authority for steps 1–3 | Git review |",
+    "close": "| Command | Authority for steps 1–4 | Git review |",
     "git-review": "| Git action | Supported forms | Unsupported forms |",
     "parallel-work": "| Operand | Position | Required | Default | Meaning |",
     "notebook": "| Section | Holds | Written by | Read by |",
@@ -201,7 +213,7 @@ OPERANDS_ROWS = {
 }
 OPERATION_STEPS = {
     "parallel-work": ("Create team", "Scale", "Spawn", "Monitor", "Collect", "Shutdown"),
-    "close": ("Reflect", "Docs", "Resonate", "Validate", "Git review"),
+    "close": ("Reflect", "ICE", "Docs", "Resonate", "Validate", "Git review"),
     "run": ("Mandate", "Start", "Track", "Report"),
     "turn": ("Open", "Take", "Fix", "Deliver", "Solved", "Rolling close", "Exit gate", "Count"),
 }
@@ -455,6 +467,10 @@ PINS = {
             "read after the commit. A Binding Drift (the command's Binding detection), a sentence with no source, or a "
             "place where which left is unclear, stops here for the principal; in a Turn it becomes a Choose Card "
             "(Turn).",
+            "**ICE:** Look for a hole in what the change set made, as `closing.md` beside `/ice`'s file says: "
+            "reading only, before documents and checks. A hole is closed here and only that read again; closing "
+            "one that changes the experience goes back to step 1 for the principal's pick; one left open stops "
+            "the Close. With none, ask nothing and say it in one line.",
         ),
         "Formats": (
             "Pull request body: its Card named (`Closes #<issue>`; elsewhere `Closes "
@@ -605,10 +621,10 @@ PINS = {
             "Decisions, the Direction stage, the approved scope (the rows an apply or fix phase applies, verbatim; "
             "in `/realize`, the approved plan) and the acceptance conditions with its check IDs. It names the files "
             "and design.md sections the worker reads (no reload of the guidance file or design.md in full) and "
-            "states the contract: the worker starts no workers of its own, works read-only for `Explore` and ends "
-            "with the handoff to the lead; the prompt gives the handoff's lines (Formats), the `validate` and `keep` "
-            "calls (the entry's Host) and, in a Run, the mail call (Flow) for a longer report, unless the role "
-            "definition carries them. A verifier gets only the diff, the Experience sentences it serves, the "
+            "the contract: the worker starts no workers, ends only processes it started, by number, works read-only "
+            "for `Explore`, ends with the handoff; the prompt gives the handoff's lines (Formats), the `validate` and `keep` "
+            "calls (the entry's Host) and, in a Run, the mail call (Flow) for a longer report, unless its role "
+            "carries them. A verifier gets only the diff, the Experience sentences it serves, the "
             "acceptance conditions and the design.md sections that give them their meaning; it works adversarially "
             "(inverted rules, boundaries, random walks) and on another model where the host can start one "
             "(Implementation), also answering what the diff could break that it did not mean to change, against "
@@ -787,15 +803,16 @@ PINS = {
             Nested("**Fix:**",
                    "Choose: stop before building only to change a Binding Decision, or for the irreversible: label it "
                    "Choose, queue its question holding that Card alone (Approval)."),
-            "**Deliver:** Pass the Turn gate in its minutes, fixing first: never deliver a version known broken. "
-            "Each version, numbered `x.y.z`, is one local commit; at the principal's \"back\", Rollback restores the "
-            "one before in seconds. During real use, no Delivery or change: read the Field record only. Tell "
+            "**Deliver:** ICE per Card (Close step 2; a hole left makes it Choose), then the Turn gate in its minutes, "
+            "fixing first: deliver none known broken. "
+            "Each version (`x.y.z`) is one local commit; at the principal's \"back\", Rollback restores the "
+            "one before in seconds. In real use no Delivery or change: read the Field record only. Tell "
             "each version in a line, and a failed Background gate, the next one's first Card.",
             Nested("**Deliver:**",
                    "Impact review, Delivery not waiting: a read-only verifier (Parallel work step 3) of the last "
                    "delivered version, or main, to this one, findings on Cards. Fix only ordinary-use ones, a "
-                   "failing test confirming each first; rare ones, data loss too, stay Field Cards until the Field "
-                   "record shows them, then count as the principal's, a Ruling first. Each fix enters a version only "
+                   "failing test confirming each first; rare ones, data loss too, are a line on the Card they came from; "
+                   "the Field record showing one reopens it as the principal's, a Ruling first. Each fix enters a version only "
                    "past its own Impact review."),
             "**Solved:** Past the Turn gate and its Impact review, a version's Cards close unasked; silence answers "
             "for now. Said again, the same Card reopens (`again`), a Sentinel catching it first, its fix pitched. A "
@@ -808,14 +825,15 @@ PINS = {
             "directions: stop, write its Ruling (a table under Rulings, a failing test per cell; no Rulings key: "
             "recommend one), fix once.",
             Nested("**Solved:**",
-                   "A threshold, a value whose either side breaks something: both directions on one Field Card; the "
+                   "A threshold, a value whose either side breaks something: both directions on one Card; the "
                    "Ruling names the way it may err, where the person who uses the thing loses less, tests only the protected cells "
                    "(others: no regression) and precedes the ordinary-use triage. Fixes act only on protected cases, "
                    "never moving the threshold; a tolerated error in the Field record or the principal's words gets "
                    "a cue; a new protected side: Choose."),
             "**Rolling close:** Per closed Card, in the background: a Sentinel per fixed finding (a plain test under "
             "Sentinels in the Field record's shape, made-up words; every Turn gate runs it), reflect (Close step 1; "
-            "a choice that changed the experience with the principal's words), a local commit. While the principal "
+            "a choice that changed the experience with the principal's words), a local "
+            "commit. While the principal "
             "is away: docs, resonate, the whole Background gate, Card upkeep, local commits told in the morning "
             "brief. A reflect that would change or remove an Experience sentence or touch a Binding Decision becomes "
             "a Choose Card.",
@@ -1011,7 +1029,7 @@ PINS = {
 # through `keep` with saved output copied nowhere, the explorer's read-only rule, a STOP condition reported and
 # not passed, no further agents, the handoff (Parallel work Formats) and the mail call for a longer report; the
 # two workers also the line that leaves Cards, questions, commits and pushes to the lead (Turn). The
-# line that forbids starting workers is pinned whole, not the words "Do not start further agents" inside it: a
+# line that forbids starting workers is pinned whole, not the words "Start no agents" inside it: a
 # whole line takes no appended exception, and in the worker it also holds the rule against AI attribution. The
 # Claude roles pin these lines beside their `tools` allowlist: the list leaves Bash, and the text is all that
 # holds where the adapter is not enforced. The Claude template pins its import line, which loads the notebook's
@@ -1070,7 +1088,7 @@ ADAPTER_PINS = {
             "the assigned scope, and the output the gate saves (`keep`). The adapter removes your editing and "
             "agent tools; the rule holds the same where it does not.",
             EXPLORER_STOP_PIN,
-            "Do not start further agents.",
+            "Start no agents. End only processes you started, by number, never by name (`pkill`).",
             HANDOFF_PIN,
             MAIL_PIN,
         ),
@@ -1086,7 +1104,7 @@ ADAPTER_PINS = {
             SAVED_PIN,
             WORKER_STOP_PIN,
             WORKER_LEAD_PIN,
-            "Do not start further agents; the adapter removes the tools, and the rule holds where it does not. "
+            "Start no agents. End only processes you started, by number, never by name (`pkill`). "
             "Never add AI attribution to commits or generated code.",
             HANDOFF_PIN,
             MAIL_PIN,
@@ -1115,11 +1133,10 @@ ADAPTER_PINS = {
             SAVED_PIN,
             "This work is read-only: do not modify, create, or delete files. The only writes allowed are the "
             "caches and build output of commands that the task names (for example validation commands), inside "
-            "the assigned scope, and the output the gate saves (`keep`). The Claude Code adapter removes the "
-            "editing and agent tools; in Codex an agent file cannot, so this instruction is what keeps the work "
-            "read-only.",
+            "the assigned scope, and the output the gate saves (`keep`). An agent file cannot remove the "
+            "editing and agent tools, so this instruction keeps the work read-only.",
             EXPLORER_STOP_PIN,
-            "Do not start further agents.",
+            "Start no agents. End only processes you started, by number, never by name (`pkill`).",
             HANDOFF_PIN,
             MAIL_PIN,
         ),
@@ -1131,8 +1148,8 @@ ADAPTER_PINS = {
             SAVED_PIN,
             WORKER_STOP_PIN,
             WORKER_LEAD_PIN,
-            "Do not start further agents; an agent file cannot remove the tool, so this instruction is what keeps "
-            "fan-out with the lead. Never add AI attribution to commits or generated code.",
+            "Start no agents. End only processes you started, by number, never by name (`pkill`). "
+            "Never add AI attribution to commits or generated code.",
             HANDOFF_PIN,
             MAIL_PIN,
         ),
@@ -1143,12 +1160,12 @@ ADAPTER_PINS = {
                      " Skip a step that needs one, and when a skill says to read an operation those files lack, "
                      "do not open it. The whole folder is the one scope. A missing `design.md` is normal: `$draf"
                      "t` makes it at the save.",
-                     "- **Questions:** only the save, the plan, and the last one (`OK` or `Say more`), and what to do when "
-                     "an agreed sentence (in Sonata, an earlier fix too) cannot hold or the code may be right; in Aria, where you write it, it names what "
-                     "was built and what each answer does (OK ends the work; Say more: you fix what they say). Never ask"
-                     " them to approve a scope or a file list apart from the plan, or why they named a technolog"
-                     "y (record it in their words as their preference). Write the empty, failure and boundary ca"
-                     "ses yourself; the save question names those they did not say, as premises to correct."),
+                     "- **Questions:** only the save, the plan, and the last one (`OK` or `Say more`), and what to do when an "
+                     "agreed sentence (in Sonata, an earlier fix too) cannot hold, the code may be right or a hole stays; in "
+                     "Aria, where you write it, it names what was built and what each answer does (OK ends it; Say more: you "
+                     "fix what they say). Never ask to approve a scope or file list apart from the plan, or why they named a "
+                     "technology (record it in their words as their preference). Write the empty, failure and boundary cases "
+                     "yourself; the save question names those they did not say, as premises to correct."),
         "Behavior": (TURN_PIN,),
         "Constraints": NEVER_PINS,
     },
@@ -1167,17 +1184,17 @@ ADAPTER_PINS = {
 READ_ROUTES = (  # (route, command, the last phase whose sentences count or None for all of them, limit)
     ("validate", "validate", None, 47680),
     ("draft", "draft", None, 120839),  # was 118666: a full notebook swaps
-    ("realize-plan", "realize", 1, 104483),  # was 102277: a full notebook swaps
-    ("realize-close", "realize", None, 120043),  # was 117842: a full notebook swaps
+    ("realize-plan", "realize", 1, 104999),  # was 104483: the look for a hole at each close
+    ("realize-close", "realize", None, 120493),  # was 120043: the look for a hole at each close
     ("reflect", "reflect", None, 64073),  # was 61822: a full notebook swaps
-    ("commit", "commit", None, 92754),  # was 90387: a full notebook swaps
+    ("commit", "commit", None, 92791),  # was 92754: the look for a hole at each close
     ("docs", "docs", None, 47793),  # was 47784: Codex says what Aria and Sonata read
     ("refactoring", "refactoring", None, 61190),  # was 59159: a full notebook swaps
     ("resonate", "resonate", None, 47699),  # was 47690: Codex says what Aria and Sonata read
     ("turn", "turn", None, 74572),  # was 74452: Codex says what Aria and Sonata read
     ("watch", "watch", None, 59889),  # was 59875: Codex says what Aria and Sonata read
     ("ddl", "ddl", None, 65876),  # was 63758: a full notebook swaps
-    ("ice", "ice", None, 39083),
+    ("ice", "ice", None, 39697),  # was 39083: the defense of an app that calls a model
 )
 # What Aria reads (tools/build.py: ARIA), beside the ddl command: a copy of the protocol made of whole parts of the
 # full one, named by the full file each comes from. Aria's instruction file is the host's template, also beside the
@@ -1194,8 +1211,8 @@ ARIA_LINES = (("→ DDL-PROTOCOL", "→ DDL-ARIA", HOST_NAMES),
               ("@../.ddl/outline/design.md", "@../design.md", ("claude",)),
               ("when the hooks are not trusted, read", "since no hook injects it here, at the start read", ("codex",)))
 ARIA_ROUTES = (  # (route, command, limit)
-    ("aria-draft", "draft", 39062),  # was 39044: who sees whose data
-    ("aria-realize", "realize", 46538),  # was 46451: a full notebook swaps
+    ("aria-draft", "draft", 39080),  # was 39062: where an app with a model may send
+    ("aria-realize", "realize", 46731),  # was 46538: the look for a hole at each close
 )
 # The Sonata sheet (tools/build.py: SONATA), beside the ddl command of the hosts that have one: a project running as
 # Sonata there reads it with Aria's copy in place of the protocol and its operations. A Sonata day is the copy, the
@@ -1205,7 +1222,7 @@ ARIA_ROUTES = (  # (route, command, limit)
 SONATA = "sonata.md"
 SONATA_HOSTS = ("codex",)
 SONATA_ROUTES = (  # (route, the commands of the day, limit)
-    ("sonata-day", ("draft", "realize"), 62777),  # was 62565: who sees whose data
+    ("sonata-day", ("draft", "realize"), 63328),  # was 62893: the look for a hole at each close
 )
 LINK_TEXT = re.compile(r"\[([^\]]+)\]\([^)\s]*\)")  # an inline link, its text as group 1
 # What an operation read outside every command reads, by the same measure: the instruction file's Turn line has a
@@ -1213,7 +1230,7 @@ LINK_TEXT = re.compile(r"\[([^\]]+)\]\([^)\s]*\)")  # an inline link, its text a
 # names by a Reading map title, a citation in brackets or a word of a sentence alike (operation_names, outside the
 # fences, in the generated file with the host's implementation folded in): what its lead may need before a step.
 OPERATION_ROUTES = (  # (route, operation, limit)
-    ("turn", "turn", 125190),  # was 122957: a full notebook swaps
+    ("turn", "turn", 125633),  # was 125190: the look for a hole at each close
 )
 # A reading sentence: `read` or `reads`, then `the <title> operation`, then any `, and the <title> operation`, on
 # one line. The words in the title's place are a read when they are a Reading map title, an error when they only
@@ -1225,11 +1242,13 @@ READ_PHRASE = re.compile(r"\b[Rr]eads? the ([\w-]+(?: [\w-]+){0,2}?) operation\b
 READ_MORE = re.compile(r",? and the ([\w-]+(?: [\w-]+){0,2}?) operation\b")
 NEGATED = re.compile(r"(?i)(?:(?:\b(?:never|not|nor|neither|cannot)|n't)(?: (?:to|ever|again|yet|even|just|also))?"
                      r"|\bno [\w'-]+(?: to)?) $")
-EXECUTION_LIMIT = 125190  # the entry and every operation a command run can read; was 122957: a full notebook swaps
+EXECUTION_LIMIT = 125633  # the entry and every operation a command run can read; was 125190: the look for a hole at each close
 FILE_LIMITS = {  # a generated file's own limit, the host's implementation folded in
     "run.md": 14735,
     "turn.md": 24003,  # was 23540: field notes
 }
+# A file beside a command's own that every close reads, on whichever route it comes: its limit, since no route counts it.
+SKILL_FILE_LIMITS = {"ice/closing.md": 3082}
 AUTHOR_ONLY = ("command-authoring",)  # operations read by authors only: outside the execution total
 # What a session starts with. An instruction-file template is held to the gate's own start-up limit for an
 # instruction file, read from the gate's source beside this file so that the number has one home; a role
@@ -2256,8 +2275,8 @@ def check_close(text, bodies):
             if not any(command in plain(row[0]) for row in rows):
                 errors.append(f"{ident}: {label}: Operands needs a row for {command}")
     names = bold_steps(bodies.get("Operation", []))
-    if names != list(OPERATION_STEPS["close"]) or len(steps(bodies.get("Operation", []))) != 5:
-        errors.append(f"{ident}: {label}: Operation needs exactly the steps Reflect, Docs, Resonate, Validate, Git review in order")
+    if names != list(OPERATION_STEPS["close"]) or len(steps(bodies.get("Operation", []))) != 6:
+        errors.append(f"{ident}: {label}: Operation needs exactly the steps Reflect, ICE, Docs, Resonate, Validate, Git review in order")
     errors += literal_errors(ident, label, "Formats", section_text(bodies.get("Formats", [])), FORMATS["close"])
     errors += keyword_errors(ident, label, "Exceptions", situations(bodies), EXCEPTIONS["close"])
     return errors
@@ -2716,6 +2735,10 @@ def check_budget(host, tree):
     for file, limit in FILE_LIMITS.items():
         if sizes.get(file, 0) > limit:
             err(f"{file}: {sizes[file]} bytes exceeds {limit}")
+    for file, limit in SKILL_FILE_LIMITS.items():
+        size = len(tree.get(f"{DIST_SKILLS[host]}/{file}", b""))
+        if size > limit:
+            err(f"{file}: {size} bytes exceeds {limit}")
     key = DIST_GUIDE[host]
     limit, reason = startup_limit()
     if limit is None:
@@ -2885,9 +2908,36 @@ def check_outputs():
     return errors
 
 
+def plugin_errors(label, text):
+    """What is wrong with the plugin's text: another module than Node's own, or another id than the one the person's
+    settings and doctor (bin/ddl_opencode.py) name."""
+    code = re.sub(r"(?m)^\s*//.*$", "", text)
+    errors = [f"{label}: loads {name!r}; only node: modules are there" for _, name in PLUGIN_LOADS.findall(code)
+              if not name.startswith("node:")]
+    if re.search(r"\brequire\s*\(", code):
+        errors.append(f"{label}: calls require(), which a module of this form does not have")
+    if not re.search(r"\bid:\s*[\"']ddl[\"']", code):
+        errors.append(f"{label}: its id is not 'ddl'")
+    return errors
+
+
+def check_page_sources():
+    """The plugin check on the sources of the host whose commands print a page: all are there, the plugin is right
+    (plugin_errors), and neither the command's template nor a page names a tool of another host."""
+    errors = [f"plugin: missing {path}" for path in PAGE_FILES if not (ROOT / path).is_file()]
+    for path in PAGE_FILES:
+        text = read(path) if (ROOT / path).is_file() else ""
+        if path.endswith(".js") and text:
+            errors += plugin_errors(f"plugin: {path}", text)
+        elif path.endswith(".md"):
+            errors += [f"plugin: {path}: names {name}, a tool {path.split('/')[1]} does not have"
+                       for name in sorted(set(TOOL_NAMES.findall(text)))]
+    return errors
+
+
 def check_source():
-    return (check_shared_contract() + check_roles() + check_seams() + check_outputs() + check_commands()
-            + check_protocol())
+    return (check_shared_contract() + check_page_sources() + check_roles() + check_seams() + check_outputs()
+            + check_commands() + check_protocol())
 
 
 # Dist mode: the generated trees, in memory.
@@ -3047,24 +3097,33 @@ def check_aria(host, tree):
 
 
 def check_page_host(tree):
-    """The page check on the generated commands of the host where only Aria works: PAGE_LIMITS and nothing else, each
-    within its limit; each command holds what every one of them needs (what the folder says, how to ask, what to do when
-    something is wrong) and its own steps, and none of a command it does not run through."""
+    """The page check on the generated files of the host whose commands print a page: PAGE_LIMITS and PAGE_COPIES and
+    nothing else, each within its limit; each page holds what every command needs (what the folder says, how to ask, what
+    to do when something is wrong) and its own command's steps, and none of a command it does not run through."""
     errors, top = [], "opencode/"
     found = {key[len(top):]: decoded(data) or "" for key, data in tree.items() if key.startswith(top)}
-    errors += [f"page: dist opencode: {name}: " + ("missing" if name in PAGE_LIMITS else "not a file this host has")
-               for name in sorted(found.keys() ^ PAGE_LIMITS.keys())]
+    errors += [f"page: dist opencode: {name}: " + ("not a file this host has" if name in found else "missing")
+               for name in sorted(found.keys() ^ {*PAGE_LIMITS, *PAGE_COPIES})]
+    if PAGE_COPIES[0] in found:
+        errors += plugin_errors(f"page: dist opencode: {PAGE_COPIES[0]}", found[PAGE_COPIES[0]])
     for name, limit in PAGE_LIMITS.items():
         size = len(tree.get(top + name, b""))
         if size > limit:
             errors.append(f"budget: dist opencode: {name}: {size} bytes exceeds {limit}")
     for command in PAGE_COMMANDS:
-        titles = re.findall(r"(?m)^## (.+)$", found.get(f"commands/{command}.md", ""))
+        name = f"ddl/pages/typed-{command}.md"
+        errors += [f"page: dist opencode: {name}: lacks {word}" for word in (f"`/{command}`", "$ARGUMENTS")
+                   if name in found and word not in found[name]]
         steps = PAGE_COMMANDS[PAGE_COMMANDS.index(command):]  # each goes on through the next ones
-        wanted = ["First", "Asking", *steps, "When they say something is wrong", "Now"]
-        if titles and titles != wanted:
-            errors.append(f"page: dist opencode: commands/{command}.md: its sections are {titles}, not {wanted}")
-    return errors
+        for name in (f"ddl/pages/{page}-{command}.md" for page in ("aria", "sonata")):
+            titles = re.findall(r"(?m)^## (.+)$", found.get(name, ""))
+            held = [title for title in titles if title in PAGE_COMMANDS]
+            lacks = [title for title in (("First",) if "/aria-" in name else ()) + PAGE_SHARED if title not in titles]
+            if name in found and (held != list(steps) or lacks):
+                errors.append(f"page: dist opencode: {name}: its steps are {held}, not {list(steps)}"
+                              + (f", and it lacks {lacks}" if lacks else ""))
+    lacks = [title for title in ("realize", *PAGE_SHARED) if f"\n## {title}\n" not in found.get("ddl/pages/card.md", "")]
+    return errors + ([f"page: dist opencode: ddl/pages/card.md: lacks {lacks}"] if lacks else [])
 
 
 def check_folded(host, prefix, texts):
@@ -3331,7 +3390,7 @@ def check_private_patterns():
 # goes to the protocol behind a link. design.md is not in the public copy:
 # where it is missing its budget is skipped.
 DOC_BUDGETS = {"README.md": 4000, "docs/README.md": 1000, "hosts/claude/README.md": 8000,
-               "hosts/codex/README.md": 8000, "hosts/opencode/README.md": 3000, "docs/maintainers/README.md": 30000,
+               "hosts/codex/README.md": 8000, "hosts/opencode/README.md": 4000, "docs/maintainers/README.md": 30000,
                "docs/maintainers/real-hosts.md": 9000, "docs/ja/GLOSSARY.md": 30000,
                "design.md": 120000}  # set on 2026-12-18, a round size above what stayed when 207,204 B were cut down
 OPTIONAL_DOCS = ("design.md",)  # budgeted where it exists, skipped where it does not

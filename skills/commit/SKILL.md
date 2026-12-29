@@ -37,16 +37,16 @@ Read the Close operation and the Notebook operation before the Close scan.
 
 Run the Close scan, then the verification checks:
 
-1. Close scan (Close, steps 1–3): compare the change set with `design.md` the way `/reflect` does (Experience the code or use revealed, every Binding Decision, Direction stages and Acceptance Gates whose gates are all marked passed, Scopes and Validation), audit the documentation it touches, and check every changed document that has a language counterpart. The findings are D7; a Binding Drift, or a place where which left is unclear, is D8. No finding is dropped for want of room in `design.md`: swap (Notebook's Swap). When nothing is found, say so in one progress line, without `+++DDL_REPORT`, and continue
+1. Close scan (Close, steps 1–4): compare the change set, needed untracked files too, with `design.md` as `/reflect` does (Experience the code or use revealed, every Binding Decision, Direction stages and Acceptance Gates whose gates are all marked passed, Scopes and Validation), look for a hole and, unless a D8 waits, close it (Close step 2), then audit the documentation it touches, and check every changed document that has a language counterpart. The findings are D7; a Binding Drift, or a place where which left is unclear, is D8. No finding is dropped for want of room in `design.md`: swap (Notebook's Swap). When nothing is found, say so in one line, without `+++DDL_REPORT`, and continue
 2. Once no D8 is pending, apply the Close changes (D7) to the working tree without a separate approval; they join the change set, and the Git review shows them
 3. Run the gate's `validate`, the mechanical gates in Acceptance Gates included (Saved output)
 4. Secret scan: check the files the commit would include (staged, unstaged, and the untracked files proposed for `Files`) for API keys, tokens, credentials
-5. Check for untracked files that should be included
+5. Check that no untracked file is missing
 
 After those checks pass, prepare the final candidate set for review:
 
 6. Read the Git review operation and its implementation for the current host, then stage only the proposed files. Preserve unrelated existing staged changes: include them in the complete review when justified, or leave them intact and resolve the scope before proceeding. Staging is reversible review preparation; it does not authorize a commit. State the staged set in the review detail.
-7. Run the Git review helper (Git review Syntax; its path is in the implementation for the current host) to freeze the staged contents, exact message, and any explicitly requested push. The ordinary message form preserves the reviewed text verbatim. Group all compatible ready operations into one review; put a repository's planned commit before its push. A plan approved before the final diff existed supplies no Git approval. When an active mandate names `commit`, read the Run operation and record the commit inside it first: with a requested push, review the push alone, which lists every commit it sends; without one, ask nothing and end with an informational report of the commits (messages, file counts) and the commit to undo them to. With `remote` and a private `## GitHub` repository, commit on the Card's branch; the one Git review covers the commit (unless recorded inside the mandate), that branch's push and the pull request's creation, its body naming the Card (Git review; Close step 5).
+7. Run the Git review helper (Git review Syntax; its path is in the implementation for the current host) to freeze the staged contents, exact message, and any explicitly requested push. The ordinary message form preserves the reviewed text verbatim. Group all compatible ready operations into one review; put a repository's planned commit before its push. A plan approved before the final diff existed supplies no Git approval. When an active mandate names `commit`, read the Run operation and record the commit inside it first: with a requested push, review the push alone, which lists every commit it sends; without one, ask nothing and end with an informational report of the commits (messages, file counts) and the commit to undo them to. With `remote` and a private `## GitHub` repository, commit on the Card's branch; the one Git review covers the commit (unless recorded inside the mandate), that branch's push and the pull request's creation, its body naming the Card (Git review; Close step 6).
 8. If there are no commit candidates and no requested push, issue an informational report; do not invent an approval or empty commit.
 
 +++DETECT:
@@ -58,10 +58,12 @@ After those checks pass, prepare the final candidate set for review:
   D6: Git Review Mismatch — The prepared review, native submitted answer, staged contents, message, or destination cannot be matched
   D7: Close Change Needed — The Close scan found design.md or documentation changes that the change set requires
   D8: Binding Drift — The change set uses a technology that replaces, bypasses, or contradicts a Binding Decision, or the reason a Binding Decision gives no longer holds; or words and code differ and nothing tells which left; only the principal resolves it
+  D9: Hole Left Open — The ICE step found a hole that stays, or that only a change of the experience closes
 
 +++STOP: on D1
 +++STOP: on D2
 +++STOP: on D8
++++STOP: on D9
 
 ### Phase 2: REVIEW
 
@@ -93,7 +95,7 @@ Choices: use the prepared native question and its exact action labels for one wh
 Only if the principal specified `remote` or explicitly requested:
 
 1. Verify the reviewed source commit, resolved remote, and destination branch; push only the reviewed operation. A changed or unapproved target returns to Phase 2. A single approval covers the ready commit and its stated push; do not ask again merely because the commit has now been created
-2. On a Card's branch, open the reviewed pull request and pitch the build, its page opened when asked (Git review), the Card set Choose; carry out the answer (Close step 5)
+2. On a Card's branch, open the reviewed pull request and pitch the build, its page opened when asked (Git review), the Card set Choose; carry out the answer (Close step 6)
 3. Report push result and any pull request's state
 
 ## Constraints

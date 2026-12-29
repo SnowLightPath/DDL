@@ -28,7 +28,6 @@ MARK = "# DDL sandbox"
 PROFILE_RECEIPT = b'{"installed":"ddl sandbox"}\n'
 # The switch that makes Codex keep to the listed names, at the top of the file or in the person's own [features].
 SWITCH = re.compile(r"(?m)^(?:features\.)?network_proxy = true  # DDL: .*\n")
-ENV_NAMES = (".env", ".env.local")
 CA_HEADER = b"# DDL certificate list for this host, "
 CA_ENV = ("SSL_CERT_FILE", "PIP_CERT", "PIP_USE_DEPRECATED")
 

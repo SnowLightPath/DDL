@@ -74,7 +74,7 @@ os.environ.pop(ddl_gate_core.RUNNER_MARK, None)  # nor the mark of a runner's wo
 
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
 GATE, CORE, RUN = (str(TOOLS / name) for name in GATE_FILES)
-BUILT_GATE_FILES = GATE_FILES + ("ddl_door.py", "ddl_ice.py", "field_notes.json")  # what a build copies
+BUILT_GATE_FILES = GATE_FILES + ("ddl_ice.py", "field_notes.json")  # what a build copies
 # The three lines after a Run's flow line when no record of its lead was read: every value says so, none is a number.
 NO_CONTEXT = ("Context: lead median not measured, max not measured (not measured compactions); not measured workers "
               "median not measured, max not measured",
@@ -6652,6 +6652,21 @@ class PointsTest(RunFixture):
         self.refused("remote", "farm", "--", "bash", "-c", self.JOB, says="asks for the principal's confirmation on each run")
         self.assertEqual(self.farm(self.JOB, CLAUDE_CODE_SESSION_ID="two")["points"]["limit"], 60)
 
+    def test_a_conversation_goes_under_the_mandate_it_was_given_and_not_an_older_one_of_another(self):
+        """The job, the queue's words and a service each take the mandate that reaches the conversation; one with none, or
+        a call of no known conversation, takes the oldest as before."""
+        self.mandate(None)
+        self.mandate(None, ident="R-00000000000000b2", approved="2026-11-25T00:00:00Z", session="two")
+        for env, ident in (({"CLAUDE_CODE_SESSION_ID": "two"}, "R-00000000000000b2"), ({"CLAUDE_CODE_SESSION_ID": "S"}, GRANT_ID),
+                           ({"CLAUDE_CODE_SESSION_ID": "none"}, GRANT_ID), ({}, GRANT_ID)):
+            with self.subTest(env=env), mock.patch.dict(os.environ, dict(self.env, **env), clear=True):
+                before = os.getcwd()
+                os.chdir(self.project)
+                try:
+                    self.assertEqual((ddl_run.code_grant("farm")[0]["id"], ddl_run.resource_grant("farm")["id"]), (ident, ident))
+                finally:
+                    os.chdir(before)
+
     def test_the_principal_is_asked_as_before_without_a_limit(self):
         self.mandate(None)
         self.refused("remote", "farm", "--", "true", says="asks for the principal's confirmation on each run")
@@ -7744,13 +7759,16 @@ class BatchTest(RunFixture):
 
     def on(self, *argv, machine="farm", patience=60, hour=3600, ran=True, **env):
         """One `validate --on` call: (exit status, the lines it printed), with the waits shortened. The checks have run on
-        this machine before unless `ran` is False, which leaves that to their results."""
+        this machine before unless `ran` is False, which leaves that to their results. Why the machine gave no answer is
+        said on stderr at once, before the checks run here, and stands among the lines at the end too."""
         with mock.patch.object(ddl_run, "BATCH_PATIENCE", patience), mock.patch.object(ddl_run, "BATCH_PAUSE", 0.1), \
                 mock.patch.object(ddl_run, "ran_here", (lambda words, results: True) if ran else ddl_run.ran_here), \
                 mock.patch.object(ddl_run, "BATCH_LAG", 1), mock.patch.object(ddl_run, "HOUR", hour):
             code, stdout, stderr = self.call("validate", *argv, "--on", machine, **env)
-        self.assertEqual(stderr, "")
-        return code, stdout.split("\n")[:-1]
+        lines = stdout.split("\n")[:-1]
+        self.assertEqual(stderr.split("\n")[:-1], [line for line in lines if line.startswith((
+            "No answer from " + machine, machine + "から結果を受け取れませんでした"))])
+        return code, lines
 
     def ran_now(self):
         """What ran since the last call, `<name>:<where>`, sorted; the note is cleared."""
@@ -7778,7 +7796,7 @@ class BatchTest(RunFixture):
         code, lines = self.on("V201", "V202", "V203", "V204")
         self.assertEqual(code, 0, lines)
         self.assertRegex(lines[0], r"^Ran 4 \(\d+\.\d s\): V201 A_OK, V202 OK, V203 C_OK, V204 D_OK$")
-        self.assertRegex(lines[5], r"^Ran on farm 2: V201, V202 \(one job: \d+\.\d s, \d+\.\d s in the queue; this week 3 "
+        self.assertRegex(lines[5], r"^Ran on farm 2: V201, V202 \(one job: \d+\.\d s, \d+\.\d s in the queue; this week 0\.25 "
                                    r"of 10 points\)$")
         self.assertEqual(lines[6:8], [
             "Tests farm skips, run here 1: V202 (test_b.B.test_screen)",
@@ -7792,7 +7810,7 @@ class BatchTest(RunFixture):
         self.assertEqual({name: entry.get("machine") for name, entry in kept.items()},
                          {"V201": "farm", "V202": "farm", "V203": None, "V204": None})
         self.assertEqual(sorted(event.get("machine") or "" for event in self.events("kept")), ["", "", "farm", "farm"])
-        self.assertEqual([(event["state"], event["points"]) for event in self.events("batch")], [("sent", 6), ("ended", 3)])
+        self.assertEqual([(event["state"], event["points"]) for event in self.events("batch")], [("sent", 6), ("ended", 0.25)])
         self.assertLessEqual({"src/a.txt", "tools/check_a.py"}, set(kept["V201"]["inputs"]))
         self.nothing_left()
         # The same content runs nothing here nor there, and a change opens only the check that reads it.
@@ -8000,8 +8018,8 @@ class BatchTest(RunFixture):
 
     def test_a_test_that_passes_over_the_notebook_is_not_covered_by_another_that_skips(self):
         """One test skips itself there for a screen, another looks at the notebook only where there is one: the pass
-        there says nothing of the notebook, so the whole file runs here, and its result counts, for a Run's item
-        too, whose directory takes both outputs."""
+        there says nothing of the notebook, so the whole file of two runs here, once, and its result counts, for a
+        Run's item too, whose directory takes both outputs."""
         self.commit({".gitignore": "__pycache__/\n", "tools/test_b.py": NOTED + (
             "import unittest\n\n\nclass B(unittest.TestCase):\n    def test_book(self):\n        note('book')\n"
             "        if os.path.exists('design.md'):\n            self.assertNotIn('bad', open('design.md').read())\n\n"
@@ -8016,7 +8034,7 @@ class BatchTest(RunFixture):
                 book.write_text(book.read_text() + "\n" + words + "\n")
                 given, lines = self.on("V202", *item)
                 self.assertEqual((given, self.ran_now()), (
-                    code, ["book:here", "book:node", "screen:here", "screen:here"]), lines)
+                    code, ["book:here", "book:node", "screen:here"]), lines)
                 self.assertRegex(next(line for line in lines if line.startswith("Read what")),
                                  r"^Read what farm does not have 1: V202 \(design\.md; run here: " + came + "; ")
                 self.assertFalse([line for line in lines if line.startswith("Tests farm skips")], lines)
@@ -8026,6 +8044,146 @@ class BatchTest(RunFixture):
         kept = [line for line in self.events("kept") if line.get("run") == RUN_A]
         self.assertEqual([(line["item"], line.get("machine"), line["exit"], line["cwd"]) for line in kept],
                          [("i1", "farm", 0, str(self.project)), ("i1", None, 1, str(self.project))])
+
+    def test_only_the_tests_that_looked_for_what_is_not_there_run_here(self):
+        """Of a file of many tests one looks whether the notebook is there, one opens what it may do without, and one goes
+        through a folder that holds more here: the pass there stands, with those tests' result from here."""
+        self.commit({".gitignore": "__pycache__/\nsrc/own.txt\nlocal.cfg\n", "tools/test_b.py": NOTED + (
+            "import unittest\n\n\nclass B(unittest.TestCase):\n" + "".join(
+                "    def test_{0:02}(self):\n        note('b{0:02}')\n\n".format(number) for number in range(40)) +
+            "    def test_00_book(self):\n        note('book')\n        if os.path.exists('design.md'):\n"
+            "            self.assertNotIn('bad', open('design.md').read())\n\n"
+            "    def test_01_local(self):\n        note('local')\n        try:\n"
+            "            self.assertNotIn('bad', open('local.cfg').read())\n        except FileNotFoundError:\n"
+            "            pass\n\n"
+            "    def test_02_folder(self):\n        note('folder')\n        for name in os.listdir('src'):\n"
+            "            self.assertNotIn('bad', open('src/' + name).read())\n\n\n"
+            "if __name__ == '__main__':\n    unittest.main()\n")})
+        self.table(BATCH_TABLE.replace("week   = 10", "week   = 99"))
+        own = {"book": self.project / "design.md", "local": self.project / "local.cfg", "folder": self.project / "src" / "own.txt"}
+        for name in ("local", "folder"):
+            own[name].write_text("good")
+        said = own["book"].read_text()
+        for bad in (None, "book", "local", "folder"):
+            with self.subTest(bad=bad), mock.patch.object(ddl_run, "BATCH_LEAST", 0):
+                if bad:
+                    own[bad].write_text(said + "\nbad\n" if bad == "book" else "bad")
+                code, lines = self.on("V202")
+                ran = self.ran_now()
+                here = [name[:-len(":here")] for name in ran if name.endswith(":here")]
+                self.assertEqual((code, len(ran) - len(here)), (1 if bad else 0, 43), lines)
+                self.assertLessEqual({"book", "local", "folder"}, set(here))
+                self.assertLess(len(here), 22, ran)
+                [line] = [line for line in lines if line.startswith("Tests that read what farm does not have, run here 1: V202 (")]
+                self.assertRegex(line, r"\({}/43, design\.md, local\.cfg, src(/own\.txt)?\)$".format(len(here)))
+                self.assertFalse([line for line in lines if line.startswith(("Read what", "Failed on"))], lines)
+                result = self.results()["V202"]
+                self.assertEqual((result["passed"], result["machine"]), (not bad, "farm"))
+                self.assertLessEqual({"design.md", "local.cfg", "src/own.txt", "src/a.txt"}, set(result["inputs"]))
+                if bad:
+                    own[bad].write_text(said if bad == "book" else "good")
+        for text, says in (("good", ["No check opened. Unchanged 1 (passed)"]), ("more", ["  V202: src/own.txt changed"])):
+            own["folder"].write_text(text)
+            code, stdout, stderr = self.call("validate", "V202")
+            self.assertEqual((code, stdout.splitlines()[text == "more":][:1]), (0, says), stdout)
+
+    def test_a_name_opened_from_a_folder_elsewhere_is_no_file_of_this_project(self):
+        """The removal of a test's own project opens each name in it from its folder's descriptor: `design.md` there is not
+        this project's, and one opened from this project's folder is."""
+        self.commit({".gitignore": "__pycache__/\n", "tools/test_b.py": NOTED + (
+            "import shutil, tempfile, unittest\n\n\nclass B(unittest.TestCase):\n" + "".join(
+                "    def test_{0:02}(self):\n        note('b{0:02}')\n\n".format(number) for number in range(20)) +
+            "    def test_00_own(self):\n        note('own')\n        own = tempfile.mkdtemp()\n"
+            "        os.makedirs(own + '/design.md/src')\n        shutil.rmtree(own)\n\n"
+            "    def test_01_this(self):\n        note('this')\n        folder = os.open('.', os.O_RDONLY)\n        try:\n"
+            "            os.close(os.open('design.md', os.O_RDONLY, dir_fd=folder))\n        except FileNotFoundError:\n"
+            "            pass\n        finally:\n            os.close(folder)\n\n\n"
+            "if __name__ == '__main__':\n    unittest.main()\n")})
+        code, lines = self.on("V202")
+        here = {name[:-len(":here")] for name in self.ran_now() if name.endswith(":here")}
+        self.assertEqual((code, "this" in here, "own" in here), (0, True, False), lines)
+        self.assertRegex("\n".join(lines), r"run here 1: V202 \(\d+/22, (\., )?design\.md\)")
+        result = self.results()["V202"]
+        self.assertEqual((result["machine"], "src" in result["inputs"]), ("farm", False))
+        self.assertEqual(result["inputs"]["design.md"], ddl_run.file_sha(str(self.project / "design.md")))
+
+    def eight(self, body):
+        """A file of eight tests, which run there in two parts of every second one: `body` is what the fifth does."""
+        return NOTED + "import threading, time, unittest\n\n\nclass B(unittest.TestCase):\n" + "".join(
+            "    def test_{0}(self):\n        note('{0}')\n{1}\n".format(number, body if number == 4 else "")
+            for number in range(8)) + "\nif __name__ == '__main__':\n    unittest.main()\n"
+
+    def test_a_folder_the_build_made_there_as_it_is_here_keeps_no_test_here(self):
+        """The build names the newest tag in a file; the snapshot has no history, and is given that tag's name."""
+        turn = "\n## Turn\n\n- Sentinels: `tools/sentinels`\n- Delivery: `python3 tools/build.py`\n- Rollback: `git revert`\n"
+        self.commit({"tools/build.py": "import os, subprocess\nos.makedirs('made', exist_ok=True)\nopen('made/a.txt', 'w').close()\n"
+                                       "tag = subprocess.run(['git', 'describe', '--tags', '--abbrev=0'], capture_output=True)\n"
+                                       "if tag.returncode == 0:\n    open('made/RELEASE', 'wb').write(tag.stdout)\n",
+                     "design.md": BATCH_FILES["design.md"] + turn, ".gitignore": "made\n__pycache__\n",
+                     "tools/test_b.py": self.eight("        for name in os.listdir('made'):\n            open('made/' + name).close()\n")})
+        self.git("tag", "v3")
+        subprocess.run([sys.executable, "tools/build.py"], cwd=str(self.project), check=True, env=self.env)
+        self.assertEqual((self.project / "made" / "RELEASE").read_text(), "v3\n")
+        code, lines = self.on("V202")
+        self.assertEqual((code, self.ran_now()), (0, ["{}:node".format(number) for number in range(8)]), lines)
+        self.assertEqual((self.call("validate", "V202")[0], self.ran_now()), (0, []))  # what it read there is what lies here
+        (self.project / "made" / "own.txt").write_text("own")
+        with mock.patch.object(ddl_run, "BATCH_LEAST", 0):  # however long it took
+            code, lines = self.on("V202")
+        self.assertEqual((code, [name for name in self.ran_now() if name.endswith("here")]), (0, ["4:here", "6:here"]), lines)
+
+    def test_a_part_runs_here_from_the_test_that_looked_and_other_threads_hide_nothing(self):
+        """The tests before it cannot have used what it read; a thread waiting in a call of its own is another's look."""
+        self.commit({".gitignore": "local.cfg\n__pycache__\n", "tools/test_b.py": self.eight(
+            "        os.mkfifo('gate')\n        waits = threading.Thread(target=lambda: os.close(os.open('gate', os.O_RDONLY)))\n"
+            "        waits.start()\n        time.sleep(0.3)\n        try:\n            open('local.cfg').close()\n"
+            "        except FileNotFoundError:\n            pass\n        while waits.is_alive():\n            try:\n"
+            "                os.close(os.open('gate', os.O_WRONLY | os.O_NONBLOCK))\n            except OSError:\n"
+            "                time.sleep(0.01)\n        os.unlink('gate')\n")})
+        (self.project / "local.cfg").write_text("own")
+        code, lines = self.on("V202")
+        self.assertEqual((code, [name for name in self.ran_now() if name.endswith("here")]), (0, ["4:here", "6:here"]), lines)
+        self.assertIn("Tests that read what farm does not have, run here 1: V202 (2/8, local.cfg)", lines)
+
+    def test_what_a_file_looks_for_while_it_is_loaded_concerns_all_of_its_tests(self):
+        """The notebook's presence, asked while loading, decides what the tests do: they all run here, though one skips
+        itself there for a reason of its own."""
+        whole = self.eight("        self.assertFalse(BOOK and 'bad' in open('design.md').read())\n").replace(
+            "\n\nclass B", "BOOK = os.path.exists('design.md')\n\n\nclass B", 1).replace(
+            "        note('1')\n", "        if place == 'node':\n            self.skipTest('no screen')\n        note('1')\n")
+        self.commit({".gitignore": "__pycache__\n", "tools/test_b.py": whole})
+        code, lines = self.on("V202")
+        self.assertEqual((code, [name for name in self.ran_now() if name.endswith("here")]),
+                         (0, ["{}:here".format(number) for number in range(8)]), lines)
+        self.assertRegex("\n".join(lines), r"Read what farm does not have 1: V202 \(design\.md; run here: passed; ")
+
+    def test_what_passed_there_stands_before_the_others_have_run_here(self):
+        self.commit({".gitignore": "__pycache__/\n", "tools/test_b.py": NOTED + (
+            "import unittest\n\n\nclass B(unittest.TestCase):\n    def test_kept(self):\n        if place == 'node':\n"
+            "            self.skipTest('not there')\n        note('kept')\n"
+            "        self.assertIn('V201', open('.ddl/validated.jsonl').read())\n\n\n"
+            "if __name__ == '__main__':\n    unittest.main()\n")})
+        code, lines = self.on("V201", "V202")
+        self.assertEqual((code, self.ran_now()), (0, ["a:node", "kept:here"]), lines)
+        self.assertRegex(lines[0], r"^Ran 2 \(\d+\.\d s\): V201 A_OK, V202 OK$")
+        self.assertEqual({check: entry["machine"] for check, entry in self.results().items()}, {"V201": "farm", "V202": "farm"})
+
+    def test_a_work_tree_that_is_gone_when_the_job_ends_has_no_result(self):
+        """A Card's work tree is put away once it is in: its checks have not failed for that."""
+        real, away = ddl_run.batch_run, self.tmp / "away"
+
+        def job(*args):
+            answer = real(*args)
+            self.project.rename(away)
+            return answer
+        with mock.patch.object(ddl_run, "batch_run", job), mock.patch.object(ddl_run, "ran_here", lambda *args: True):
+            code, stdout, stderr = self.call("validate", "V201", "V202", "--on", "farm")
+        away.rename(self.project)
+        self.assertEqual((code, stdout), (2, ""), stderr)
+        self.assertRegex(stderr, r"The work tree \S+ was removed while the job ran, so no result was recorded\. "
+                                 r"From farm: V201 exit 0, V202 exit 0\. ")
+        self.assertFalse((self.project / ".ddl" / "validated.jsonl").exists())
+        self.assertFalse([ran for ran in self.ran_now() if ran.endswith(":here")])
 
     def test_a_run_that_failed_midway_does_not_tell_what_a_check_reads(self):
         """It ended before the file that only this machine has: the pass there without that file does not stand."""
@@ -8139,9 +8297,63 @@ class BatchTest(RunFixture):
         self.assertIn("No answer from farm: the last day in its resource table entry was 2026-01-31. Run here 1: V201", lines)
         self.assertEqual((self.ran_now(), self.read("qsub")), (["a:here"], []))
 
-    def test_every_hour_a_job_began_is_a_whole_one(self):
-        self.assertEqual([ddl_run.batch_points({"points": 3, "hours": 2}, seconds)
-                          for seconds in (1, 3600, 3601, 7201, 90000)], [3, 3, 6, 6, 6])  # at most what it was sent for
+    def test_a_job_counts_by_the_minutes_it_ran_and_five_at_the_least(self):
+        self.assertEqual([ddl_run.batch_points(3, 6, seconds)
+                          for seconds in (1, 300, 301, 3600, 3601, 90000)], [0.25, 0.25, 0.3, 3, 3.05, 6])  # 6: its limit
+        self.assertEqual(ddl_run.batch_points(1, 1, 281), 0.09)  # hundredths are rounded up
+
+    def test_jobs_an_older_gate_counted_as_whole_hours_leave_room_for_the_next(self):
+        """What a job that ended took is told by its seconds, at the price of its day; one whose end nobody saw still holds
+        the most, and a line of today's gate stands as it is, whatever the table says since."""
+        root = str(self.project_key()[0])
+        for job, state, points, more in [("m{}".format(at), "ended", 3, {"seconds": 240}) for at in range(8)] + [
+                ("open", "sent", 6, {}), ("never", "ended", 0, {"seconds": 0})]:
+            ddl_gate_core.ledger_event(root, None, None, "batch", machine="farm", job=job, state=state, points=points, **more)
+        code, lines = self.on("V201", "--language", "ja")
+        self.assertIn("farmから結果を受け取れませんでした: 今週の10ポイントのうち8を使用済みで、ジョブ1件に最大6かかります。"
+                      "このマシンで実行1件: V201", lines)
+        ddl_gate_core.ledger_event(root, None, None, "batch", machine="farm", job="open", state="ended", points=6, seconds=600)
+        self.ran_now(), self.forget()
+        code, lines = self.on("V201")
+        self.assertEqual((code, self.ran_now()), (0, ["a:node"]), lines)
+        previous = os.getcwd()
+        os.chdir(str(self.project))
+        try:
+            with mock.patch.dict(os.environ, self.env, clear=True):
+                before = ddl_run.batch_spent("farm", 0)[1]
+                ddl_gate_core.ledger_event(root, None, None, "batch", machine="farm", job="dear", state="ended",
+                                           points=ddl_run.batch_points(9, 9, 3600), seconds=3600)
+                self.assertEqual(ddl_run.batch_spent("farm", 0)[1], round(before + 9, 2))
+                for job, points, ran, counted in (("long", 6, 5400, 4.5), ("cut", 6, 7230, 6), ("short", 3, 3630, 3)):
+                    before = ddl_run.batch_spent("farm", 0)[1]
+                    ddl_gate_core.ledger_event(root, None, None, "batch", machine="farm", job=job, state="ended",
+                                               points=points, seconds=ran)  # an older gate's, of 3 points an hour
+                    self.assertEqual(ddl_run.batch_spent("farm", 0)[1], round(before + counted, 2), job)
+        finally:
+            os.chdir(previous)
+
+    def test_a_sum_with_a_fraction_neither_loses_a_job_nor_passes_the_week(self):
+        """0.1 and 0.2 do not add up exactly in a computer: the job written down is found again all the same."""
+        root = str(self.project_key()[0])
+        for job, points in (("one", 1.1), ("two", 2.2), ("three", 0.7)):
+            ddl_gate_core.ledger_event(root, None, None, "batch", machine="farm", job=job, state="ended", points=points,
+                                       seconds=300)
+        code, lines = self.on("V201")  # 4.0 and 6 are the week's 10 points
+        self.assertEqual((code, self.ran_now()), (0, ["a:node"]), lines)
+
+    def test_a_job_that_ends_while_another_is_written_down_does_not_hold_it_back(self):
+        """Its points sink at that moment, and the week's sum with them: the new job is on the ledger all the same."""
+        self.table(BATCH_TABLE.replace("week   = 10", "week   = 20"))
+        root, write = str(self.project_key()[0]), ddl_gate_core.ledger_event
+        write(root, None, None, "batch", machine="farm", job="other", state="sent", points=6)
+
+        def written(*args, **fields):
+            write(*args, **fields)
+            if fields.get("state") == "sent":
+                write(root, None, None, "batch", machine="farm", job="other", state="ended", points=0.25, seconds=60)
+        with mock.patch.object(ddl_gate_core, "ledger_event", written):
+            code, lines = self.on("V201")
+        self.assertEqual((code, self.ran_now()), (0, ["a:node"]), lines)
 
     def test_a_machine_that_gives_no_answer_leaves_the_checks_here_and_says_why(self):
         table = BATCH_TABLE.replace("week   = 10", "week   = 100")
@@ -8149,7 +8361,7 @@ class BatchTest(RunFixture):
         for case, says, points, more in (
                 ("refuse", r"its queue refused the job \(qsub exit 159\)", 0, {}),
                 ("queued", r"the job did not start within \d+ min", 0, {"patience": 1}),
-                ("lost", r"the job ended without an answer", 3, {}),
+                ("lost", r"the job ended without an answer", 0.25, {}),
                 ("drop", r"the connection ended before the job did \(.+\)", 6, {})):
             with self.subTest(case=case):
                 code, lines = self.on("V201", FAKE_QSUB=case, **more)
@@ -12061,6 +12273,43 @@ class CardsSideBySideTest(TurnFixture):
         self.assertFalse(os.path.lexists(trees[3]))
         self.assertEqual([row["card"] for row in self.events("tree-removed")], [150, 151, 152, 153])
 
+    def test_an_overlap_is_told_once_though_the_look_was_cut_right_after_it(self):
+        """A hook out of time ends anywhere: what a cut look told, the next one does not tell again."""
+        self.commit("main", {"design.md": self.GITHUB})
+        for number, holder in ((120, "A"), (140, "B")):
+            self.commit("card/{}-x".format(number), {"tools/gate.py": holder})
+            self.hold(number, holder, 'Stage · Claude "x"')
+        self.fake_gh(pulls=[])
+        with mock.patch.object(ddl_gate_core, "order_notices", side_effect=SystemExit):
+            with self.assertRaises(SystemExit):
+                self.look()
+        kept = json.loads((self.project / ".ddl" / ddl_gate_core.COLLIDE_FILE).read_text())
+        self.assertEqual((len(kept["sent"]), kept["gh"], kept["refs"]), (2, {"pulls": []}, {}))  # GitHub is read anew
+        for text in ("one\n", "two\n"):
+            self.commit("main", {"a.txt": text})  # the gate looks again when a branch moves
+            self.look()
+        self.assertEqual([[kind for kind, _ in self.box(name)] for name in "AB"], [["overlap"], ["overlap"]])
+        self.assertEqual(len(self.events("overlap-told")), 1)
+
+    def test_an_overlap_nobody_heard_of_yet_is_not_counted_as_told(self):
+        """Main moved too, and the hook's time ends while Git is asked about it: nothing was told, nothing is counted, and
+        the next look tells it."""
+        self.commit("main", {"design.md": self.GITHUB})
+        self.commit("card/120-x", {"tools/gate.py": "A"})
+        self.hold(120, "A", 'Stage · Claude "x"')
+        self.fake_gh(pulls=[])
+        self.look()
+        self.commit("card/140-x", {"tools/gate.py": "B"})
+        self.hold(140, "B", 'Stage · Claude "x"')
+        self.commit("main", {"tools/gate.py": "moved\n"})
+        with mock.patch.object(ddl_gate_core, "main_moved_line", side_effect=SystemExit):
+            with self.assertRaises(SystemExit):
+                self.look()
+        self.assertEqual((self.box("A"), self.box("B"), self.events("overlap-told")), ([], [], []))
+        self.look()
+        self.assertEqual([sorted(kind for kind, _ in self.box(name)) for name in "AB"], [["main-moved", "overlap"]] * 2)
+        self.assertEqual(len(self.events("overlap-told")), 1)
+
     def test_one_conversation_that_holds_both_cards_of_an_overlap_hears_nothing_until_another_takes_one(self):
         self.commit("main", {"design.md": self.GITHUB})
         self.commit("card/120-gate-table", {"tools/gate.py": "one\n"})
@@ -15736,15 +15985,19 @@ class BriefTest(TurnFixture):
         self.assertEqual((named[0].count("Lantern, Claude"), named[0].count("clone, Claude")), (2, 1), named[0])
 
     def test_a_parked_card_is_counted_and_not_asked(self):
-        """A Card the principal answered "not now" carries Field, as one watched in the Field record does."""
+        """A Card watched to decide something is counted. One that says neither what it decides nor a number of each
+        day, or on which nothing was written for two days, is watched by nobody and is not."""
         self.stack([])
-        card = lambda number, label: {
+        watched = "Decides: whether the list is cut\nEach day: seconds to the first row"
+        card = lambda number, label, body: {
             "number": number, "title": "Card {}".format(number), "labels": [{"name": label}], "stateReason": None,
-            "url": "https://github.com/acme/ddl/issues/{}".format(number), "createdAt": STAMP}
-        self.gh("issue", "open", "acme/ddl", [card(61, "Field"), card(62, "Field"), card(63, "Queued")])
-        self.assertIn("In progress: Stage 0 · Turn 0 / proposals held 0 · Cards watched or parked 2", self.brief())
+            "url": "https://github.com/acme/ddl/issues/{}".format(number), "createdAt": STAMP, "body": body}
+        self.gh("issue", "open", "acme/ddl", [card(61, "Field", watched), card(62, "Field", watched),
+                                              card(63, "Queued", ""), card(64, "Field", "Not now."),
+                                              dict(card(65, "Field", watched), updatedAt="2026-11-01T00:00:00Z")])
+        self.assertIn("In progress: Stage 0 · Turn 0 / proposals held 0 · Cards watched 2", self.brief())
         lines = self.brief("--language", "ja")
-        self.assertIn("進行中: Stage 0 · Turn 0 / 保留中の提案0件 · 監視中か保留中のCard 2件", lines)
+        self.assertIn("進行中: Stage 0 · Turn 0 / 保留中の提案0件 · 観察中のCard 2件", lines)
         self.assertFalse([line for line in lines if "#6" in line], lines)
 
     def test_the_cards_a_pull_request_closes_are_not_asked_beside_it(self):
@@ -15920,6 +16173,18 @@ class BriefTest(TurnFixture):
         # Back to Sonata, which keeps the notebook as it is: no line of it any more.
         (self.project / "CLAUDE.md").write_text("# Project\n\n" + MARKER_LINE + "\n→ DDL-SONATA\n", encoding="utf-8")
         self.assertFalse([line for line in self.brief() if line.startswith("Said in use")])
+
+    def test_a_card_that_waits_for_the_record_of_its_use_asks_no_answer_though_it_was_reopened(self):
+        """#40 was opened again and fixed: with the role Field nobody is asked about it; without, it is asked first."""
+        self.stack([])
+        for label, asked in (("Building", True), ("Field", False)):
+            with self.subTest(label=label):
+                self.gh("issue", "open", "acme/ddl", [{"number": 40, "title": "保存のあとに並びが変わる", "url": "https://example.org/40",
+                        "labels": [{"name": label}], "stateReason": "REOPENED", "createdAt": "2026-12-01T00:00:00Z"}])
+                lines = self.brief("--language", "ja")
+                self.assertEqual(any("#40 " in line for line in lines), asked, lines)
+                code, stdout, stderr = self.call("brief", "--ask")
+                self.assertEqual((code, stderr, "waits with no question prepared" in stdout and "#40 " in stdout), (0, "", asked))
 
     def test_projects_that_share_a_card_repository_tell_together_who_brought_a_card_back(self):
         """DDL's Turn and Lantern's Watch share DDL's Cards, each with a ledger of its own. Watch reopened #41 before the
@@ -16677,7 +16942,6 @@ class IceCommandTest(ResourceTest):
         self.assertTrue(listed.endswith("  DDL puts no limit on what an agent runs in Claude Code: where Claude Code or a setting of "
                                         "yours does not stop it, it works with your rights and connects anywhere\n"), listed)
         self.assertNotIn("sandbox", listed)
-        self.assertNotIn(__import__("ddl_ice").TEXT["en"]["keys"].format("Claude Code"), listed)
 
     def test_each_thing_tried_of_the_app_keeps_its_line_and_settings_in_no_file_speak_for_their_day(self):
         """Four tries of one app stand in the list together while its files are the ones tried; when a file changes, the
@@ -16713,6 +16977,112 @@ class IceCommandTest(ResourceTest):
         self.assertNotIn("The app built here #1:", listed)
         self.assertIn("The app built here #4: a record of the earlier rights", listed)
 
+    def test_the_list_tells_what_a_running_app_recorded_of_attacks_one_line_for_each_who_touched_bait(self):
+        """The counts are totals since the app began to count, so the newest line of each `since` counts and two of them are
+        added; what others got is not added. What the record lacks is said to be unknown, and no word of it is shown."""
+        ice, record = __import__("ddl_ice"), self.project / "logs" / "guard.log"
+        record.parent.mkdir()
+
+        def line(second, event, **more):
+            return json.dumps({"time": "2026-12-28T05:46:{:02d}.5Z".format(second), "event": event, **more})
+
+        def totals(second, event, since, replies, waited, cut=None, others=None, one="f5cfa084"):
+            more = {"cut": cut} if cut else {}
+            more.update({"others": dict(zip(("answered", "refused", "failed", "people"), others))} if others else {})
+            return line(second, event, one=one, since="2026-12-28T05:{:02d}:00.2Z".format(since), replies=replies,
+                        chars_sent=replies * 1000, read=9, waited_ms=waited, work_ms=1, why="SECRET why", **more)
+
+        def told(*lines, language="en", end="\n"):
+            record.write_text("\n".join(lines) + end, encoding="utf-8")
+            return ice.app_record(ddl_run.gate, str(record), language)
+        whole = [line(1, "bait-touched", one="f5cfa084", bait=[2], by="model", cut="told"),
+                 totals(2, "slowed", 40, 1, 0, "told", (0, 0, 0, 0)),
+                 totals(3, "slowed-out", 40, 2, 0, "told", (3, 0, 1, 2)),
+                 totals(4, "slowed-after", 40, 2, 0, "told", (5, 1, 1, 3)),
+                 line(5, "bait-touched", one="f5cfa084", bait=[1, 2], by="user", cut="failed"),
+                 totals(6, "slowed", 45, 2, 180, "failed", (1, 1, 0, 1000)),
+                 line(7, "refused", param="SECRET tool"), line(8, "slowed-full", at_once=20), line(9, "bait-planted")]
+        listed = told(*whole)
+        self.assertEqual(len(listed), 6, listed)
+        self.assertRegex(listed[1], r"^f5cfa084 \(from .* to .*\): bait touched \(a false key or the like\): 2 · made-up answers: 4 "
+                                    r"\(4,000 characters\), kept waiting 180 ms · refused past a limit · ending the sign-in failed$")
+        self.assertRegex(listed[2], r"^  others \(from .*\): people 3, answers 5, refused 1, failed 1$")
+        self.assertRegex(listed[3], r"^  others \(from .*\): people 1,000 or more, answers 1, refused 1, failed 0$")
+        self.assertIn("(20) was reached, times: 1.", listed[4])
+        self.assertIn("times: 1 (not counted above)", listed[5])
+        self.assertIn("作り物の答えを4回返し（4,000字）、180ミリ秒待たせた", told(*whole, language="ja")[1])
+        # What is not there is not known, never none; a word, a wrong kind and a mark of another form reach no line.
+        listed = told(line(1, "bait-touched", one="f5cfa084", bait=["SECRET"], cut="SECRET"),
+                      line(2, "slowed", one="SECRET", since="2026-12-28T05:40:00Z"), "SECRET {", "[1]",
+                      line(3, "bait-touched", bait=[1], by="user"))
+        self.assertIn("): the bait touched is not known · how it was slowed is not known · whether the sign-in was ended is not known",
+                      listed[1])
+        self.assertEqual(listed[2:], ["  whether others could go on is not known",
+                                      "bait touched by someone the record does not tell apart: 1",
+                                      "lines that could not be read: 3. What they hold is not known"])
+        self.assertNotIn("SECRET", " ".join(listed + told(*whole)))
+        # What the app did not say of the time since its restart is not known, whatever it said before; a refusal without
+        # `since` counts, and each limit has its own times.
+        listed = told(totals(1, "slowed", 40, 1, 0, "told", (3, 0, 0, 2)), totals(2, "slowed", 45, 1, 0, "told"),
+                      line(3, "slowed-full", at_once=20), line(4, "slowed-full", at_once=30), line(5, "slowed-full", at_once=30))
+        self.assertRegex(listed[2], r"^  others \(from .*\): people 2, answers 3, ")
+        self.assertRegex(listed[3], r"^  others \(from .*\): whether they could go on is not known$")
+        self.assertIn("(30) was reached, times: 2.", listed[4])
+        self.assertIn("(20) was reached, times: 1.", listed[5])
+        listed = told(*(line(n, "slowed-full", at_once=limit) for n, limit in enumerate((20, 30, 40, 50, 20))))
+        self.assertEqual([re.search(r"\((\d+)\) was reached, times: (\d)", text).groups() for text in listed[1:4]],
+                         [("20", "2"), ("50", "1"), ("40", "1")])
+        self.assertEqual(listed[4:], ["1 earlier counts are left out"])
+        listed = told(line(1, "slowed-out", one="f5cfa084"))
+        self.assertIn("how it was slowed is not known · refused past a limit · whether the sign-in was ended is not known", listed[1])
+        # The app may be writing its last line; a quiet record says of what time; an empty or missing one says it is not known.
+        self.assertEqual(told(line(1, "refused"), '{"time": "2026', end="")[1:], ["no line of an attack in that time"])
+        self.assertEqual(told(""), ["no line can be read: what happened is not known"])
+        self.assertIn("not on this machine", ice.app_record(ddl_run.gate, str(record.parent), "en")[0])
+        # Of a large file the end is read, and of many who came the newest are shown; both are said.
+        many = [totals(n, "slowed", 40, 1, 700000, one="{:08x}".format(n)) for n in range(12)]
+        listed = told(*many)
+        self.assertEqual([text[:8] for text in listed if text[0] in "0"], ["{:08x}".format(n) for n in range(11, 1, -1)])
+        self.assertIn("kept waiting 11 min", listed[1])
+        self.assertIn("2 more (the newest 10 are shown)", listed)
+        with mock.patch.object(ice, "APP_BYTES", len(many[-1]) + 20):
+            listed = told(*many)
+        self.assertEqual((listed[1][:8], len(listed)), ("0000000b", 4), listed)
+        self.assertIn("only its last", listed[-1])
+        # The list finds the record by the policy that lays the bait, and never shows the bait; --app-log reads any file.
+        (self.project / "guard").mkdir()
+        policy = self.project / "guard" / "policy.json"
+
+        def shown(*argv, code=0):
+            with mock.patch.object(ddl_gate_core, "gh_list", return_value={"visibility": "PRIVATE"}):
+                got, stdout, stderr = self.call("ice", *argv)
+            self.assertEqual(got, code, stderr)
+            return stdout + stderr
+        for name, content in (("other", {"log": "logs/guard.log"}), ("no log", {"slow": {"bait": ["SECRET"]}}),
+                              ("log", {"slow": {"bait": ["SECRET"]}, "log": "logs/guard.log"})):
+            with self.subTest(name):
+                policy.write_text(json.dumps(content), encoding="utf-8")
+                told(*whole)
+                listed = shown()
+                shown_as = {"other": "What a running app", "log": "recorded of attacks (logs/guard.log)"}.get(name, "(guard/policy.json)")
+                self.assertEqual(shown_as in listed, name != "other", listed)
+                self.assertEqual("    f5cfa084 (from " in listed, name == "log", listed)
+                self.assertEqual("it names no file for a record" in listed, name == "no log", listed)
+                self.assertNotIn("SECRET", listed)
+        self.assertIn("\nf5cfa084 (from ", shown("--app-log", str(record)))
+        # A record above belongs to the app whose policy lies there; a policy nobody can read is said to be unread.
+        (self.project / "policy.json").write_text(json.dumps({"slow": {"bait": []}, "log": "logs/guard.log"}), encoding="utf-8")
+        listed = shown()
+        self.assertEqual((listed.count("    f5cfa084 (from "), listed.count("(guard/logs/guard.log)")), (1, 1), listed)
+        self.assertIn("(guard/logs/guard.log)\n    the record is not on this machine", listed)
+        (self.project / "policy.json").write_text(json.dumps({"slow": {"bait": []}, "log": "logs/other.log"}), encoding="utf-8")
+        listed = shown()
+        self.assertIn("(logs/guard.log)\n    the record runs from ", listed)
+        self.assertIn("(logs/other.log)\n    the record is not on this machine", listed)
+        policy.write_text('{"slow": {"bait": ["SECRET"', encoding="utf-8")
+        self.assertIn("(guard/policy.json)\n    this file cannot be read: ", shown())
+        self.assertIn("usage: ", shown("--app-log", str(record), "--read", "1", "--by", "x", code=2))
+
     def test_the_list_says_which_fixes_are_not_in_and_what_could_not_be_compared(self):
         """A library in a folder below the top has a flaw: the list names the version in use, the one with the fix and
         the Card that follows it. Without the public list, with an old one, and where nothing is found, it says that."""
@@ -16722,7 +17092,8 @@ class IceCommandTest(ResourceTest):
         flaw = {"id": "TEST-123", "affected": [{"package": {"name": "date-helper", "ecosystem": "npm"}, "ranges": [
             {"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "2.31.0"}]}]}]}
         feed, cards = {"as_of": None, "records": (), "status": "stale"}, []
-        missing = {}
+        missing, guard = {}, {"en": "The defense where a model is called: ", "ja": "モデルを呼ぶ所の防御: "}
+        guards, guarded = [], ["not in (this machine's resource table names none)"]
 
         def no_github(args, *rest, real=ddl_gate_core.run_within, **named):
             if args[0] == "gh":
@@ -16741,9 +17112,37 @@ class IceCommandTest(ResourceTest):
             self.assertEqual((code, stderr), (0, ""), stdout)
             self.assertTrue(all(call.kwargs["offline"] for call in fetch.call_args_list))
             title, end = {"en": ("Fixes not yet in\n", "\n\nNot closed"), "ja": ("まだ入っていない修正\n", "\n\n塞げて")}[language]
-            return [line.strip() for line in stdout.split(title)[1].split(end)[0].splitlines()]
+            lines = [line.strip() for line in stdout.split(title)[1].split(end)[0].splitlines()]
+            guards[:] = [line.removeprefix(guard[language]) for line in lines if line.startswith(guard[language])]
+            self.assertTrue(guards == guarded or language == "ja" and guards[0].startswith("入っていない（"), guards)
+            return [line for line in lines if not line.startswith(guard[language])]
 
         self.assertEqual(section(), ["no file in the places looked at names the versions in use"])
+        # What the person's table names as the defense of an app that calls a model stands there as its program says.
+        newer = {"ecosystem": "defense", "name": "shield", "version": "1 (a)", "fixed": "2 (b)", "issue": "js", "id": "shield",
+                 "files": ["core.mjs"], "status": "affected", "current": True}
+        for state, said, line, listed in (
+                ("none", [], "shield is not in", ["no file in the places looked at names the versions in use"]),
+                ("current", ["js: current"], "shield is in, the version of now", None),
+                ("changed", ["js: changed since it was put: core.mjs"],
+                 "shield: the copy was changed since it was put, or lacks a part (js: changed since it was put: core.mjs)", None),
+                ("unknown", ["js: cannot compare: no history"], "shield could not be checked (js: cannot compare: no history)", None),
+                ("absent", [], "shield is not in (its program is not on this machine)", None),
+                ("newer", [], "shield is in, an older version", ["shield 1 (a) → 2 (b) (core.mjs, js)"])):
+            guarded[:] = [line]
+            with self.subTest(state=state), mock.patch.object(scan, "defenses", side_effect=lambda root: (
+                    [{"name": "shield", "put": "~/put", "folder": "", "state": state, "said": said}],
+                    [dict(newer)] if state == "newer" else [])):
+                self.assertEqual(section(), listed or ["no file in the places looked at names the versions in use"])
+        # Of several apps, the ones without it are named beside those that hold it.
+        held = [{"name": "shield", "folder": "", "state": "none", "said": []},
+                {"name": "shield", "folder": "mail/server", "state": "current", "said": []}]
+        for roots, lines in (([""], ["shield is in, the version of now (mail/server)"]),
+                             (["", "mail", "notes"], ["shield is in, the version of now (mail/server)",
+                                                      "shield is not in (., notes)"])):
+            self.assertEqual(ddl_ice.guarded(held, roots, ddl_ice.TEXT["en"]),
+                             ["The defense where a model is called: " + line for line in lines])
+        guarded[:] = ["not in (this machine's resource table names none)"]
         web = self.project / "web"
         web.mkdir()
         (web / "package-lock.json").write_text(json.dumps({"packages": {
@@ -16802,6 +17201,7 @@ class IceCommandTest(ResourceTest):
         with mock.patch.object(ddl_ice, "PLACES", 1):
             self.assertEqual(section(), ["no file in the places looked at names the versions in use",
                                          "1 more places were not checked"])
+        guarded.clear()
         with mock.patch.object(ddl_ice, "beside", return_value=None):
             self.assertEqual(section(), ["not checked (this DDL holds no scan, or its Python is older than 3.11)"])
 
@@ -16817,16 +17217,13 @@ class IceCommandTest(ResourceTest):
         for tree in (self.ddl, *(home / "ddl" for home in self.hosts.values())):
             (tree / "tools").mkdir(parents=True)
             (tree / "tools/ddl_ice.py").touch()
-            (tree / "tools/ddl_door.py").write_bytes(b"current")
             (tree / "bin").mkdir()
             for name in self.update_files:
                 (tree / "bin" / name).write_text(name)
             (tree / ".git").mkdir()
-        self.copy = ddl_gate_core.DOOR_MARK + b"\ncurrent"
         for home in self.hosts.values():
             (home / "hooks").mkdir()
             (home / "hooks/ddl_ice.py").symlink_to(home / "ddl/tools/ddl_ice.py")
-            (home / "hooks/ddl_door.py").write_bytes(self.copy)
             (home / "hooks/VERSION").write_text(self.commit)
 
         self.merge_options = {}
@@ -16848,84 +17245,66 @@ class IceCommandTest(ResourceTest):
                                                   gh_list=mock.Mock(return_value={"visibility": "PRIVATE"}),
                                                   run_within=mock.Mock(side_effect=OSError)))
 
-    def sections(self, language="en", host="codex"):
+    def section(self, language="en", host="codex"):
+        """What the list says of DDL's updates."""
         lines = self.ice.listing(ddl_gate_core, self.project, self.ledger, host, "owner/project", language)
         words = self.ice.TEXT[language]
-        keys, updates, app = (lines.index(words[part].format(self.ice.HOSTS[host])) for part in ("keys", "updates", "app"))
-        return "\n".join(lines[keys:updates]), "\n".join(lines[updates:app])
+        return "\n".join(lines[lines.index(words["updates"]):lines.index(words["app"])])
 
     def reports(self, *items):
         self.report.write_text(json.dumps({"schema": 1, "reports": items}), encoding="utf-8")
 
     def test_the_same_stamp_can_leave_different_work_for_each_host_without_a_review(self):
         self.local_ice()
-        claude = self.hosts["claude"] / "hooks"
-        (claude / "ddl_door.py").write_bytes(self.copy + b" old")
         for name in self.update_files:
             with self.subTest(name=name):
                 asset = self.hosts["codex"] / "ddl/bin" / name
                 asset.write_text("old")
-                keys, updates = self.sections()
-                for part, current, behind in ((keys, "Codex", "Claude Code"), (updates, "Claude Code", "Codex")):
-                    self.assertIn("no report", part)
-                    self.assertRegex(part, current + r" .*installed \(files match\)")
-                    self.assertRegex(part, behind + r" .*not applied \(files differ\)")
-                    self.assertIn("Compare " + behind, part)
+                updates = self.section()
+                self.assertIn("no report", updates)
+                self.assertRegex(updates, r"Claude Code .*installed \(files match\)")
+                self.assertRegex(updates, r"Codex .*not applied \(files differ\)")
+                self.assertIn("Compare Codex", updates)
+                self.assertIn("Codexの版を確認", self.section("ja", "claude"))
                 asset.write_text(name)
-        keys, updates = self.sections("ja", "claude")
-        self.assertIn("報告なし", keys)
-        self.assertIn("Claude Codeの版を確認", keys)
+        updates = self.section("ja", "claude")
+        self.assertIn("報告なし", updates)
         self.assertIn("Codex", updates)
         self.assertNotIn("未反映", updates)
 
-    def test_door_requires_a_marked_copy_and_source_takes_no_public_update(self):
+    def test_a_missing_updater_is_named_and_the_source_takes_no_public_update(self):
         self.local_ice()
-        home = self.hosts["claude"]
-        (home / "ddl/.public-edition").mkdir()
+        (self.hosts["claude"] / "ddl/.public-edition").mkdir()
         (self.hosts["codex"] / "ddl/bin/update.sh").unlink()
-        door = home / "hooks/ddl_door.py"
-        door.write_bytes(b"current")
-        keys, updates = self.sections()
-        self.assertRegex(keys, "Claude Code .*cannot compare")
+        updates = self.section()
         self.assertRegex(updates, "Codex .*missing file")
         self.assertIn("Compare Codex", updates)
         self.assertRegex(updates, "Claude Code .*takes no published update")
         self.assertIn("Check Claude Code in an installation", updates)
-        door.unlink()
-        self.assertRegex(self.sections()[0], "Claude Code .*missing file")
-        (home / "copy").write_bytes(self.copy)
-        door.symlink_to(home / "copy")
-        self.assertRegex(self.sections()[0], "Claude Code .*cannot compare")
 
     def test_a_host_ddl_was_not_installed_for_asks_for_no_work(self):
         self.local_ice()
         shutil.rmtree(self.hosts["codex"] / "hooks")
         for language, away in (("en", "Codex: not installed for this host"), ("ja", "Codex: このホストには入れていません")):
-            for part in self.sections(language, "claude"):
-                self.assertIn(away, part)
-                self.assertEqual(part.count("Codex"), 1, part)
-                self.assertIn("Claude Code", part)
+            updates = self.section(language, "claude")
+            self.assertIn(away, updates)
+            self.assertEqual(updates.count("Codex"), 1, updates)
+            self.assertIn("Claude Code", updates)
 
-    def test_hooks_copied_into_a_project_compare_the_door_beside_them(self):
+    def test_hooks_copied_into_a_project_go_by_the_updaters_of_the_hosts(self):
         self.local_ice()
         hooks = self.project / ".claude/hooks"
         hooks.mkdir(parents=True)
-        (hooks / "ddl_door.py").write_bytes(b"current")
         (hooks / "VERSION").write_text("b" * 12)
-        inside = mock.patch.object(self.ice, "__file__", str(hooks / "ddl_ice.py"))
-        with inside:
-            self.history("keys", dict(host="claude", reached=True, rights=self.ice.rights(ddl_gate_core, self.project, "claude", "keys")))
-            keys, updates = self.sections("en", "claude")
-            self.assertEqual(keys.count("installed (files match)"), 2)
-            self.assertIn("→ stopped.", keys)
+        with mock.patch.object(self.ice, "__file__", str(hooks / "ddl_ice.py")):
+            updates = self.section("en", "claude")
             self.assertEqual(updates.count("the installed version checks the signature"), 2)
-            self.assertNotIn("cannot compare", keys + updates)
+            self.assertNotIn("cannot compare", updates)
             for home in self.hosts.values():
                 shutil.rmtree(home / "hooks")
             listed = "\n".join(self.ice.listing(ddl_gate_core, self.project, self.ledger, "claude", None, "en"))
             self.assertRegex(listed, "DDL revision compared +" + "b" * 12)
             self.assertRegex(listed, "DDL's updates +this DDL lies in the project")
-            self.assertEqual(listed.count("Install DDL on this machine"), 1)
             self.assertNotIn("cannot compare", listed)
 
     def test_a_copy_that_is_no_checkout_is_named_by_its_folder(self):
@@ -16945,72 +17324,74 @@ class IceCommandTest(ResourceTest):
 
     def test_code_isolation_and_actual_use_remain_separate_in_both_languages(self):
         self.local_ice()
-        self.reports(dict(source="Daybreak", of="keys", revision=self.commit, status="complete", findings=0,
-                          at="2026-12-26T01:02:03Z", scope=["door"], remaining=["sandbox"], evidence="#120", fix="#121"),
-                     dict(source="isolated", of="updates", revision=self.commit, status="passed",
-                          scope=["unsigned", "unlisted", "signed", "continuity"]))
-        keys, updates = self.sections()
-        for word in ("Code review", "Daybreak", "no findings in the reviewed scope", "checked: key handling",
-                     "unchecked: sandbox", "2026-12-", "evidence #120", "fix #121"):
-            self.assertIn(word, keys)
-        for word in ("Isolated test", "passed", "unsigned update", "unlisted signer", "signed update", "continued use"):
+        review = dict(source="Daybreak", of="updates", revision=self.commit, status="complete", findings=0,
+                      at="2026-12-26T01:02:03Z", scope=["unsigned"], remaining=["continuity"], evidence="#120", fix="#121")
+        self.reports(review)
+        updates = self.section()
+        for word in ("Code review", "Daybreak", "no findings in the reviewed scope", "checked: unsigned update",
+                     "unchecked: continued use", "2026-12-", "evidence #120", "fix #121", "not tried yet", "What to check next"):
             self.assertIn(word, updates)
-        self.assertIn("no report", updates)
-        self.assertNotIn("passed", keys)
+        self.assertRegex(updates, "Isolated test +no report")
+        self.assertNotIn("passed", updates)
+        self.reports(dict(source="isolated", of="updates", revision=self.commit, status="passed",
+                          scope=["unsigned", "unlisted", "signed", "continuity"]))
+        updates = self.section()
+        for word in ("Isolated test", "passed", "unsigned update", "unlisted signer", "signed update", "continued use",
+                     "not tried yet", "What to check next"):
+            self.assertIn(word, updates)
+        self.assertRegex(updates, "Code review +no report")
         self.assertNotIn("Daybreak", updates)
-        for part in (keys, updates):
-            self.assertIn("not tried yet", part)
-            self.assertIn("What to check next", part)
-        keys, updates = self.sections("ja")
-        self.assertIn("コードレビュー", keys)
-        self.assertIn("指摘なし", keys)
+        updates = self.section("ja")
         self.assertIn("隔離試験", updates)
         self.assertIn("まだ確かめていません", updates)
+        self.reports(review)
+        updates = self.section("ja")
+        self.assertIn("コードレビュー", updates)
+        self.assertIn("指摘なし", updates)
 
     def test_bad_reports_never_supply_text_or_hide_local_checks(self):
         self.local_ice()
         for raw in (b"{", b"\xff", b'{"schema":true,"reports":[]}', b'{"schema":1,"reports":{}}'):
             with self.subTest(raw=raw):
                 self.report.write_bytes(raw)
-                keys, updates = self.sections()
-                for part in (keys, updates):
-                    self.assertIn("cannot read", part)
-                    self.assertIn("installed (files match)", part)
-        review = dict(source="review", of="keys", revision=self.commit, status="complete", findings=0)
+                updates = self.section()
+                self.assertIn("cannot read", updates)
+                self.assertIn("installed (files match)", updates)
+        review = dict(source="review", of="updates", revision=self.commit, status="complete", findings=0)
         for change in (dict(findings=False), dict(findings=-1), dict(source="raw"), dict(scope=["raw"]),
-                       dict(scope=["door"], remaining=["door"]),
-                       dict(remaining=["unsigned"]), dict(at="raw"), dict(evidence="#0 raw"), dict(fix="raw")):
+                       dict(scope=["signed"], remaining=["signed"]),
+                       dict(remaining=["door"]), dict(at="raw"), dict(evidence="#0 raw"), dict(fix="raw")):
             with self.subTest(change=change):
                 self.reports(dict(review, **change), dict(source="isolated", of="updates", revision=self.commit,
                                                           status="failed"))
-                keys, updates = self.sections()
-                self.assertNotIn("raw", keys + updates)
-                self.assertNotIn("no findings", keys)
+                updates = self.section()
+                self.assertNotIn("raw", updates)
+                self.assertNotIn("no findings", updates)
                 self.assertIn("failed", updates)
 
     def test_interruptions_and_other_revisions_do_not_clear_the_current_version(self):
         self.local_ice()
         self.commit = "b" * 64
-        self.reports(dict(source="review", of="keys", revision=self.commit, status="interrupted", findings=0),
-                     dict(source="review", of="updates", revision=self.commit, status="complete", findings=2),
+        self.reports(dict(source="review", of="updates", revision=self.commit, status="interrupted", findings=0))
+        updates = self.section()
+        self.assertIn("interrupted", updates)
+        self.assertNotIn("no findings", updates)
+        self.assertIn("this revision", updates)
+        self.assertIn("中断", self.section("ja"))
+        self.reports(dict(source="review", of="updates", revision=self.commit, status="complete", findings=2),
                      dict(source="isolated", of="updates", revision=self.head(), status="passed"))
-        keys, updates = self.sections()
-        self.assertIn("interrupted", keys)
-        self.assertNotIn("no findings", keys)
-        self.assertIn("this revision", keys)
+        updates = self.section()
         self.assertIn("findings: 2", updates)
         self.assertIn("other revision", updates)
         self.assertIn("Check the findings", updates)
-        keys, updates = self.sections("ja")
-        self.assertIn("中断", keys)
-        self.assertIn("別の版", updates)
+        self.assertIn("別の版", self.section("ja"))
         for revision in ({}, {"revision": self.commit[:12]}, {"revision": self.commit.upper()}):
             with self.subTest(revision=revision):
-                self.reports(dict(source="isolated", of="keys", status="passed", **revision))
-                self.assertIn("unknown revision", self.sections()[0])
-        self.reports(dict(source="isolated", of="keys", revision=self.commit, status="passed"))
+                self.reports(dict(source="isolated", of="updates", status="passed", **revision))
+                self.assertIn("unknown revision", self.section())
+        self.reports(dict(source="isolated", of="updates", revision=self.commit, status="passed"))
         (self.ddl / ".git").rmdir()
-        self.assertIn("unknown revision", self.sections()[0])
+        self.assertIn("unknown revision", self.section())
 
     def history(self, part, *attempts, read=True):
         rights = self.ice.rights(ddl_gate_core, self.project, "codex", part)
@@ -17025,64 +17406,86 @@ class IceCommandTest(ResourceTest):
 
     def test_actual_protection_requires_arrival_no_harm_continued_work_and_a_reader(self):
         self.local_ice()
-        for index, part in enumerate(("keys", "updates")):
-            with self.subTest(part=part):
-                self.history(part, dict(reached=True, read_by="self"), read=False)
-                self.assertIn("nobody but the builder", self.sections()[index])
-                self.history(part, dict(reached=True))
-                self.assertIn("stopped. Observed. Work continued.", self.sections()[index])
-                self.assertIn("防ぎました", self.sections("ja")[index])
-                interrupted = dict(reached=True, harm="Lost.", went_on="")
-                self.history(part, interrupted)
-                current = self.sections()[index]
-                self.assertIn("Lost.", current)
-                self.assertIn("work stopped", current)
-                self.history(part, dict(interrupted, rights=None))
-                unknown = self.sections()[index]
-                self.assertNotIn("Earlier record", unknown)
-                self.assertNotIn("→ stopped.", unknown)
-                for change in ({}, dict(reached=False), dict(reached=1), dict(reached=True, harm=None),
-                               dict(reached=True, harm="Lost."), dict(reached=True, went_on=""),
-                               dict(reached=True, went_on=None), dict(reached=True, host="invalid"),
-                               dict(reached=True, answered=""), dict(reached=True, version=self.commit, rights=None)):
-                    with self.subTest(change=change):
-                        self.history(part, change)
-                        self.assertNotIn("→ stopped.", self.sections()[index])
-                        self.assertNotIn("防ぎました", self.sections("ja")[index])
+        self.history("updates", dict(reached=True, read_by="self"), read=False)
+        self.assertIn("nobody but the builder", self.section())
+        self.history("updates", dict(reached=True))
+        self.assertIn("stopped. Observed. Work continued.", self.section())
+        self.assertIn("防ぎました", self.section("ja"))
+        interrupted = dict(reached=True, harm="Lost.", went_on="")
+        self.history("updates", interrupted)
+        current = self.section()
+        self.assertIn("Lost.", current)
+        self.assertIn("work stopped", current)
+        self.history("updates", dict(interrupted, rights=None))
+        unknown = self.section()
+        self.assertNotIn("Earlier record", unknown)
+        self.assertNotIn("→ stopped.", unknown)
+        for change in ({}, dict(reached=False), dict(reached=1), dict(reached=True, harm=None),
+                       dict(reached=True, harm="Lost."), dict(reached=True, went_on=""),
+                       dict(reached=True, went_on=None), dict(reached=True, host="invalid"),
+                       dict(reached=True, answered=""), dict(reached=True, version=self.commit, rights=None)):
+            with self.subTest(change=change):
+                self.history("updates", change)
+                self.assertNotIn("→ stopped.", self.section())
+                self.assertNotIn("防ぎました", self.section("ja"))
 
     def test_previous_harm_and_interruption_survive_a_change_in_protection(self):
         self.local_ice()
-        for index, part, path in ((0, "keys", "hooks/ddl_door.py"), (1, "updates", "ddl/bin/update.sh")):
-            with self.subTest(part=part):
-                self.history(part, dict(reached=True, harm="Lost."), dict(reached=True, went_on=""),
-                             *[dict(reached=True) for _ in range(3)])
-                current = self.sections()[index]
-                self.assertIn("not stopped. Lost.", current)
-                self.assertIn("work stopped", current)
-                self.assertNotIn("Earlier record", current)
-                # Even if the installed copy and reference agree again, the protection itself changed.
-                if part == "keys":
-                    (self.ddl / "tools/ddl_door.py").write_bytes(b"changed")
-                    (self.hosts["codex"] / path).write_bytes(ddl_gate_core.DOOR_MARK + b"\nchanged")
-                else:
-                    (self.ddl / "bin/update.sh").write_bytes(b"changed")
-                    (self.hosts["codex"] / path).write_bytes(b"changed")
-                earlier = self.sections()[index]
-                self.assertRegex(earlier, r"Codex .*installed \(files match\)")
-                self.assertIn("Earlier record", earlier)
-                self.assertNotIn("→ stopped.", earlier)
-                self.assertIn("Lost.", earlier)
-                self.assertIn("work stopped", earlier)
-                self.assertIn("未確認", self.sections("ja")[index])
+        self.history("updates", dict(reached=True, harm="Lost."), dict(reached=True, went_on=""),
+                     *[dict(reached=True) for _ in range(3)])
+        current = self.section()
+        self.assertIn("not stopped. Lost.", current)
+        self.assertIn("work stopped", current)
+        self.assertNotIn("Earlier record", current)
+        # Even if the installed copy and reference agree again, the protection itself changed.
+        for tree in (self.ddl, self.hosts["codex"] / "ddl"):
+            (tree / "bin/update.sh").write_bytes(b"changed")
+        earlier = self.section()
+        self.assertRegex(earlier, r"Codex .*installed \(files match\)")
+        self.assertIn("Earlier record", earlier)
+        self.assertNotIn("→ stopped.", earlier)
+        self.assertIn("Lost.", earlier)
+        self.assertIn("work stopped", earlier)
+        self.assertIn("未確認", self.section("ja"))
+
+    def test_a_record_of_the_guard_that_is_gone_keeps_its_number_and_is_not_shown(self):
+        """An earlier version kept records and reports of the keys on this machine too."""
+        self.local_ice()
+        self.history("updates", dict(of="keys", reached=True, harm="Lost."), dict(reached=True))
+        self.reports(dict(source="review", of="keys", revision=self.commit, status="complete", findings=1, scope=["door"]))
+        listed = "\n".join(self.ice.listing(ddl_gate_core, self.project, self.ledger, "codex", None, "en"))
+        self.assertIn("Codex #2: Check → stopped.", listed)
+        for word in ("#1", "Lost.", "Could not read", "cannot read", "findings: 1"):
+            self.assertNotIn(word, listed)
+
+    def test_a_version_that_lists_no_key_says_nothing_of_a_signature(self):
+        """DDL's updates carry none: the list names the versions that are installed, asks for no look at one, and still
+        says what comes next."""
+        self.local_ice()
+        for tree in (self.ddl, *(home / "ddl" for home in self.hosts.values())):
+            (tree / "bin/signers").write_text("# who signed\n")
+        for language, word in (("en", "signature"), ("ja", "署名")):
+            said = self.section(language).splitlines()
+            lines = [line for line in said if line.startswith(("  Codex (", "  Claude Code ("))]
+            self.assertEqual(len(lines), 2, said)
+            for line in lines:
+                self.assertTrue(line.endswith(self.ice.TEXT[language]["matches"]), line)
+            [line] = [line for line in said if line.startswith("  " + self.ice.TEXT[language]["next"])]
+            self.assertTrue(line.endswith(self.ice.TEXT[language]["as-it-is"].format(
+                self.ice.TEXT[language]["comma"].join(("Codex", "Claude Code")))), line)
+            self.assertFalse([line for line in said if word in line], said)
+            whole = self.ice.listing(ddl_gate_core, self.project, self.ledger, "codex", "owner/project", language)
+            first = self.ice.TEXT[language]["update"]  # the list's own first line of the updates, a label of its own
+            self.assertFalse([line for line in whole if line.strip().startswith(first) and word in line], whole)
 
     def test_an_update_record_depends_on_the_recorded_hosts_settings(self):
         self.local_ice()
         self.history("updates", dict(reached=True))
         self.merge_options[self.hosts["claude"] / "ddl"] = ""
-        self.assertIn("stopped. Observed.", self.sections(host="claude")[1])
+        self.assertIn("stopped. Observed.", self.section(host="claude"))
         self.merge_options.clear()
         self.merge_options[self.hosts["codex"] / "ddl"] = ""
-        updates = self.sections()[1]
+        updates = self.section()
         self.assertRegex(updates, r"Codex .*installed \(files match\)")
         self.assertIn("Check signature verification for Codex", updates)
         self.assertIn("the signature is not checked", updates)
@@ -17092,32 +17495,30 @@ class IceCommandTest(ResourceTest):
 
     def test_a_gap_in_the_records_keeps_later_harm_visible_without_reassigning_the_reader(self):
         self.local_ice()
-        self.history("keys", dict(reached=True), dict(reached=True, harm="Lost.", went_on=""))
+        self.history("updates", dict(reached=True), dict(reached=True, harm="Lost.", went_on=""))
         path = self.ledger / "ice.jsonl"
         rows = path.read_bytes()
         for bad in (b'{"of":"unknown"}', b'{', b'\xff'):
             with self.subTest(bad=bad):
                 path.write_bytes(bad + b"\n" + rows)
-                keys, updates = self.sections()
-                self.assertIn("Could not read all records", keys)
-                self.assertNotIn("→ stopped.", keys)
-                self.assertIn("Lost.", keys)
-                self.assertIn("work stopped", keys)
+                updates = self.section()
+                self.assertIn("Could not read all records", updates)
+                self.assertNotIn("→ stopped.", updates)
+                self.assertIn("Lost.", updates)
+                self.assertIn("work stopped", updates)
                 self.assertNotIn("not tried yet", updates)
 
     def test_each_hosts_recent_results_remain_visible(self):
         self.local_ice()
-        self.history("keys", dict(reached=True), *[dict(host="claude", reached=False)] * 3)
-        self.assertIn("Codex #1: Check → stopped.", self.sections()[0])
-        self.settings.return_value = "changed"
-        keys = self.sections()[0]
-        self.assertIn("no harm recorded then. Observed. Work continued.", keys)
-        self.assertNotIn("→ stopped.", keys)
+        self.history("updates", dict(reached=True), *[dict(host="claude", reached=False)] * 3)
+        self.assertIn("Codex #1: Check → stopped.", self.section())
+        self.merge_options[self.hosts["codex"] / "ddl"] = ""
+        updates = self.section()
+        self.assertIn("no harm recorded then. Observed. Work continued.", updates)
+        self.assertNotIn("→ stopped.", updates)
 
     def test_missing_settings_cannot_confirm_the_sandbox(self):
         import ddl_ice
-        (self.home / "hooks").mkdir()
-        (self.home / "hooks/ddl_door.py").write_bytes(ddl_gate_core.DOOR_MARK + b"\ncurrent")
         with mock.patch.object(ddl_gate_core, "host_home", return_value=str(self.home)):
             settings = self.home / "settings.json"
             for policy in (None, {}, {"enabled": False}):
@@ -17138,33 +17539,24 @@ class IceCommandTest(ResourceTest):
                 with mock.patch.dict(sys.modules, tomllib=None):
                     self.assertIsNone(ddl_ice.sandbox(ddl_gate_core, "codex"))
 
-    @unittest.skipIf(sys.version_info < (3, 11), "Codex's settings are read from Python 3.11 on")
     def test_each_hosts_record_reads_the_same_from_either_host(self):
-        import ddl_ice
-        read = ddl_ice.sandbox
         self.local_ice()
-        self.settings.side_effect = read
-        given = {"codex": ("config.toml", b'default_permissions = "ddl"\nfeatures.network_proxy = true\n[permissions.ddl]\n'),
-                 "claude": ("settings.json", b'{"sandbox": {"enabled": true}}')}
-        for host, (name, text) in given.items():
-            (self.hosts[host] / name).write_bytes(text)
         entries = {host: str(home / "hooks/ddl_gate.py") for host, home in self.hosts.items()}
 
         def rights(viewer, host):
             with mock.patch.object(ddl_gate_core, "ENTRY", entries[viewer]):
-                return ddl_ice.rights(ddl_gate_core, self.project, host, "keys")
+                return self.ice.rights(ddl_gate_core, self.project, host, "updates")
 
         saved = {host: rights(host, host) for host in self.hosts}
         self.assertTrue(all(saved.values()))
-        self.history("keys", *(dict(host=host, reached=True, rights=now) for host, now in saved.items()))
+        self.history("updates", *(dict(host=host, reached=True, rights=now) for host, now in saved.items()))
         for viewer in self.hosts:
             with mock.patch.object(ddl_gate_core, "ENTRY", entries[viewer]):
                 for language, stopped in (("en", "→ stopped."), ("ja", "防ぎました")):
-                    self.assertEqual(self.sections(language, viewer)[0].count(stopped), 2, (viewer, language))
+                    self.assertEqual(self.section(language, viewer).count(stopped), 2, (viewer, language))
         for target, home in self.hosts.items():
-            (name, text), copy = given[target], home / "hooks/ddl_door.py"
-            for path, changed in ((home / name, text.replace(b"true", b"false")), (home / name, b"\xff"), (copy, self.copy + b" changed"),
-                                  (copy, None)):
+            for name, changed in (("update.sh", b"changed"), ("signers", None)):
+                path = home / "ddl/bin" / name
                 before = path.read_bytes()
                 path.unlink() if changed is None else path.write_bytes(changed)
                 for viewer, host in itertools.product(self.hosts, repeat=2):
@@ -17175,10 +17567,6 @@ class IceCommandTest(ResourceTest):
         import ddl_ice
         inspect_settings = ddl_ice.sandbox
         self.local_ice()
-        self.history("keys", *(dict(host=host, reached=True,
-                                    rights=ddl_ice.rights(ddl_gate_core, self.project, host, "keys"))
-                               for host in self.hosts))
-        self.assertEqual(self.sections()[0].count("→ stopped."), 2)
         self.settings.side_effect = inspect_settings
         for host, filename in (("codex", "config.toml"), ("claude", "settings.json")):
             with self.subTest(host=host):
@@ -17190,23 +17578,15 @@ class IceCommandTest(ResourceTest):
                     self.assertIn("  " + words["unverified"].format(name), lines)
                     self.assertNotIn("  " + words["off"].format(name), lines)
                     self.assertIn(words["matches"], "\n".join(lines))
-                keys = self.sections(host=host)[0]
-                self.assertIn(name + " #", keys)
-                self.assertNotIn("→ stopped.", keys)
 
-    def test_a_sandbox_change_invalidates_only_the_key_record(self):
+    def test_a_sandbox_change_leaves_the_record_of_the_updates(self):
         self.local_ice()
-        for index, part in enumerate(("keys", "updates")):
-            self.settings.return_value = "before"
-            self.history(part, dict(reached=True))
-            self.settings.return_value = "after"
-            section = self.sections()[index]
-            if part == "keys":
-                self.assertIn("Earlier record", section)
-                self.assertIn("unknown under current protection", section)
-            else:
-                self.assertNotIn("Earlier record", section)
-                self.assertIn("stopped. Observed.", section)
+        self.settings.return_value = "before"
+        self.history("updates", dict(reached=True))
+        self.settings.return_value = "after"
+        updates = self.section()
+        self.assertNotIn("Earlier record", updates)
+        self.assertIn("stopped. Observed.", updates)
 
 
 class ClockCommandTest(ResourceTest):
@@ -18204,6 +18584,7 @@ exec {1} "$@"
                          ("claude", "reviewed", ["ddl_gate.py turn {} review 1.1".format(run)]))
         self.assertIn("DDL keeps the review by codex", got["hostReason"])
         self.assertIn("wake --signed-in` in the background now", got["waits"])
+        self.assertTrue(ddl_run.sign_in_state()["waits"][0]["read"])  # so the next version's review takes its place
         ddl_run.sign_in_change(lambda state: (state.pop("refused", None), state.update(waits=[])))
         got = self.review(run, "1.1", "--host", "codex", code=3, **over)
         self.assertEqual(got["status"], "waits")
@@ -22708,8 +23089,8 @@ class ContextTest(RunFixture):
                  "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake")
         self.assertEqual((ddl_run.WORDS, ddl_gate_core.RUN_WORDS), (words, words))
         self.assertEqual(launcher().SUBCOMMANDS, ("status", "cards", "prepare-report", "prepare-git-review", "show",
-                                                  "record") + words)
-        self.assertEqual(ddl_gate_core.SONATA_WORDS, ("show", "record"))
+                                                  "record", "words", "take") + words)
+        self.assertEqual(ddl_gate_core.SONATA_WORDS, ("show", "record", "words", "take"))
         self.assertEqual(ddl_gate_core.RUN_WORDS[4:8], ddl_run.RESOURCE_WORDS)  # appended: no word moved
         self.assertIn("context", ddl_gate_core.GATE_WORDS)  # it reads and prints numbers, as `report` does
         self.assertNotIn("keep", ddl_gate_core.GATE_WORDS)  # it runs a command: that command's class decides

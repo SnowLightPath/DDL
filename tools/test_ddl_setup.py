@@ -90,14 +90,13 @@ GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
 # writes no RELEASE without one).
 HOOK_FILES = GATE_FILES + ("ddl_ice.py", "VERSION", "field_notes.json") + (
     ("RELEASE",) if ddl_setup.build_module().newest_release(ROOT) else ())
-# Beside them, a copy at home and in a project: what the gate starts outside the sandbox.
-DOOR = "ddl_door.py"
 # The line doctor prints before its last when it ends not OK: a link to a new public issue with what it found.
 FIELD_NOTE_LINK = "issues/new?template=field-note.yml"
 # The Codex agent definitions are installed as regular files: this line, then the bytes of the file in dist/.
 AGENTS = ("explorer", "worker")
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file.\n"
-OPENCODE_FILES = ("commands/ddl.md", "commands/draft.md", "commands/realize.md", "ddl/guidance.md")
+OPENCODE_FILES = ("ddl/guidance.md", "ddl/start.sh",
+                  "ddl/page.sh", "ddl/pages", "plugins/ddl.js")
 RUNTIMES = {
     "claude": {"home": ".claude", "settings": "settings.json", "project_settings": ".claude/settings.json",
                "instruction": ".claude/CLAUDE.md", "gate": ".claude/hooks/ddl_gate.py", "dist": "dist/claude/.claude",
@@ -122,7 +121,7 @@ class SetupTest(unittest.TestCase):
                         DDL_GATE_STATE_DIR=str(self.state), DDL_GATE_GRANT_DIR=str(self.grants), TMPDIR=str(self.base),
                         XDG_CONFIG_HOME=str(self.home / ".config"), XDG_CACHE_HOME=str(self.home / ".cache"),
                         XDG_STATE_HOME=str(self.home / ".local/state"))
-        for name in ("SSL_CERT_FILE", "PIP_CERT", "PIP_USE_DEPRECATED", "REQUESTS_CA_BUNDLE"):
+        for name in ("SSL_CERT_FILE", "PIP_CERT", "PIP_USE_DEPRECATED", "REQUESTS_CA_BUNDLE", "OPENCODE_CONFIG_DIR"):
             self.env.pop(name, None)  # DDL's own settings put them into the shell this suite may run in
         # A worker the runner started carries the mark of its item, and a gate that reads it starts without the
         # notebook: the installed gate under test is nobody's worker, whoever runs this suite.
@@ -284,25 +283,149 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.dispatch(config, "PreToolUse", data, nested, project), [])
 
     def test_opencode_alone_is_installed_checked_and_taken_out(self):
-        """OpenCode gets links to three commands and one template, nothing else; what the person has there stays."""
+        """OpenCode gets links to its pages, its plugin, which makes the commands, and the gate Claude Code runs, on a machine without
+        Claude Code too, and that gate decides from there; what the person has there stays."""
         folder = self.home / ".config/opencode"
         for again in (False, True):
             code, out = self.run_main("install", "--opencode")
             self.assertEqual(code, 0, out)
             self.assertIn("Next: open your project in OpenCode and type /ddl", out)
-            self.assertEqual(out.count("(unchanged)"), 4 if again else 0, out)
+            gate = [name for name in HOOK_FILES if (ROOT / "dist/claude/.claude/hooks" / name).exists()]
+            count = len(OPENCODE_FILES) + len(gate)
+            self.assertEqual(out.count("(unchanged)"), count if again else 0, out)
         for rel in OPENCODE_FILES:
-            self.assertEqual((folder / rel).read_bytes(), (ROOT / "dist/opencode" / rel).read_bytes())
+            self.assertEqual(os.readlink(folder / rel), str(ROOT / "dist/opencode" / rel))
+            self.assertTrue((folder / rel).exists(), rel)
+        self.assertEqual(len(list((folder / "ddl/pages").glob("*.md"))), 11)
+        for name in gate:
+            self.assertEqual(os.readlink(folder / "ddl/hooks" / name), str(ROOT / "dist/claude/.claude/hooks" / name))
+        project = self.base / "project"
+        project.mkdir()
+
+        def printed(command="realize", spoken="C"):  # what a typed command goes by there
+            return subprocess.run(["sh", str(folder / "ddl/page.sh"), command], cwd=project, env=dict(self.env, LC_ALL=spoken), check=True,
+                                  capture_output=True, text=True).stdout
+        self.assertRegex(printed(), r"^# Aria in OpenCode\n(?s:.*)\nnothing yet\n(?s:.*)there is no design\.md\n\Z")
+        self.assertIn('run this alone, here: `sh "{}/ddl/start.sh" aria`'.format(folder), printed("ddl"))
+        # What /ddl runs, found through its link, as a small model typed it: the last name counts.
+        started = subprocess.run(["sh", str(folder / "ddl/start.sh"), "aria", "sonata"], cwd=project, env=self.env,
+                                 capture_output=True, text=True)
+        self.assertEqual((started.returncode, started.stderr), (0, ""), started.stdout)
+        says = (project / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("\u2192 DDL-PROTOCOL\n\u2192 DDL-SONATA\n", says)
+        self.assertIn("This folder is worked in Sonata", says)
+        # Its one question is the gate's: a sentence start.sh no longer finds would leave Aria's own beside it.
+        self.assertIn("and then `ddl show`, whose question it is;", says)
+        self.assertNotIn("`Say more`", says)
+        (project / "design.md").write_text("# Clock\n\n## Experience\n\n1. It rings.\n", encoding="utf-8")
+        self.assertRegex(printed(), r"^# Sonata in OpenCode\n(?s:.*)\n1\. It rings\.\n\Z")
+        (project / "design.md").write_text("# Clock\n\n## Experience\n\n" + "1. It rings.\n" * 1000, encoding="utf-8")
+        self.assertRegex(printed(), r"\n1:# Clock\n3:## Experience\n\Z")
+        (project / "AGENTS.md").write_text(says.replace("SONATA", "SYMPHONY"), encoding="utf-8")
+        for command in ("realize", "draft"):  # its work is Cards: one page for each command, and no design with it
+            page = "card.md" if command == "realize" else "card-draft.md"  # what it says is decided there too
+            self.assertEqual(printed(command), (folder / "ddl/pages" / page).read_text(encoding="utf-8"))
+        # A command alone shows no language: the page says this computer's, on every kind of page.
+        speak = "\nUntil they type words of their own, speak the language of this computer: ja_JP\n"
+        self.assertEqual(printed("draft", "ja_JP.UTF-8"), printed("draft") + speak)
+        (project / "AGENTS.md").write_text(says, encoding="utf-8")
+        push = {"session_id": "ses_test", "cwd": str(project), "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                "tool_input": {"command": "git push origin main"}}
+        told = self.decided(f"'{sys.executable}' '{folder}/ddl/hooks/ddl_gate.py' pre-tool-use --runtime claude", push,
+                            self.env, project)
+        self.assert_denied([told])
         self.assertFalse(any((self.home / name).exists() for name in (".claude", ".codex")), out)
         code, out = self.run_main("doctor", "--opencode")
-        self.assertEqual((code, out.splitlines()[-1]), (0, "4 OK, 0 not OK"), out)
-        (folder / "commands/draft.md").unlink()
-        code, out = self.run_main("doctor", "--opencode")
-        self.assertEqual((code, out.splitlines()[-1]), (1, "3 OK, 1 not OK"), out)
+        self.assertEqual((code, out.splitlines()[-1]), (0, f"{count} OK, 0 not OK"), out)
+        for rel, said in (("ddl/page.sh", "missing (run install)\n"), ("ddl/hooks/ddl_gate.py", "missing (run install)\n"),
+                          ("plugins/ddl.js", "missing (run install): without it nothing is refused in OpenCode\n")):
+            (folder / rel).unlink()
+            code, out = self.run_main("doctor", "--opencode")
+            self.assertEqual((code, out.splitlines()[-1]), (1, f"{count - 1} OK, 1 not OK"), out)
+            self.assertIn(f"{rel} {said}", out)
+            self.run_main("install", "--opencode")
+        (folder / "commands").mkdir()
         (folder / "commands/mine.md").write_text("mine")
         code, out = self.run_main("uninstall", "--opencode")
         self.assertEqual(code, 0, out)
         self.assertEqual([path.name for path in folder.rglob("*")], ["commands", "mine.md"])
+
+    def test_opencode_goes_by_the_project_a_folder_is_part_of_and_finishes_a_set_up_that_stopped(self):
+        """A folder inside a project gets the page of that project, as the gate counts it, and not Aria's. A set-up that
+        found no Git changes nothing, and one that stopped before its repository was made is finished."""
+        source, project = ROOT / "hosts/opencode", self.base / "my project"
+        inner = project / "app/src"
+        inner.mkdir(parents=True)
+
+        def run(name, word, cwd, **env):
+            return subprocess.run(["/bin/sh", str(source / name), word], cwd=cwd, env={**self.env, "LC_ALL": "C", **env}, capture_output=True, text=True)
+        pages = self.base / "pages"  # the scripts beside pages that only say their name
+        shutil.copytree(source, pages)
+        (pages / "pages").mkdir()
+        for name in ("aria-ddl", "aria-realize", "sonata-ddl", "sonata-draft", "sonata-realize", "card"):
+            (pages / "pages" / (name + ".md")).write_text(name + "\n", encoding="utf-8")
+        source = pages
+        bare = self.base / "no-git"
+        bare.mkdir()
+        for name in ("cat", "dirname", "grep", "sed", "sort", "rm"):
+            (bare / name).symlink_to(shutil.which(name))
+        refused = run("start.sh", "sonata", project, PATH=str(bare))
+        self.assertEqual((refused.returncode, [path.name for path in project.iterdir()]), (1, ["app"]), refused)
+        self.assertIn("Nothing changed", refused.stderr)
+        self.assertEqual(run("start.sh", "sonata", project).returncode, 0)
+        self.assertEqual(run("page.sh", "realize", inner).stdout.splitlines()[0], "sonata-realize")
+        self.assertEqual(run("page.sh", "ddl", inner).stdout.splitlines()[0], "aria-ddl")
+        (project / "design.md").write_text("1. It rings.", encoding="utf-8")
+        self.assertRegex(run("page.sh", "realize", inner).stdout, r"part of `[^\n]*/my project`(?s:.*)1\. It rings\.\Z")
+        # What no commit holds yet is on the page, so that nobody has to ask Git: with it, a day goes on to its record.
+        self.assertRegex(run("page.sh", "realize", inner).stdout, r"\nWhat no commit holds yet, files: \d\n\n(?s:.*)\?\? design\.md\n")
+        for words in (("add", "-A"), ("-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "All")):
+            subprocess.run(["git", *words], cwd=project, env=self.env, check=True, capture_output=True)
+        self.assertIn("\nNo commit is missing: the last one holds every file as it is.\n", run("page.sh", "realize", inner).stdout)
+        self.assertNotIn("commit", run("page.sh", "draft", inner).stdout)
+        # Once every sentence is built, the page ends with the one next step; until then the steps above it hold.
+        two = "\n## Experience\n\n1. It rings.\n2. It stops.\n\n## Premises\n\n1. A clock.\n2. A room.\n3. A bell.\n"
+        for built, whole in (("", False), ("Built: 1 to 1. Open: clock.html\n", False), ("Built: 1 to 2. Open: clock.html\n", True)):
+            (project / "design.md").write_text("# Clock\n\n" + built + two, encoding="utf-8")
+            told = run("page.sh", "realize", inner).stdout.partition("\n## Where it stands\n\nEvery sentence is built. ")[2]
+            self.assertEqual((built, bool(told), "step 4" in told, "in the background" in told), (built, whole, whole, False))
+            self.assertEqual(told.startswith("`design.md` says: Built: 1 to 2. Open: clock.html\n\n"), whole, told)
+            self.assertNotIn("Where it stands\n", run("page.sh", "draft", inner).stdout)
+        subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qam", "Two"], cwd=project,
+                       env=self.env, check=True, capture_output=True)
+        told = run("page.sh", "realize", inner).stdout.partition("\n## Where it stands\n\n")[2]
+        self.assertEqual(("step 4" in told, "`変えたい所はありますか。`" in told), (False, True))
+        shutil.rmtree(project / ".git")
+        self.assertIn("its Git repository is made now", run("start.sh", "sonata", project).stdout)
+        self.assertTrue((project / ".git").is_dir())
+        says = (project / "AGENTS.md").read_text(encoding="utf-8").replace("\u2192 DDL-SONATA\n", "").replace("\u2192 DDL-PROTOCOL", "  \u2192 DDL-PROTOCOL")
+        (project / "AGENTS.md").write_text(says, encoding="utf-8")
+        self.assertEqual(run("page.sh", "realize", inner).stdout, "card\n")
+        self.assertIn("this computer: ja_JP\n\n## This folder\n", run("page.sh", "ddl", inner, LC_ALL="", LC_MESSAGES="", LANG="ja_JP.UTF-8").stdout)
+        (inner / "AGENTS.md").write_text("\u2192 DDL-ARIA\n", encoding="utf-8")
+        self.assertEqual(run("page.sh", "realize", inner).stdout.splitlines()[0], "aria-realize")
+        (inner / "design.md").write_text("Built: 1 to 1. Open: a.html\n\n## Experience\n\n1. It rings.\n", encoding="utf-8")
+        self.assertIn("What do you want to change?", run("page.sh", "realize", inner).stdout)
+
+    def test_opencode_ddl_renews_its_own_sentence_in_a_folder_an_earlier_version_set_up(self):
+        """An Aria folder set up before a correction was read for a hole gets that sentence at the next /ddl, once, and
+        keeps every word of the person's own; one set up now stays as it is."""
+        source, folder = ROOT / "hosts/opencode", self.base / "old"
+        folder.mkdir()
+        now = (source / "guidance.md").read_text(encoding="utf-8")
+        before, _, rest = now.partition("; read what you changed for a security hole")
+        old = before + ", and then you ask" + rest.partition("; and then you ask")[2]
+        self.assertIn("`design.md` first, and then you ask `OK` or `Say more`;", old)
+        mine = "# Mine\n\nKeep & this | \\1. Mine too: `design.md` first, and then you ask me.\n\n"
+        (folder / "AGENTS.md.ddl").write_text("mine", encoding="utf-8")
+        changed = old.replace("before you write.", "before you write, and tell me.")
+        self.assertNotEqual(changed, old)
+        for held, then in ((old, now), (now, now), (changed, changed)):
+            (folder / "AGENTS.md").write_text(mine + held, encoding="utf-8")
+            done = subprocess.run(["/bin/sh", str(source / "start.sh"), "aria"], cwd=folder, env=self.env, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "Started as Aria.\n", ""))
+            self.assertEqual({path.name: path.read_text(encoding="utf-8") for path in folder.iterdir()},
+                             {"AGENTS.md": mine + then, "AGENTS.md.ddl": "mine"})
 
     def test_opencode_alone_takes_signed_updates_only(self):
         """Without another host the install still keeps this clone to signed updates, notes that it ended, and an update
@@ -335,10 +458,11 @@ class SetupTest(unittest.TestCase):
             self.assertIn("uninstall.sh --claude --opencode", out)
             self.assertIn("Next: open your project in Claude Code and type /ddl", out)
             self.assertEqual(mock.call(ddl_setup.CHECKOUT, ended=["opencode"]) in noted.call_args_list, "exists" in problem)
-            if (folder / "commands").is_dir():
+            if (folder / "plugins").is_dir():
                 shutil.rmtree(folder / "commands")
-                (folder / "commands").write_text("a file where the folder goes")
-        (folder / "commands").unlink()
+                shutil.rmtree(folder / "plugins")
+                (folder / "plugins").write_text("a file where the folder goes")
+        (folder / "plugins").unlink()
         self.run_main("install", "--opencode")
         with mock.patch.object(ddl_setup.updates, "guard") as guard, mock.patch.object(ddl_setup, "uninstall_kept_copy"):
             self.run_main("uninstall", "--claude", "--codex")
@@ -347,16 +471,156 @@ class SetupTest(unittest.TestCase):
             self.assertIn("uninstall", [call.args[1] for call in guard.call_args_list])
 
     def test_opencode_keeps_a_command_of_the_persons_own(self):
+        """A command file of theirs goes before the plugin's command of that name, so install and doctor name it. An earlier
+        install's links there lead nowhere now, which OpenCode passes over; they stay, for the way back to that version."""
         folder = self.home / ".config/opencode"
-        own = folder / "commands/draft.md"
+        own, old = folder / "commands/draft.md", folder / "commands/ddl.md"
         own.parent.mkdir(parents=True)
         own.write_text("mine")
+        old.symlink_to(ROOT / "dist/opencode/commands/ddl.md")
         code, out = self.run_main("install", "--opencode")
         self.assertEqual(code, 1, out)
-        self.assertIn("commands/draft.md exists and is not DDL's", out)
-        self.assertTrue((folder / "commands/ddl.md").is_symlink())
+        self.assertIn("commands/draft.md exists and is not DDL's: it runs in place of DDL's /draft", out)
+        self.assertTrue(os.path.lexists(old), out)
+        self.assertNotIn("commands/ddl.md", out)
+        project = self.base / "project"
+        (project / ".git").mkdir(parents=True)
+        (project / ".opencode/command").mkdir(parents=True)
+        (project / ".opencode/command/realize.md").write_text("theirs")
+        (project / "opencode.json").write_text('{"commands": {"ddl": {"template": "theirs"}, "mine": {}}}')
+        with contextlib.chdir(project):
+            code, out = self.run_main("doctor", "--opencode")
+        self.assertEqual((code, out.splitlines()[-1].split(", ")[1]), (1, "3 not OK"), out)
+        for named in ("commands/draft.md runs in place of DDL's /draft", ".opencode/command/realize.md runs in place of DDL's /realize",
+                      "opencode.json: its `commands` has a ddl that runs in place of DDL's /ddl"):
+            self.assertIn(named, out)
         self.assertIn("commands/draft.md is not DDL's; left in place", self.run_main("uninstall", "--opencode")[1])
+        self.assertFalse(os.path.lexists(old))
         self.assertEqual(own.read_text(), "mine")
+
+    def test_opencode_keeps_a_plugin_and_a_gate_file_of_the_persons_own(self):
+        """A file of the person's own where the plugin or a gate file goes is kept and named by each of the three
+        commands, and doctor says what a missing plugin means."""
+        folder = self.home / ".config/opencode"
+        own = ("plugins/ddl.js", "ddl/hooks/ddl_run.py")
+        for rel in own:
+            (folder / rel).parent.mkdir(parents=True)
+            (folder / rel).write_text("mine")
+        code, out = self.run_main("install", "--opencode")
+        self.assertEqual((code, out.count("exists and is not DDL's")), (1, 2), out)
+        self.assertEqual(out.count("without DDL's nothing is refused in OpenCode"), 1, out)
+        code, out = self.run_main("doctor", "--opencode")
+        self.assertIn("plugins/ddl.js is not a symlink: another file is there: without it nothing is refused in OpenCode", out)
+        self.assertIn("ddl/hooks/ddl_run.py is not a symlink: another file is there\n", out)
+        self.assertEqual(self.run_main("uninstall", "--opencode")[1].count("is not DDL's; left in place"), 2)
+        self.assertEqual({str(path.relative_to(folder)): path.read_text() for path in folder.rglob("*") if path.is_file()},
+                         dict.fromkeys(own, "mine"))
+
+    def test_an_opencode_install_from_before_the_plugin_is_renewed(self):
+        """The install an update runs (the test above) gives a folder that held the four first links, here of a clone that
+        was moved, the plugin and the gate, and takes out the link to a release this build does not name."""
+        folder = self.home / ".config/opencode"
+        for rel in OPENCODE_FILES[:4]:
+            (folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / rel).symlink_to(self.base / "moved/dist/opencode" / rel)
+        (folder / "ddl/hooks").mkdir()
+        (folder / "ddl/hooks/RELEASE").symlink_to(self.base / "moved/dist/claude/.claude/hooks/RELEASE")
+        source = self.base / "clone"
+        shutil.copytree(ROOT / "dist", source / "dist")
+        (source / "dist/claude/.claude/hooks/RELEASE").unlink(missing_ok=True)
+        report = ddl_setup.Report()
+        whole, out = self.in_home(ddl_setup.opencode.install, source, report, ddl_setup.OPENCODE_HELPERS)
+        self.assertEqual((whole, report.bad), (True, 0), out)
+        self.assertFalse(os.path.lexists(folder / "ddl/hooks/RELEASE"), out)
+        report = ddl_setup.Report()
+        _, out = self.in_home(ddl_setup.opencode.doctor, source, report, ddl_setup.OPENCODE_HELPERS)
+        self.assertEqual((report.ok, report.bad), (len(OPENCODE_FILES) + len({*HOOK_FILES} - {"RELEASE"}), 0), out)
+        (source / "dist/opencode/plugins/ddl.js").unlink()  # a build without it: the install did not come to its end
+        report = ddl_setup.Report()
+        whole, out = self.in_home(ddl_setup.opencode.install, source, report, ddl_setup.OPENCODE_HELPERS)
+        self.assertEqual((whole, report.bad), (False, 1), out)
+        self.assertIn("dist/opencode/plugins/ddl.js missing in", out)
+
+    def test_opencode_in_a_folder_apart_runs_this_clone_and_touches_nothing_of_the_machines(self):
+        """One version tried in one project: with either variable naming another folder, install puts the links there, to the
+        clone it runs from, also in DDL's private source with a copy of `main` in the gate's store, and changes nothing else
+        in the home or the store; uninstall takes exactly those out."""
+        clone = self.base / "clone"
+        for name in ("bin", "hosts", "protocol", "skills"):
+            shutil.copytree(ROOT / name, clone / name, ignore=shutil.ignore_patterns("__pycache__"))
+        (clone / "tools").mkdir()
+        for name in ("build.py", "field_notes.json", *GATE_FILES, "ddl_ice.py"):
+            shutil.copyfile(ROOT / "tools" / name, clone / "tools" / name)
+        (clone / ".public-edition").mkdir()  # what makes it the private source
+        for name in (".claude", ".codex", ".config/opencode/commands"):
+            (self.home / name).mkdir(parents=True)
+            (self.home / name / "mine").write_text("mine")
+        for name in (".claude/settings.json", ".codex/hooks.json", ".config/opencode/opencode.json"):
+            (self.home / name).write_text("{}")
+        copy = self.grants / "source" / ("a" * 40)
+        copy.mkdir(parents=True)
+        (self.grants / "source/current").symlink_to(copy.name)
+
+        def machine():
+            return {str(path): (path.lstat().st_mtime_ns, os.readlink(path) if path.is_symlink() else path.is_file() and
+                                path.read_bytes()) for top in (self.home, self.grants) for path in top.rglob("*")}
+
+        def run(command, **named):
+            return subprocess.run([sys.executable, "-I", str(clone / "bin/ddl_setup.py"), command, "--opencode"],
+                                  cwd=self.base, env=dict(self.env, **named), capture_output=True, text=True, timeout=120)
+
+        before, apart = machine(), self.base / "apart"
+        for named, folder in (({"OPENCODE_CONFIG_DIR": str(apart)}, apart),
+                              ({"XDG_CONFIG_HOME": str(apart)}, apart / "opencode")):
+            with self.subTest(named=named):
+                folder.mkdir(parents=True)
+                (folder / "opencode.json").write_text("{}")
+                for command in ("install", "doctor"):
+                    done = run(command, **named)
+                    self.assertEqual((done.returncode, done.stderr), (0, ""), done.stdout)
+                placed = [path for path in folder.rglob("*") if path.is_symlink()]
+                self.assertIn(folder / "ddl/hooks/ddl_gate.py", placed)
+                self.assertTrue({folder / rel for rel in OPENCODE_FILES} < set(placed), placed)
+                for path in placed:
+                    self.assertTrue(path.exists() and os.readlink(path).startswith(str(clone.resolve() / "dist")), path)
+                self.assertEqual(machine(), before)
+                self.assertEqual(run("uninstall", **named).returncode, 0)
+                self.assertEqual([path.name for path in folder.rglob("*")], ["opencode.json"])
+                self.assertEqual(machine(), before)
+                shutil.rmtree(apart)
+
+    def test_doctor_says_when_opencode_settings_switch_the_plugin_off(self):
+        """The person's settings and the open folder's are read as OpenCode applies them, comments and all, a later entry
+        over an earlier one; a file that cannot be read is named, and none is changed."""
+        folder, project = self.home / ".config/opencode", self.base / "project"
+        (project / ".git").mkdir(parents=True)
+        (project / "src").mkdir()
+        self.run_main("install", "--opencode")
+        off, unread = "plugin off (", "cannot be read"
+        for files, said in (
+                ({folder / "opencode.json": '{"plugins": ["-*"]}'}, off),
+                ({folder / "opencode.jsonc": '{"x": "// no, /* comment", // one\n "plugins": ["a", /* b */ "-ddl",],}'}, off),
+                ({project / "opencode.json": '{"plugins": ["-ddl"]}'}, off),
+                ({project / ".opencode/opencode.jsonc": '{"plugins": ["-ddl"]}', folder / "opencode.json": '{"plugins": ["ddl"]}'},
+                 off),
+                ({folder / "opencode.json": "{plugins"}, unread),
+                ({folder / "opencode.json": '{"plugins": ["-*", "ddl"]}'}, None),
+                ({folder / "opencode.json": '{"plugins": ["-other", {"package": "-ddl"}], "note": "-*"}'}, None),
+                ({folder / "opencode.json": "[]"}, None)):
+            with self.subTest(files=files):
+                for path, text in files.items():
+                    path.parent.mkdir(exist_ok=True)
+                    path.write_text(text)
+                there = os.getcwd()
+                os.chdir(project / "src")
+                try:
+                    code, out = self.run_main("doctor", "--opencode")
+                finally:
+                    os.chdir(there)
+                self.assertEqual((code, [word for word in (off, unread) if word in out]), (1, [said]) if said else (0, []), out)
+                for path, text in files.items():
+                    self.assertEqual(path.read_text(), text)
+                    path.unlink()
 
     def test_opencode_joins_the_others_where_its_folder_exists(self):
         folder = self.home / ".config/opencode"
@@ -370,8 +634,8 @@ class SetupTest(unittest.TestCase):
         folder.mkdir(parents=True)
         self.assertEqual(part("install"), "alone")
         (self.home / ".claude").mkdir()
-        self.assertEqual([part("install"), part("install", "claude"), part("install", "claude", "opencode"), part("env")],
-                         ["too", None, "too", None])
+        self.assertEqual([part("install"), part("install", "claude"), part("install", "claude", "opencode")],
+                         ["too", None, "too"])
         code, out = self.run_main("install")
         self.assertEqual(code, 0, out)
         self.assertTrue((folder / "ddl/guidance.md").is_symlink() and (self.home / ".claude/skills/ddl").is_symlink())
@@ -381,9 +645,8 @@ class SetupTest(unittest.TestCase):
         code, out = self.in_home(ddl_setup.for_opencode, args, report)
         self.assertEqual((code, report.bad), (0, 0), out)
         self.assertIn("DDL is not installed for OpenCode; the next install adds it", out)
-        for options in (("install", "--opencode", "--project", str(self.base)), ("env", "--opencode")):
-            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-                self.run_main(*options)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.run_main("install", "--opencode", "--project", str(self.base))
 
     def test_empty_home_install_doctor_uninstall(self):
         self.install()
@@ -404,7 +667,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(out.splitlines()[-2], summary(0, 0))
         self.assertRegex(out.splitlines()[-1], r"^\d+ OK, 0 not OK$")
         self.assertIn(f"info      mandate store {self.grants} absent", out)
-        self.assertIn("OK        ~/.codex/rules/ddl.rules absent (DDL installs no Codex rule)\n", out)
+        self.assertIn("OK        ~/.codex/rules/ddl.rules absent (DDL no longer installs it)\n", out)
         self.assertFalse((self.home / ".codex/rules").exists(), "install links no Codex rule")
         self.assertFalse(self.codex_log.exists(), "doctor runs no Codex executable")
         self.assertEqual(out.count("deny (independent Git review)"), 10)
@@ -542,9 +805,6 @@ class SetupTest(unittest.TestCase):
                                 self.assertTrue(any("ddl-ca.pem" in one and line in one for one in said), said)
                             self.install()
                             self.assertEqual(self.of_the_sandbox(), [])
-                        said = self.cli("env", "open", str(self.home))
-                        self.assertIn("nothing of DDL's hides a .env", said)
-                        self.assertEqual(self.settings_path("claude").read_bytes(), again[0])
                         self.cli("uninstall", "--claude", "--codex")
 
     def test_a_sandbox_of_the_persons_own_stays_and_a_file_ddl_may_not_write_is_named(self):
@@ -699,7 +959,7 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual([(proc.returncode, proc.stderr) for proc in counts], [(0, "")] * 2)
                 late = '"kind":"late"' in (project / ".ddl/events.jsonl").read_text(encoding="utf-8")  # a line more tells of it
                 self.assertEqual((len(counts[0].stdout.splitlines()), counts[0].stdout), (4 + late, counts[1].stdout))
-                self.assertEqual(sorted(path.name for path in hooks.iterdir()), sorted((*HOOK_FILES, DOOR)))  # no __pycache__
+                self.assertEqual(sorted(path.name for path in hooks.iterdir()), sorted(HOOK_FILES))  # no __pycache__
                 transcript = self.base / (runtime + "-transcript.jsonl")
                 data = self.payload(runtime, nested, transcript, source="resume")
                 (project / "design.md").write_text("# Disposable project design\n")
@@ -837,7 +1097,7 @@ class SetupTest(unittest.TestCase):
         for runtime, rt in RUNTIMES.items():
             for kind, count in (("skills", len(ddl_setup.SKILLS)), ("hooks", len(HOOK_FILES))):
                 with self.subTest(runtime=runtime, kind=kind):
-                    entries = [entry for entry in (self.home / rt["home"] / kind).iterdir() if entry.name != DOOR]
+                    entries = list((self.home / rt["home"] / kind).iterdir())
                     self.assertEqual((len(entries), all(entry.is_symlink() for entry in entries)), (count, True), entries)
         # A second install writes nothing there, and doctor holds each copy against dist/.
         code, out = self.run_main("install", "--claude", "--codex")
@@ -1106,6 +1366,54 @@ class SetupTest(unittest.TestCase):
                         None, "Stopped: this update does not carry the usual signature. You stay on v1.\n"))
                     self.assertEqual((run(clone, "git", "rev-parse", "HEAD"), (clone / "version").read_text()),
                                      (tip, "v3") if taken else (installed, "v1"))
+            # The version whose list holds no key is the last one that is signed: it comes in both ways, its install takes
+            # out what made `git pull` ask, and the next ones come in without a signature, both ways, also past it.
+            ours = lambda: [run(clone, "git", "config", "--local", "--default", "", "--get", name)  # noqa: E731
+                            for name in (ddl_setup.updates.OPTIONS, ddl_setup.updates.LIST)]
+            guard = lambda action, dry=False: self.in_home(  # noqa: E731
+                ddl_setup.updates.guard, clone, action, ddl_setup.Report(dry))[1]
+            before = ours()
+            self.assertEqual(all(before), True, before)
+            for way in ("update", "pull", "past it"):
+                with self.subTest(way=way):
+                    run(clone, "git", "reset", "-q", "--hard", installed)
+                    guard("install")
+                    self.assertEqual(ours(), before)
+                    publish("v2", "usual", "", installed)
+                    if way == "past it":
+                        publish("v3", "", "")
+                    if way == "pull":
+                        run(clone, "git", "pull", "-q")
+                    else:
+                        self.assertEqual(self.in_home(ddl_setup.updates.take_in, clone, "v1", ["claude"]), (True, ""))
+                    self.assertEqual((clone / "version").read_text(), "v3" if way == "past it" else "v2")
+                    self.assertEqual(guard("doctor").count("`git pull` would refuse the next update (run install)"), 2)
+                    guard("install", dry=True)
+                    self.assertEqual(ours(), before)
+                    guard("install")
+                    self.assertEqual((ours(), guard("doctor"), guard("install")), (["", ""], "", ""))
+                    publish("v4", "", "")
+                    run(clone, "git", "pull", "-q")
+                    publish("v5", "", "")
+                    self.assertEqual(self.in_home(ddl_setup.updates.take_in, clone, "v4", ["claude"]), (True, ""))
+                    self.assertEqual((clone / "version").read_text(), "v5")
+            run(clone, "git", "config", "branch.main.mergeOptions", "--verify-signatures")  # the person's own way of asking
+            guard("install")
+            self.assertEqual(ours(), ["--verify-signatures", ""])
+            run(clone, "git", "config", "--unset", "branch.main.mergeOptions")
+            moved = ["--ff-only --verify-signatures", "/where the clone was/bin/signers"]
+            for values, kept in ((moved, ["", ""]), (["", "/a list of the person's/bin/signers"],) * 2):
+                for name, value in zip((ddl_setup.updates.OPTIONS, ddl_setup.updates.LIST), values):
+                    if value:
+                        run(clone, "git", "config", name, value)
+                guard("install")
+                self.assertEqual(ours(), kept)
+            run(clone, "git", "config", ddl_setup.updates.OPTIONS, moved[0])
+            (clone / ".git/config.lock").write_text("")  # another Git holds the file: said as it is, and no "removed"
+            self.assertIn("not OK    remove branch.main.mergeOptions", guard("install"))
+            (clone / ".git/config.lock").unlink()
+            guard("install")
+            self.assertEqual(ours(), ["", ""])
             # An install notes by itself, also after a `git pull`, for which host it did not end; an uninstall forgets the host.
             left = lambda **words: self.in_home(ddl_setup.updates.unfinished, clone, **words)[0]
             hooks = self.codex_file("hooks.json", "{")
@@ -1136,7 +1444,7 @@ class SetupTest(unittest.TestCase):
         for name in ("hosts", "protocol", "skills"):
             shutil.copytree(ROOT / name, checkout / name)
         for name in ("bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_update.py", "bin/ddl_copy.py", "bin/ddl_opencode.py", "tools/build.py", "tools/field_notes.json",
-                     *(f"tools/{name}" for name in (*GATE_FILES, DOOR, "ddl_ice.py"))):
+                     *(f"tools/{name}" for name in (*GATE_FILES, "ddl_ice.py"))):
             (checkout / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, checkout / name)
         proc = subprocess.run([sys.executable, "-I", str(checkout / "bin/ddl_setup.py"), "uninstall", "--claude", "--codex"],
@@ -1301,7 +1609,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn(f"OK        remove ~/.codex/rules/ddl.rules (was {old}; DDL no longer installs it)\n", out)
         self.assertFalse(rules.exists(), "the directory install left empty is removed")
-        self.assertIn("OK        ~/.codex/rules/ddl.rules absent (DDL installs no Codex rule)", self.doctor("--codex")[1])
+        self.assertIn("OK        ~/.codex/rules/ddl.rules absent (DDL no longer installs it)", self.doctor("--codex")[1])
         # The user's own rules stay, and so does a file of that name that is not DDL's link.
         rules.mkdir()
         self.codex_file("rules/default.rules", 'prefix_rule(pattern=["ls"], decision="allow")\n')
@@ -1320,6 +1628,57 @@ class SetupTest(unittest.TestCase):
         self.assertIn("OK        unlink ~/.codex/rules/ddl.rules\n", out)
         self.assertEqual(sorted(path.name for path in rules.iterdir()), ["default.rules"])
         self.assertFalse(self.codex_log.exists(), "neither install nor doctor runs the Codex executable")
+
+    def test_the_copy_an_older_install_left_in_the_hooks_goes_and_a_file_of_the_persons_stays(self):
+        """`hooks/ddl_door.py`, a copy with DDL's mark in the home and one without it in a project, goes with the next
+        install and with uninstall when it is as DDL wrote it; one that somebody changed, or their own, stays."""
+        self.install()
+        name, wrote = ddl_setup.DOOR
+        text = "#!/usr/bin/env python3\n# as DDL wrote it\n"
+        mark, changed = ddl_setup.COPY_MARK + b"\n", text + "# and a line of the person's\n"
+        known = wrote | {hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]}
+        project, _ = self.used_project()
+        with contextlib.ExitStack() as patches:
+            for runtime in RUNTIMES:
+                retired = ddl_setup.RUNTIMES[runtime]["retired"]
+                patches.enter_context(mock.patch.dict(retired, {f"hooks/{name}": (retired[f"hooks/{name}"][0], known)}))
+            for runtime, rt in RUNTIMES.items():
+                old = self.home / rt["home"] / "hooks" / name
+                line = f"~/{rt['home']}/hooks/{name}"
+                with self.subTest(runtime=runtime):
+                    old.write_bytes(mark + text.encode("utf-8"))
+                    code, lines = self.doctor("--" + runtime)
+                    self.assertEqual((code, [one for one in lines if one.startswith("not OK")]), (
+                        1, [f"not OK    {line} -> DDL's copy: DDL no longer installs it (run install to remove it)"]))
+                    code, out = self.run_main("install", "--" + runtime)
+                    self.assertEqual((code, old.exists()), (0, False), out)
+                    self.assertIn(f"OK        remove {line} (was DDL's copy; DDL no longer installs it)\n", out)
+                    for theirs in (text.encode("utf-8"), mark + changed.encode("utf-8")):  # without the mark no install made it
+                        old.write_bytes(theirs)
+                        self.assertEqual(self.run_main("install", "--" + runtime)[0], 0)
+                        self.assertEqual(old.read_bytes(), theirs)
+                    self.assertIn(f"info      {line} is not DDL's; left in place", self.doctor("--" + runtime)[1])
+                    old.write_bytes(mark + text.encode("utf-8"))
+                    self.assertIn(f"OK        unlink {line}\n", self.run_main("uninstall", "--" + runtime)[1])
+                    self.assertFalse(old.exists())
+            for content, stays in ((text, False), (changed, True)):
+                for rt in RUNTIMES.values():
+                    old = project / rt["home"] / "hooks" / name
+                    old.parent.mkdir(parents=True, exist_ok=True)
+                    old.write_text(content)
+                code, out = self.run_main("install", "--project", str(project), "--claude", "--codex")
+                self.assertEqual((code, [path.read_text() for path in project.glob(".c*/hooks/" + name)]),
+                                 (0, [changed] * 2 if stays else []), out)
+
+    def test_an_install_or_uninstall_made_without_the_click_drops_the_note_of_the_commit_it_installed(self):
+        note = pathlib.Path(self.in_home(ddl_setup.grant_store)[0]) / "setup/installed"
+        for words in (("install", "--claude"), ("uninstall", "--claude")):
+            note.parent.mkdir(parents=True, exist_ok=True)
+            note.write_text("0" * 40 + "\n")
+            self.run_main(*words, "--dry-run")
+            self.assertTrue(note.exists())
+            self.run_main(*words)
+            self.assertFalse(note.exists(), words)
 
     def test_project_copy_removes_the_retired_rule_it_once_copied(self):
         project = self.base / "project"
@@ -4153,7 +4512,7 @@ class SetupTest(unittest.TestCase):
             self.assertFalse(os.path.exists(probe_home), "the probe's home is disposable")
         self.assertFalse(self.grants.exists())
 
-    def test_doctor_checks_the_gates_rules_again_only_where_this_is_no_published_version_as_it_was_signed(self):
+    def test_doctor_checks_the_gates_rules_again_only_where_this_is_no_published_version(self):
         """Every case takes minutes. The version's own tools say nothing new to the person who installed it."""
         clone, names = self.base / "clone", ("AUTHOR", "COMMITTER")
         me = {"GIT_CONFIG_GLOBAL": os.devnull, **{f"GIT_{role}_NAME": "t" for role in names},
@@ -4162,24 +4521,22 @@ class SetupTest(unittest.TestCase):
         def run(*words):
             subprocess.run(words, cwd=clone, env={**self.env, **me}, check=True, capture_output=True, timeout=60)
 
-        def commit(key=None):
+        def commit(fetched=True):
             run("git", "add", "-A")
-            run("git", "-c", "gpg.format=ssh", "-c", f"user.signingkey={self.base / str(key)}", "-c",
-                "commit.gpgSign=false", "commit", "-q", "--allow-empty", "-m", "a version", *(["-S"] if key else []))
+            run("git", "commit", "-q", "--allow-empty", "-m", "a version")
+            if fetched:  # as a fetch of the published `main` leaves it
+                run("git", "update-ref", "refs/remotes/origin/main", "HEAD")
 
-        for folder in ("bin", "tools"):
-            (clone / folder).mkdir(parents=True)
-        for key in ("usual", "another"):
-            run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.base / key))
-        (clone / "bin/signers").write_text('* namespaces="git" ' + (self.base / "usual.pub").read_text())
+        (clone / "tools").mkdir(parents=True)
         (clone / ".gitignore").write_text("__pycache__/\n")
         gate = clone / "tools/ddl_gate.py"
         gate.write_text("# as published\n")
         run("git", "init", "-q", "-b", "main")
-        commit("usual")
+        run("git", "remote", "add", "origin", "https://github.com/SnowLightPath/DDL.git")
+        commit()
         (clone / "tools/__pycache__").mkdir()
         (clone / "tools/__pycache__/ddl_gate.pyc").write_text("what a run of the gate leaves")
-        (clone / "bin/own").write_text("a file of the person's elsewhere")
+        (clone / "own").write_text("a file of the person's elsewhere")
         self.install()
         real = ddl_setup.updates.as_published
         ran, spared = ("OK        python3 tools/ddl_gate.py validate --rules: OK",
@@ -4197,17 +4554,21 @@ class SetupTest(unittest.TestCase):
         self.assertFalse(rules_ran())
         gate.write_text("# changed here\n")
         self.assertTrue(rules_ran())
-        commit()
-        self.assertTrue(rules_ran())  # nothing differs from the last commit, which nobody signed
+        commit(fetched=False)
+        self.assertTrue(rules_ran())  # nothing differs from the last commit, which nobody published
 
         def published():
             with mock.patch.dict(self.env, me):
                 return self.in_home(real, clone, "tools")[0]
 
-        commit("another")
-        self.assertFalse(published(), "a key the list does not hold")
-        commit("usual")
-        self.assertTrue(published())
+        commit()
+        for url, own in (("git@github.com:SnowLightPath/DDL.git", True), ("https://github.com/snowlightpath/ddl", True),
+                         ("https://github.com/another/DDL.git", False), ("https://example.com/SnowLightPath/DDL", False),
+                         ("https://mirror.example/github.com/SnowLightPath/DDL", False),
+                         ("https://github.com/SnowLightPath/DDL-mine", False), ("ssh://git@github.com/SnowLightPath/DDL.git", True)):
+            with self.subTest(url=url):
+                run("git", "remote", "set-url", "origin", url)
+                self.assertEqual(published(), own)
         added = clone / "tools/added.py"
         added.touch()
         self.assertFalse(published(), "a file beside the published ones")
@@ -4215,6 +4576,7 @@ class SetupTest(unittest.TestCase):
         gate.unlink()
         self.assertFalse(published(), "a published file is gone")
         run("git", "checkout", "-q", "--", "tools")
+        self.assertTrue(published())
         with mock.patch.object(ddl_setup.updates.subprocess, "run", side_effect=FileNotFoundError("git")):
             self.assertFalse(published(), "no Git to ask")
         (clone / ".public-edition").mkdir()

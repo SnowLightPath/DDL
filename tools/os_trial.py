@@ -46,6 +46,7 @@ ON_RUNNER = os.environ.get("GITHUB_ACTIONS") == "true"  # a machine thrown away 
 RIGHT, WRONG = "maple river seven lantern orbit quiet", "maple river seven lantern orbit loud"  # throwaway words
 UNSIGNED = "this update does not carry the usual signature"
 VERSION_FILE = "docs/os-trial.txt"
+PUBLIC = "https://github.com/SnowLightPath/DDL.git"  # what a person clones
 AUTHOR = {"GIT_AUTHOR_NAME": "DDL trial", "GIT_AUTHOR_EMAIL": "trial@example.invalid",
           "GIT_COMMITTER_NAME": "DDL trial", "GIT_COMMITTER_EMAIL": "trial@example.invalid"}
 
@@ -602,6 +603,14 @@ def refuse(user, edition, commit, talk):
         talk.start()
 
 
+def pull(user, edition, commit):
+    """`commit`, which nobody signed, comes in by a plain `git pull` once an install took the check out."""
+    edition.publish(commit)
+    done = user.bash("git -C DDL pull")
+    if done.code != 0 or user.head() != commit:
+        raise Failed("exit {}, still on {}: {}".format(done.code, user.version(), done.text))
+
+
 # --- check 4: the window ----------------------------------------------------------------------
 
 # Plays the person on Windows. Every window that was not there before is named; the words go only into one that a
@@ -830,6 +839,9 @@ def run_doctor(trial, edition, work, limit):
     edition.publish(edition.version([key], key=key))  # signed, as what a person clones is
     user = User(trial, work, "home-doctor")
     if trial.step("1 install, for doctor", install, user, edition):
+        # As the clone of a person names it: by that address doctor knows a published version, and does not check every
+        # rule of the gate again. Nothing in doctor's run fetches from there.
+        user.expect("git -C DDL remote set-url origin " + PUBLIC)
         trial.step(step, doctor, user, limit)
 
 
@@ -893,6 +905,11 @@ def run_trial(trial, edition, work, out):
                edition.version([first, second], user.head(), name="unsigned"), talk)
     trial.step("3 an update signed by an unlisted key is refused, and the installed version works on", refuse, user, edition,
                edition.version([first, second, stranger], user.head(), stranger, name="stranger"), talk)
+    ends = edition.version([], user.head(), first, name="ends")
+    if trial.step("3 the last signed version, whose list holds no key, is taken in", update, user, edition, ends):
+        bare = edition.version([], ends, name="bare")
+        trial.step("3 after it an update without a signature is taken in", update, user, edition, bare)
+        trial.step("3 and `git pull` takes in the next one", pull, user, edition, edition.version([], bare, name="pulled"))
 
     # 4
     if MAC:

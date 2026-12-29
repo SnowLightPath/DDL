@@ -431,36 +431,33 @@ def always(lang):
 
 def ice(lang):
     f = Figure("ice", lang, 330,
-               "いつものループの5つの段で、ICEがすることを並べた図。Draftでは、だれが入れて、だれの何が見え、どこへ送ってよいかを人が決める。"
-               "Realizeでは、開発のために入れた設定が残っていれば、本番に出す前に止める。使うときは、入り込んだ相手をBlack ICEが締め出す。"
-               "Turnでは、使っているライブラリの修正案が届く。DDLを更新するときは、署名を検証してから入れる。これは、このバージョンを入れたあとの更新から働く。",
-               "What ICE does at the five steps of the usual loop. At Draft, people decide who gets in, whose data each sees and "
-               "where it may go. At Realize, the work stops before production if any setting put in for development is left. In "
-               "use, Black ICE throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal. An "
-               "update of DDL goes in only after its signature is checked, from the first update after this version is installed.")
+               "いつものループの4つの段で、ICEがすることを並べた図。Draftでは、だれが入れて、だれの何が見え、どこへ送ってよいかを人が決める。"
+               "Realizeでは、作った所の脆弱性を探し、開発のために入れた設定が残っていれば、本番に出す前に止める。"
+               "使うときは、入り込んだ相手をBlack ICEが締め出す。Turnでは、使っているライブラリの修正案が届く。",
+               "What ICE does at the four steps of the usual loop. At Draft, people decide who gets in, whose data each sees and "
+               "where it may go. At Realize, what was made is searched for vulnerabilities, and the work stops before "
+               "production if any setting put in for development is left. In use, Black ICE throws out whoever broke in. In a Turn, the fix of a library in use arrives as a proposal.")
     f.text(12, 44, "いつもの|ループ", "The usual|loop", "f-h", 22)
     f.text(12, 158, "ICEが|すること", "What ICE|does", "f-h f-pri", 22)
     f.text(12, 284, "取れない|もの", "What stays|out of reach", "f-h", 22)
     columns = (
         (("Draft", None), ("だれが入れて、|だれの何が見え、|どこへ送るかを|あなたが決める", "You decide who|gets in, whose data|each sees, where|it may go"),
          ("ほかの人の|データ", "Other people’s|data"), True),
-        (("Realize", None), ("開発用の設定が|残っていれば|出す前に止める", "Stops before|production if any|development|setting is left"),
+        (("Realize", None), ("脆弱性を探し、|開発用の設定が|残っていれば|出す前に止める", "Searches for holes,|stops before|production if a dev|setting is left"),
          ("開発の認証情報、|デバッグページ", "Dev credentials,|debug pages"), False),
         (("使う", "Use"), ("Black ICEが|入り込んだ相手を|締め出す", "Black ICE|throws out|who broke in"),
          ("盗んだ|サインイン", "A stolen|sign-in"), False),
         (("Turn", None), ("ライブラリの|修正案が|届く", "The fix of|a library|arrives"),
-         ("公表済みの|弱点", "A weakness|made public"), False),
-        (("DDLの更新", "DDL’s update"), ("署名を|検証してから|入れる", "Goes in only|after its signature|is checked"),
-         ("偽の更新", "A false update"), None))
+         ("公表済みの|弱点", "A weakness|made public"), False))
     for place, (step, does, kept, yours) in enumerate(columns):
-        x = 132 + place * 174
-        f.box(x, 22, 158, 48, *step, "f-solid", "f-on f-h", 24)
+        x = 132 + place * 218
+        f.box(x, 22, 202, 48, *step, "f-solid", "f-on f-h", 24)
         if place:
             f.line(f"M{x - 14} 46 H{x - 3}", "pri")
-        f.line(f"M{x + 79} 72 V 100")
-        f.box(x, 104, 158, 112, *does, "f-you" if yours else "f-ddl" if yours is False else "f-card f-dash", "f-b" if yours else "", 16, 22)
-        f.line(f"M{x + 79} 218 V 244")
-        f.box(x, 248, 158, 66, *kept, "f-card", "", 16, 22)
+        f.line(f"M{x + 101} 72 V 100")
+        f.box(x, 104, 202, 112, *does, "f-you" if yours else "f-ddl", "f-b" if yours else "", 16, 22)
+        f.line(f"M{x + 101} 218 V 244")
+        f.box(x, 248, 202, 66, *kept, "f-card", "", 16, 22)
     return f
 
 

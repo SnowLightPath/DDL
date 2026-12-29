@@ -99,7 +99,7 @@
 {
   "page": "guide",
   "n": 6,
-  "foot": ["ICEのための段は増えません。あなたが決めるのは青い箱だけです。「DDLの更新」の点線の箱は、このバージョンを入れたあとの更新から働きます。", "ICE adds no step to the loop. You decide only what is in the blue box. The dashed box under “The DDL update” works from the first update after this version is installed."],
+  "foot": ["ふだん、あなたが決めるのは青い箱だけです。", "Ordinarily, you decide only what is in the blue box."],
   "left_out": ["いつものループ / The usual loop: the label of the first row; the tabs are its steps"],
   "tabs": [
    {"name": ["Draft", "Draft"], "groups": [
@@ -109,7 +109,7 @@
       {"t": ["ほかの人のデータ", "Other people’s data"]}]}]},
    {"name": ["Realize", "Realize"], "groups": [
     {"h": ["ICEがすること", "What ICE does"], "as": "list", "items": [
-      {"t": ["開発用の設定が残っていれば、本番に出す前に止める", "Stops before production if any development setting is left"], "who": "ddl"}]},
+      {"t": ["脆弱性を探し、開発用の設定が残っていれば、本番に出す前に止める", "Searches for holes, stops before production if a dev setting is left"], "who": "ddl"}]},
     {"h": ["取れないもの", "What stays out of reach"], "as": "list", "items": [
       {"t": ["開発の認証情報、デバッグページ", "Dev credentials, debug pages"]}]}]},
    {"name": ["使う", "Use"], "groups": [
@@ -121,12 +121,7 @@
     {"h": ["ICEがすること", "What ICE does"], "as": "list", "items": [
       {"t": ["ライブラリの修正案が届く", "The fix of a library arrives"], "who": "ddl"}]},
     {"h": ["取れないもの", "What stays out of reach"], "as": "list", "items": [
-      {"t": ["公表済みの弱点", "A weakness made public"]}]}]},
-   {"name": ["DDLの更新", "DDL’s update"], "note": ["このバージョンを入れたあとの更新から働く", "Works from the first update after this version"], "groups": [
-    {"h": ["ICEがすること", "What ICE does"], "as": "list", "items": [
-      {"t": ["署名を検証してから入れる", "Goes in only after its signature is checked"], "who": "ddl", "off": true, "s": ["このバージョンを入れたあとの更新から働きます", "It works from the first update after this version is installed"]}]},
-    {"h": ["取れないもの", "What stays out of reach"], "as": "list", "items": [
-      {"t": ["偽の更新", "A false update"]}]}]}]},
+      {"t": ["公表済みの弱点", "A weakness made public"]}]}]}]},
 {
   "page": "guide",
   "n": 7,

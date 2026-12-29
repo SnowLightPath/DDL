@@ -126,7 +126,7 @@ In DDL, Engelbart's ideas take the forms below. “The mechanism that runs it”
 | The people who build it are its first users<br>"Thus the research group is also the subject group in the experiment." (1968) | DDL is built with DDL. The work of making DDL is one of the projects that run on DDL | The commands of this repository run from copies generated from its own source. A fix applies to DDL itself first, the moment it is delivered |
 | The C activity should work as the first outpost<br>"The C Activity should operate as the first pilot outpost of the organization" (1991) | DDL itself uses a fix first, and the fix then reaches every project through a release | A release is one confirmation, which the principal starts by asking for it. Except on the machine where DDL is made, the DDL that a project's conversations receive is only a released version |
 | Where organizations meet at the level of C, the work is on what is basic and shared<br>"The C Activity of each would be much less involved in proprietary issues, and much more in basic, generic matters." (1992) | DDL's Watch reads the conversations of the DDL projects it names on this machine (except those with the line that opts out) and the public Issues, and makes a Card only of a defect that it can tie to a rule or a mechanism of DDL. People who use DDL can send a Field note | Before DDL's Watch raises a Card, the gate scans it for the names and repositories of the other projects it watches, paths of a fixed form and long matches with their conversations, and refuses it if it finds any. This does not guarantee that all project content is found |
-| Keep integrating what is learned into the knowledge products<br>"Lessons learned, as well as intelligence and dialog, must be constantly analyzed, digested, and integrated into the knowledge products throughout the life cycle of the project." (1992) | What implementation teaches returns to the design when the work is closed. A fixed finding becomes a Sentinel when its work is closed, and where findings keep pointing opposite ways a Ruling is written | Work closes through the steps of Close (reflect, docs, resonate, validate). By rule, the Sentinels are among the checks of the Turn gate and run every time, before a version is delivered |
+| Keep integrating what is learned into the knowledge products<br>"Lessons learned, as well as intelligence and dialog, must be constantly analyzed, digested, and integrated into the knowledge products throughout the life cycle of the project." (1992) | What implementation teaches returns to the design when the work is closed. A fixed finding becomes a Sentinel when its work is closed, and where findings keep pointing opposite ways a Ruling is written | Work closes through the steps of Close (reflect, ICE, docs, resonate, validate). By rule, the Sentinels are among the checks of the Turn gate and run every time, before a version is delivered |
 | Let the human side and the tool side evolve together<br>"we need to give explicit attention to the co-evolution of the Tool System and the Human System." (1992) | Instructions state the rules, and mechanisms enforce the part that can be checked mechanically. The methods and the language (the protocol, the commands, DDL's terms) and the tools (the gate, the checks) are not grown apart | One build writes the text of the rules and the gate from the same source tree into the layouts of both hosts, and delivers them as one version |
 | The product is a handbook on doing improvement work better, and its customers are B and C themselves<br>'dynamic electronic handbooks on "how to be better at your improvement tasks,"' (1992) | What DDL hands out is a protocol and commands. Those who receive it are the projects that run on DDL, and DDL itself | The public edition delivers the protocol, the commands and the gate together |
 
@@ -1216,7 +1216,7 @@ flowchart TD
 
 The Core Loop drives design evolution. Support Commands maintain quality around it.
 
-A Stage closes through a Close stage. The Close stage ends the work through Reflect, the documentation audit, language sync, validation and one Git review, and delivers the result to the principal. When the mandate names `commit`, the Close commits inside the mandate and the review covers only the push. Where the design names a private GitHub repository, the pull request goes up here, for the first time, and the Close makes the build pitch. When the principal answers "Approve" it is merged, and that merge is the Card's Close. The steps themselves are in the [Close operation](../../protocol/close.md).
+A Stage closes through a Close stage. The Close stage ends the work through Reflect, ICE (the app is searched for vulnerabilities), the documentation audit, language sync, validation and one Git review, and delivers the result to the principal. When the mandate names `commit`, the Close commits inside the mandate and the review covers only the push. Where the design names a private GitHub repository, the pull request goes up here, for the first time, and the Close makes the build pitch. When the principal answers "Approve" it is merged, and that merge is the Card's Close. The steps themselves are in the [Close operation](../../protocol/close.md).
 
 A Turn has no Close stage and closes continuously (Rolling close). Each version reaches the principal by Delivery, each closed Card is reflected in the design, and a publication, a deploy, a release and a push straight to main wait for the Exit gate.
 
@@ -1461,8 +1461,10 @@ A Card's label shows its current state and who moves next. DDL defines the roles
 | Queued | Said, not started. The lead's move |
 | Building | The lead is making it. The lead's move |
 | Choose | The principal's answer is awaited: a pitch waiting in the morning brief, or a choice before anything is built |
-| Field | Nothing for the principal to do. The lead counts in the Field record after the next real use. Or the principal answered "not now", and a line on the Card says what brings it back |
+| Field | A number is looked at each day to decide something. The Card says what it decides and which number, and closes when it is decided |
 | Away | The principal lets it be fixed while away, up to its pull request. The lead's move |
+
+A Card that is open asks for attention, so what only waits is not left open. A rare finding, a proposal the principal answered "not now", and a fix that is not out yet are closed with a line that says why and what reopens them, and the same Card opens again when that happens.
 
 #### Release
 
@@ -1546,7 +1548,7 @@ Each time a Card closes, the lead, in the background, adds the Sentinel, reflect
 
 A fix breaks something else when it steps on a premise its maker did not look at: a caller, another place that holds the same state, a place where this version reads what an earlier version wrote or left behind, a lifetime or an order. Machine checks do not see this, so for each delivered version the lead runs the review command and has a model that only reads look into the change. The reader is, as a rule, the other host's model; when that cannot be used it is a model of the same host, and with its result the lead cannot merge without asking. It answers two questions: what could this break that it did not mean to change, and what do people now see, do or get that no Experience sentence says? Delivery does not wait for it. The lead checks the model's findings and sorts them; what confirms one is an executable check. While a finding that ordinary use would hit is still open, the lead cannot merge without asking.
 
-Every fix makes new edge cases, so not every finding is fixed. What ordinary use would hit is confirmed with a failing test and then fixed. A rare finding, even one that loses data, stays on a Card labeled Field and is watched. But for a data loss that could never show in the record of use, the Ruling is written first and the fix goes toward stopping and saying so. An Essential finding the principal made is never put through this sorting. Fixes enter a version one at a time, each after passing an Impact review alone. Put in together, their regressions would come out together, and no one could tell which fix broke what.
+Every fix makes new edge cases, so not every finding is fixed. What ordinary use would hit is confirmed with a failing test and then fixed. A rare finding, even one that loses data, is written as one line on the Card it came from, and that Card closes. When the Field record shows it, the same Card opens again. But for a data loss that could never show in the record of use, the Ruling is written first and the fix goes toward stopping and saying so. An Essential finding the principal made is never put through this sorting. Fixes enter a version one at a time, each after passing an Impact review alone. Put in together, their regressions would come out together, and no one could tell which fix broke what.
 
 The review judges against the written standard. Without a standard, a reviewer guards whatever the version before did, and fixes go back and forth over the same place. When two Impact reviews in a row point at the same place in opposite directions (a Reversal), it is a sign that a standard is missing. The lead does not go on to a third fix, but writes a table for the behavior that can be read two ways (a Ruling) and a test per cell, and then fixes once.
 
@@ -1554,7 +1556,7 @@ The review judges against the written standard. Without a standard, a reviewer g
 lead   version 1.4.21 (#41)
 lead   Impact review 1.4.21 · findings 3 (ordinary use 1, rare 2) · Reversal 0
 #42    F1: a finished reply that ends without a newline loses its last choice → fixed in 1.4.22
-#44    (Field) F2, F3: Resume pressed twice near the deadline; disk space that runs out for a moment → kept, watched in the Field record
+#41    F2, F3: Resume pressed twice near the deadline; disk space that runs out for a moment → one line each, and #41 closes; seen in the Field record, it opens again
 lead   Impact review 1.4.22 · F1: a reply cut at the limit shows its half-written last line again; its fix would undo 1.4.21:F1's
 lead   Reversal (1.4.21:F1, 1.4.22:F1): Ruling 1 and its tests first, then one fix
 
@@ -1572,7 +1574,7 @@ A threshold is different. One value, such as how loud a sound must be to count a
 ```
 lead   Impact review 1.4.30 · F1: a quiet voice no longer becomes text (the threshold went up) → lowered in 1.4.31
 lead   Impact review 1.4.31 · F1: the fan's hum stays as words, the opposite way from 1.4.30:F1
-lead   Reversal (1.4.30:F1, 1.4.31:F1) at a threshold: no search for the value; both directions on #51 (Field), then Ruling 2
+lead   Reversal (1.4.30:F1, 1.4.31:F1) at a threshold: no search for the value; both directions on #51, then Ruling 2
 
 Ruling 2 · the sound level that counts as a voice
 | Sound near the level | Behavior                                        |
@@ -2016,9 +2018,11 @@ Commands implement DDL as Phase-based workflows with Detection Targets, STOP gat
 | `/watch` | Make this conversation the project's Watch: it reads how the thing is used and raises what to fix as Cards (`/watch close` closes it) |
 | `/ice` | Show what an intruder could take now, and what to do after a break-in |
 
+ICE keeps vulnerabilities out of the apps made with DDL. What is its work and what is not is in the basic guide's [chapter on ICE](design_philosophy.md#ice-keeping-vulnerabilities-out-of-the-apps-you-make).
+
 Before updating DDL, open `/ice` to see what still needs checking. The command compares the files installed for Codex and Claude on this Mac with those in the copy of DDL it uses. If only Codex matches, check Claude's installation next. A difference cannot tell you which version is newer. A match alone cannot tell you whether DDL prevented harm on this Mac.
 
-DDL sets no limit on what an agent runs. The key handler is therefore compared only when a sandbox is on in the Claude Code settings of your home folder, or when the settings cannot be read. Settings that cannot be read show as unknown. For each host, `/ice` shows whether the updater files match and whether the host is set to verify signatures. Isolated test results appear separately. DDL's private source checkout receives no published updates, so check updates in an installation that receives them.
+DDL sets no limit on what an agent runs. For each host, `/ice` shows whether the updater files match and whether the host is set to verify signatures. Isolated test results appear separately. DDL's private source checkout receives no published updates, so check updates in an installation that receives them.
 
 Local results remain visible without a code review. The project's optional UTF-8 file `.ddl/ice-evidence.json` holds up to 256 KiB of summaries and triggers no actions. Here DDL rejected an unsigned update in isolation. Whether work could continue remains unchecked. Replace `revision` with the full commit ID of the DDL version tested.
 
@@ -2036,7 +2040,7 @@ Local results remain visible without a code review. The project's optional UTF-8
 Use integer `schema` 1 and one entry per check in the `reports` array. A `revision` of 40 or 64 lowercase hexadecimal digits counts as current only if it matches DDL's HEAD exactly. A missing or invalid ID leaves the version unknown.
 
 - For a code review, set `source` to `Daybreak` or `review`, `status` to `complete` and `findings` to an integer from 0 to 999,999,999. Zero applies only to the code reviewed. An `isolated` test can be `passed` or `failed`. Either check can be `interrupted`, in which case a review's count is optional.
-- The optional arrays `scope` and `remaining` list checks done and still needed. A check cannot appear in both arrays. For `of` set to `keys`, use `door` or `sandbox`. For `updates`, use `unsigned`, `unlisted`, `signed` or `continuity`.
+- The optional arrays `scope` and `remaining` list checks done and still needed. A check cannot appear in both arrays. Set `of` to `updates`, and use `unsigned`, `unlisted`, `signed` or `continuity`.
 - Optional `at` gives the ISO 8601 UTC time ending in `Z`, such as `"2026-12-26T10:00:00Z"`. Optional `evidence` and `fix` each name an issue or pull request in this repository. Use `#` followed by 1–10 digits with no leading zero, as in `"#123"`.
 
 When protection changes, `/ice` separates earlier results from today's gaps. In this example, a person or model independent of the builder must read the record from this Mac to confirm that the current version actually rejected the unsigned update, no harm occurred and you kept working.

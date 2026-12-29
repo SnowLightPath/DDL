@@ -2,7 +2,7 @@
 
 ## Read when
 
-Read before preparing or performing any ordinary commit or push in any DDL command, also outside `/commit` and at Close step 5; the command supplies the change set to stage, the exact message and whether a push was requested (`remote`).
+Read before preparing or performing any ordinary commit or push in any DDL command, also outside `/commit` and at Close step 6; the command supplies the change set to stage, the exact message and whether a push was requested (`remote`).
 
 ## Syntax
 

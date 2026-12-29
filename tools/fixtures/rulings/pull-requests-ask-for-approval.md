@@ -106,3 +106,18 @@ A pull request on the principal's list asks one thing: approve what was built, o
 | the walk at Close: the sentence still planned, then built | refused, then opened and pitched | `test_close_opens_the_pull_request_once_nothing_is_planned_and_pitches_the_build` in tools/fixtures/sentinels/test_close_opens_the_pull_request.py |
 
 A fix never lets a pull request that waits for the principal close without their answer or a named reason, never opens unfinished work, and never deletes a branch whose Card goes on.
+
+### a-pitch-opens-in-the-language-it-is-asked-in
+- en: In every case where a finished pull request is pitched in another language than a sentence it adds or takes out, the question opens with that sentence's translation, marked as one, and the sentence itself stands above the translation in the body and in the question's file.
+- when: a report prepared with `pr`; the sentence holds no Japanese letter and the question is Japanese, or it holds one and the question is not; Claude or Codex alike
+- except: two languages written in the same letters (English and German), which the gate cannot tell apart; every changed sentence is too long for the question's first line; a change without a sentence
+- then: the body gives the translation on the line right below the quote (`訳: …`, `Translation: …`), and `decision` opens with it word for word, `（訳）` or `(translation)` right after it. A question that opens with the sentence in its own language, or with a translation the body does not hold, is refused, and the refusal says that line and that mark
+- tolerable: a translation that says something else goes through, for the gate cannot judge a meaning; it stands beside its original in the body and in the file
+
+| Case | Behaviour | Fixed by |
+|---|---|---|
+| an English sentence, asked in Japanese: with its translation, with the sentence itself, with a translation the body lacks, without the mark, without the original in the file | prepared; the others refused, with the line and the mark | `test_a_build_pitch_opens_in_the_language_it_is_asked_in` in `TurnPullRequestTest`, tools/test_ddl_gate.py |
+| a Japanese sentence, asked in English | the same, with `Translation:` and `(translation)` | the same test |
+| the translation behind the sentence itself (`The list opens on today.`→`一覧は今日から開く。（訳）`); the sentence itself behind the translation | refused; prepared | the same test |
+| a question an older version queued, opening with the sentence itself, prepared again with `replaces` and the translation | takes the older one's place, one question waits; with another pull request's number it is refused | `test_a_waiting_pitch_is_asked_again_with_another_opening` in the same class |
+| a sentence in the language of the question | opens the question word for word, as before | `test_a_build_pitchs_question_shows_a_sentence_its_head_changes` in the same class |

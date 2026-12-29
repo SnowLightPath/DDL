@@ -4,7 +4,7 @@
 The gate's code is `ddl_gate_core.py` beside this file (symbolic links resolved) and its Run subcommands
 are `ddl_run.py`; the core's docstring documents the events, the subcommands and the decisions. This file
 takes the same arguments: `<event> --runtime claude|codex` for the hook events, and the subcommands status,
-cards, prepare-report, prepare-git-review, show, record and the Run words (SUBCOMMANDS below: report, run-start,
+cards, prepare-report, prepare-git-review, show, record, words and the Run words (SUBCOMMANDS below: report, run-start,
 run-item, snapshot, context, keep, clock and the rest). `--cwd DIR` before a subcommand (`ddl_gate.py --cwd DIR turn
 open`) runs it as if started in DIR, so that one call alone works for another project.
 
@@ -35,13 +35,13 @@ MINIMUM = (3, 11)  # the oldest Python the gate runs under
 PLACES = ("/opt/homebrew/bin", "/usr/local/bin", "/Library/Frameworks/Python.framework/Versions/Current/bin")
 AGAIN = "DDL_GATE_NEWER_PYTHON"  # set while the gate starts again under a newer Python, so that it never loops
 TROUBLES_BYTES = 64 * 1024  # past this, a gate that cannot load notes no more lines (note_trouble)
-# The words the core answers as subcommands (status, cards, the preparations, show and record, and
+# The words the core answers as subcommands (status, cards, the preparations, ddl_gate_core.SONATA_WORDS, and
 # ddl_gate_core.RUN_WORDS). They are named here because a missing core cannot name them; tools/test_ddl_run.py pins
 # them to the core's. Any other first argument, a hook event or not, fails open when the core is missing: a hook must
 # never deny by accident.
-SUBCOMMANDS = ("status", "cards", "prepare-report", "prepare-git-review", "show", "record", "report", "run-start",
-               "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table", "restore", "mail",
-               "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate",
+SUBCOMMANDS = ("status", "cards", "prepare-report", "prepare-git-review", "show", "record", "words", "take", "report",
+               "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table",
+               "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate",
                "clock", "note", "run-leave", "remarks", "ice", "setup", "wake")
 # The events whose output the host takes as an instruction for its model (ddl_gate_core.TEXT_EVENTS, to which
 # tools/test_ddl_gate.py pins them): a gate that cannot run prints nothing there.

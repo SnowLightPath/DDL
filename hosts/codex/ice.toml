@@ -40,7 +40,7 @@ allow_local_binding = true
 "registry.npmjs.org" = "allow"
 "pypi.org" = "allow"
 "files.pythonhosted.org" = "allow"
-# Not GitHub: anyone can send there with a sign-in of their own. The gate carries `gh` and git (tools/ddl_door.py).
+# Not GitHub: anyone can send there with a sign-in of their own.
 
 [shell_environment_policy]
 ignore_default_excludes = false

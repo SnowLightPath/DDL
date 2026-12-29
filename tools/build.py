@@ -11,7 +11,13 @@ Sources (hand-maintained, tracked):
                                     git-review, run, flow, turn
   hosts/<host>/guidance.md          the host's instruction-file template
   hosts/<host>/sonata.md            the host's Sonata sheet, when it has one (Codex)
-  hosts/opencode/aria.md            Aria on one page, for the host where only Aria works, beside its guidance.md
+  hosts/opencode/aria.md, sonata.md Aria and Sonata on one page each, which the generator cuts by command, beside the
+                                    guidance.md of that host
+  hosts/opencode/command.md         the template of its command files: `{name}` and `{intent}` are placeholders
+  hosts/opencode/card.md            the page of a folder whose work is Cards, as it stands: building one
+  hosts/opencode/card-draft.md      the page there of what a Card says, as it stands: deciding it
+  hosts/opencode/plugin.js, start.sh, page.sh  what stands before each tool call there and asks the gate, and the
+                                    scripts beside the pages: one sets a folder up, one prints the page that fits it
   hosts/<host>/**                   every other file is an adapter file of that host (settings, agents, hooks, rules);
                                     README.md documents the host and is not deployed
   tools/ddl_gate.py                 the gate hook's entry, a launcher
@@ -59,9 +65,14 @@ Generated (dist/, untracked; `python3 tools/build.py`):
   dist/codex/.agents/skills/ddl-protocol/<operation>.md        protocol/<operation>.md, folded and rendered the same way
   dist/codex/.agents/skills/ddl/guidance.md, ddl/aria/*.md     hosts/codex/guidance.md and Aria's copy, the same way
   dist/codex/.agents/skills/ddl/sonata.md                      hosts/codex/sonata.md, as it stands (SONATA)
-  dist/opencode/commands/<name>.md                             OpenCode, where only Aria works: a command's steps, cut from
-                                                               hosts/opencode/aria.md (PAGE_HOSTS)
+  dist/opencode/ddl/pages/typed-<name>.md                      OpenCode: hosts/opencode/command.md for that command, which
+                                                               the plugin makes (PAGE_HOSTS)
+  dist/opencode/ddl/pages/<page>-<name>.md                     what a command's step needs of hosts/opencode/aria.md, and
+                                                               of sonata.md; the command prints the one that fits
   dist/opencode/ddl/guidance.md                                hosts/opencode/guidance.md, the template /ddl writes
+  dist/opencode/ddl/{start.sh,page.sh,pages/card.md}           hosts/opencode/start.sh, page.sh and card.md, byte for
+  dist/opencode/plugins/ddl.js                                 byte, and so its plugin.js. The
+                                                               gate the plugin asks is dist/claude's, not built twice
   dist/.build.json                                             not deployed: how many allowed rollback lines the ledger
                                                                held when this script last wrote dist/ (for --back)
 
@@ -92,7 +103,8 @@ Rules:
   - Symlinks are refused, in the sources and in the generated paths (not followed, not removed).
 
 Errors (exit 1 with a message): a required source is missing (a command, a script it needs, the entry, an operation, an
-implementation, guidance.md, or one of the gate's three files); a skill has no frontmatter, a frontmatter name
+implementation, guidance.md, a file of OpenCode's (PAGE_HOSTS), or one of the gate's three files); a skill has no
+frontmatter, a frontmatter name
 different from its directory name, or no description; a command has no metadata.short-description; a command or the
 template lacks a shared Phase 0 line the Codex copy renders, or holds it twice; an adapter
 file collides with a generated one (hosts/<host>/hooks/ddl_gate.py, ddl_gate_core.py, ddl_run.py or VERSION); an
@@ -139,8 +151,9 @@ GATE_SOURCE = "tools/ddl_gate.py"
 # The gate's files, each copied byte for byte into <adapter>/hooks/ under its own name: the hook's entry (the
 # launcher the settings name), the code it loads from beside itself, and the Run subcommands that code imports.
 FIELD_NOTES = "tools/field_notes.json"
-DOOR_SOURCE, ICE_SOURCE = "tools/ddl_door.py", "tools/ddl_ice.py"
-GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py", DOOR_SOURCE, ICE_SOURCE, FIELD_NOTES)
+ICE_SOURCE = "tools/ddl_ice.py"
+GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py", ICE_SOURCE, FIELD_NOTES)
+PAST_SOURCES = ("tools/ddl_door.py",)  # what the gate of an earlier delivery starts, built where --back restores one that has it
 # What goes beside the gate for a source tree older than the list of field notes (a delivery --back restores):
 # nothing fixed, nothing declined.
 NO_FIELD_NOTES = b'{"fixed": [], "declined": []}\n'
@@ -159,15 +172,31 @@ HOSTS = {
               "skills": "codex/.agents/skills"},
 }
 
-# A host where only Aria works yet. One page, hosts/<host>/aria.md, holds what every command there needs: a section under
-# a command's name is that command's steps, every other section belongs to all. A command file is the shared sections and
-# the steps it runs through, nothing else to read, since a model on the person's own machine reads slowly. What the host
-# shows beside a command's name is its line in the table of hosts/<host>/guidance.md.
-PAGE = "aria.md"
+# A host's Sonata sheet: what a project running as Sonata reads with Aria's copy in place of the protocol, written to
+# the model. It goes beside the ddl command, byte for byte, and nowhere else; a host without one (Claude), or a source
+# tree older than it (a delivery --back restores), generates none.
+SONATA = "sonata.md"
+
+# A host whose model reads one short page, since one on the person's own machine reads slowly. Each of `pages`, a file of
+# hosts/<host>/, holds what every command needs of Aria or of Sonata: a section under a command's name is that command's
+# steps, every other section belongs to all. It is cut into one page a command: the shared sections and the steps the
+# command runs through. For each command the host's plugin reads `template` with its name and its line in the table of
+# hosts/<host>/guidance.md (what the host shows beside it), and puts it below the page that fits the folder. `copies` go as they are: the source in
+# hosts/<host>/, then the place under dist/.
 PAGE_HOSTS = {
-    "opencode": {"guidance": "opencode/ddl/guidance.md", "commands": "opencode/commands",
-                 "steps": {"ddl": ("ddl", "draft", "realize"), "draft": ("draft", "realize"), "realize": ("realize",)}},
+    "opencode": {"guidance": "opencode/ddl/guidance.md", "commands": "opencode/ddl/pages/typed-{name}.md", "template": "command.md",
+                 "pages": ("aria.md", SONATA), "cut": "opencode/ddl/pages",
+                 "steps": {"ddl": ("ddl", "draft", "realize"), "draft": ("draft", "realize"), "realize": ("realize",)},
+                 "copies": {"start.sh": "opencode/ddl/start.sh", "page.sh": "opencode/ddl/page.sh",
+                            "card.md": "opencode/ddl/pages/card.md",
+                            "card-draft.md": "opencode/ddl/pages/card-draft.md", "plugin.js": "opencode/plugins/ddl.js"}},
 }
+# The command file of a source tree from before `template` (a delivery --back restores): it held Aria's page itself.
+WHOLE_COMMAND = ("---\ndescription: {intent}\n---\n\n{page}\n## Now\n\nThey typed `/{name}`: do what stands under {name}. "
+                 "What they typed after it, if anything:\n\n$ARGUMENTS\n")
+# Where the host's own folder of commands held them, in a source tree whose file runs its page itself (`!`): its plugin
+# registers no command.
+OWN_COMMANDS = "opencode/commands/{name}.md"
 LAYOUTS = (*HOSTS, *PAGE_HOSTS)  # the directories of dist/
 
 OPENAI_POLICY = ("policy:\n"
@@ -198,10 +227,6 @@ ARIA = {  # the rendered file: (its name in aria/, the parts kept)
     "notebook.md": ("notebook.md", ("Operands", "Operation", "Formats", "Exceptions", "Implementation")),
 }
 ARIA_DROPPED = ("**Saved output:**", "**Snapshot:**", "**Swap:**")
-# A host's Sonata sheet: what a project running as Sonata reads with Aria's copy in place of the protocol, written to
-# the model. It goes beside the ddl command, byte for byte, and nowhere else; a host without one (Claude), or a source
-# tree older than it (a delivery --back restores), generates none.
-SONATA = "sonata.md"
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]*)\)")
 
 # The shared Phase 0 lines name the paths of one host: the source is Claude's form, and a command's Codex copy and the
@@ -253,11 +278,10 @@ def require(repo, rel):
 
 def gate_source(repo, rel):
     """The bytes of one of the gate's files (require), except that a tree without the list of field notes, one
-    older than it, carries an empty list (NO_FIELD_NOTES), and one older than the way out of the sandbox or `/ice` an
-    empty file."""
+    older than it, carries an empty list (NO_FIELD_NOTES), and one older than `/ice` an empty file."""
     if rel == FIELD_NOTES and not os.path.lexists(repo / rel):
         return NO_FIELD_NOTES
-    if rel in (DOOR_SOURCE, ICE_SOURCE) and not os.path.lexists(repo / rel):
+    if rel == ICE_SOURCE and not os.path.lexists(repo / rel):
         return b""
     return require(repo, rel)
 
@@ -422,23 +446,52 @@ def aria(texts):
     return {name: LINK.sub(lambda found: relinked(found, name), text) for name, text in result.items()}
 
 
-def page_commands(host, page, guidance):
-    """{path under dist/: text} of a PAGE_HOSTS host's commands, cut from its page and named by its instruction file."""
-    spec = PAGE_HOSTS[host]
+def cut_page(host, source, page):
+    """{command: what it needs of the page} for a page of a PAGE_HOSTS host."""
+    steps = PAGE_HOSTS[host]["steps"]
     head, *sections = split_at(page, 2)
     names = [title for title, _ in sections]
-    for name in spec["steps"]:
+    for name in steps:
         if names.count(name) != 1:
-            raise SystemExit(f"hosts/{host}/{PAGE}: needs one section ## {name}")
-    out = {}
-    for name, steps in spec["steps"].items():
-        line = re.search(rf"(?m)^\| `/{name}` \| (.+?) \|$", guidance)
-        if line is None:
-            raise SystemExit(f"hosts/{host}/{GUIDANCE}: its table has no line for /{name}")
-        kept = "".join(chunk for title, chunk in sections if title not in spec["steps"] or title in steps)
-        out[f"{spec['commands']}/{name}.md"] = (
-            f"---\ndescription: {line[1]}\n---\n\n{head[1]}{kept.rstrip()}\n\n## Now\n\n"
-            f"They typed `/{name}`: do what stands under {name}. What they typed after it, if anything:\n\n$ARGUMENTS\n")
+            raise SystemExit(f"hosts/{host}/{source}: needs one section ## {name}")
+    return {name: (head[1] + "".join(chunk for title, chunk in sections if title not in steps or title in kept)).rstrip()
+            + "\n" for name, kept in steps.items()}
+
+
+def page_command(host, name, template, guidance):
+    """The command file: the template with the command's name and its line in the instruction file's table."""
+    line = re.search(rf"(?m)^\| `/{name}` \| (.+?) \|$", guidance)
+    if line is None:
+        raise SystemExit(f"hosts/{host}/{GUIDANCE}: its table has no line for /{name}")
+    for word in ("{name}", "{intent}"):
+        if word not in template:
+            raise SystemExit(f"hosts/{host}/{PAGE_HOSTS[host]['template']}: has no {word}")
+    return template.replace("{name}", name).replace("{intent}", line[1])
+
+
+def page_host(repo, host, of):
+    """Every output file of a PAGE_HOSTS host, as generate() keys them. A delivery from before a file (`of`) goes
+    without it, and one from before the template has its page in the command file, where the host itself reads it."""
+    spec = PAGE_HOSTS[host]
+    present = {name for name in (spec["template"], *spec["pages"], *spec["copies"])
+               if of is None or os.path.lexists(repo / "hosts" / host / name)}
+    guidance = require(repo, f"hosts/{host}/{GUIDANCE}")
+    pages = {source: cut_page(host, source, require(repo, f"hosts/{host}/{source}").decode("utf-8"))
+             for source in spec["pages"] if source in present}
+    whole = spec["template"] not in present
+    template = WHOLE_COMMAND if whole else require(repo, f"hosts/{host}/{spec['template']}").decode("utf-8")
+    commands = OWN_COMMANDS if whole or "\n!`" in template else spec["commands"]
+    out = {spec["guidance"]: guidance}
+    for name in spec["steps"]:
+        text = page_command(host, name, template, guidance.decode("utf-8"))
+        if whole:
+            text = text.replace("{page}", pages[spec["pages"][0]][name])
+        out[commands.replace("{name}", name)] = text.encode("utf-8")
+        for source, parts in () if whole else pages.items():
+            out[f"{spec['cut']}/{source.removesuffix('.md')}-{name}.md"] = parts[name].encode("utf-8")
+    for source, rel in spec["copies"].items():
+        if source in present:
+            out[rel] = require(repo, f"hosts/{host}/{source}")
     return out
 
 
@@ -474,7 +527,8 @@ def generate(repo, version=None, of=None):
     `version`, else the commit the checkout is on, else "unknown". When `repo` is a copy of one commit, `of` is the
     checkout it was taken from, whose Git names the commit and the release."""
     repo = pathlib.Path(repo)
-    gate = {source: gate_source(repo, source) for source in GATE_SOURCES}
+    past = [source for source in PAST_SOURCES if of is not None and os.path.lexists(repo / source)]
+    gate = {source: gate_source(repo, source) for source in (*GATE_SOURCES, *past)}
     release = newest_release(of or repo)
     stamp = ((version or short_commit(of or repo) or "unknown") + "\n").encode("utf-8")
     # A delivery from before a command (`of`: --back restores it) goes without that command.
@@ -578,16 +632,12 @@ def generate(repo, version=None, of=None):
             out[f"{ddl}/{ARIA_DIR}/{name}"] = text.encode("utf-8")
         if (host_dir / SONATA).is_file():  # a symlink was refused above
             out[f"{ddl}/{SONATA}"] = source_bytes(host_dir / SONATA)
-    for host, spec in PAGE_HOSTS.items():
+    for host in PAGE_HOSTS:
         if of is not None and not os.path.lexists(repo / "hosts" / host):
             continue  # a delivery from before the host
         for path in symlink_components(repo, [f"hosts/{host}"]):
             raise SystemExit(f"{path.relative_to(repo)}: symlink (refused)")
-        guidance = require(repo, f"hosts/{host}/{GUIDANCE}")
-        out[spec["guidance"]] = guidance
-        for rel, text in page_commands(host, require(repo, f"hosts/{host}/{PAGE}").decode("utf-8"),
-                                       guidance.decode("utf-8")).items():
-            out[rel] = text.encode("utf-8")
+        out.update(page_host(repo, host, of))
     return out
 
 

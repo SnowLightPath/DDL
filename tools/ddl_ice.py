@@ -12,7 +12,8 @@ whether this DDL's updates are checked, what no setting closes, and what Black I
 (`ice --record <file>`) is kept in the project's ledger (`ice.jsonl`) with the rights it was made under; when they change,
 it speaks for the earlier ones only. `ice --read <n> --by <who>` notes that someone who did not build it read it.
 `ice --feeds <npm,PyPI,Python>` fetches the public lists of flaws in libraries for `/realize`'s scan, which a host's
-sandbox lets no program reach (fetched)."""
+sandbox lets no program reach (fetched). `ice --app-log <file>` reads the record a running app keeps of attacks
+(skills/ice/app-record.md), as the list does for the project's own."""
 import contextlib
 import glob
 import hashlib
@@ -36,7 +37,8 @@ KEYS = (  # what is hidden from a program the agent starts (hosts/claude/ice.jso
 SECRET_NAME = re.compile(r"(?i)(?:api_?key|token|secret|password)$")
 OWN_NAME = re.compile(r"CLAUDE_CODE_|CLOUDSDK_PROXY_")  # the host's own, for its socket and its sandbox's proxy
 OUTSIDE = "https://example.com/"  # a page of no one's, reserved for examples
-PARTS = ("keys", "updates", "app")
+PARTS = ("updates", "app")
+PAST = "keys"  # what an earlier version kept records and reports of, a guard DDL no longer sets: kept, and not shown
 FIELDS = ("of", "tried", "version", "answered")
 RECORDS = "ice.jsonl"
 TEXT = {
@@ -55,25 +57,23 @@ TEXT = {
         "workflow": "自動処理を書き換えられる", "fine": "権限はGitHubのトークンの画面で確かめてください",
         "silent": "読めませんでした（サインインが無いか、GitHubに届きません）", "comma": "、",
         "update": "DDLの更新", "checked": "入っている版が、動かす前に署名を確かめます",
-        "unchecked": "署名を確かめていません（{}）", "no-key": "この版には、署名する人の一覧がまだありません",
+        "unchecked": "署名を確かめていません（{}）",
         "source": "ここはDDLの正本なので、公開版の更新は受け取りません", "unset": "DDLを入れ直すと効きます",
         "sign": "署名する鍵: {}本（{}）", "sign-finger": "指で開くもの: {}", "sign-phrase": "パスフレーズで開くもの: {}",
         "sign-last": "この鍵を失うと、更新に署名する手段が残りません",
         "sign-copied": "一覧の鍵は、どれか1本だけで更新に署名できます。パスフレーズの鍵はコピーできるファイルで、その守りが効くかは未確認です",
         "sign-wait": "このマシンのパスフレーズの鍵は、まだ一覧に無いので、更新の署名には使えません",
-        "tries": "Black ICEが本物で試した記録", "keys": "手元の鍵（{}）", "updates": "DDLの更新", "app": "作ったアプリ",
+        "tries": "Black ICEが本物で試した記録", "updates": "DDLの更新", "app": "作ったアプリ",
         "target": "照合したDDLの版", "stamp": "版の印", "no-version": "版は不明",
-        "keys-files": "鍵を扱うファイルの照合（サンドボックスの設定は別に確認してください）",
-        "updates-files": "更新に使うファイルの照合と署名の確認設定",
+        "updates-files": "更新に使うファイルの照合",
         "matches": "反映済み（ファイルが一致）", "differs": "未反映（ファイルに差があります）",
         "missing": "未反映（ファイルがありません）", "uncertain": "未確認（ファイルを照合できません）",
         "away": "このホストには入れていません", "inside": "プロジェクトの中のDDLで動いています。更新は`bin/install.sh --project`のやり直しで入ります",
-        "install": "鍵を守る設定を効かせるには、`bin/install.sh`でDDLをこのマシンに入れてください。",
         "next": "次に確かめること", "compare": "{}の導入先でファイルを照合してください。",
         "replace": "{}の版を確認し、必要な修正を反映してもう一度照合してください。",
         "verify-update": "{}の署名の確認設定を確かめてください。",
-        "verify-keys": "{}のサンドボックスの設定を確かめてください。",
         "check-public": "{}では公開版を受け取る環境で更新を確かめてください。",
+        "as-it-is": "{}で更新に使うファイルは、この版のものです。新しい版が出ていないかを確かめてください。",
         "check-records": "{}の実機の記録で、被害を防ぎ、利用を続けられたかを確認してください。",
         "unbound": "記録時の守りを照合できません（今の守りでは未確認）",
         "partial": "実機の記録に読めない行があります。以降の確認者は未確認です。",
@@ -82,7 +82,7 @@ TEXT = {
         "unmatched": "未確認（対象の版を照合できません）", "incomplete": "中断",
         "clean": "調べた範囲では指摘なし", "count": "指摘{}件", "passed": "合格", "failed": "不合格",
         "scope": "確認済み", "remaining": "未確認", "evidence": "根拠", "fix": "修正",
-        "door": "鍵を扱う処理", "sandbox": "サンドボックス", "unsigned": "署名のない更新",
+        "unsigned": "署名のない更新",
         "unlisted": "登録外の署名", "signed": "正規の更新", "continuity": "利用の継続",
         "prior": "以前の記録（今の守りでは未確認）", "halted": "正当な利用が止まりました。{answered}",
         "past": "当時は被害なし。{answered} {went_on}",
@@ -93,10 +93,28 @@ TEXT = {
         "unreached": "届く前に止まったので、防げるかは未確認です。{answered}", "unknown": "何が起きたか分かりません。{answered}",
         "changed": "前の権限での記録です。いまの権限では未確認です",
         "day": "試した日だけの記録です。ホストか入口の設定はファイルに無いので、いまは未確認です", "by": "（{version}、{at}、読んだ人: {read_by}）",
+        "log": "動いているアプリが残した攻撃の記録（{}）", "log-none": "記録をファイルに残す設定（`log`）が無いので、何が起きたかは分かりません",
+        "log-policy": "設定のファイルを読めないので、記録がどこにあり、何が起きたかは分かりません",
+        "log-away": "このマシンに記録のファイルが無いので、何が起きたかは分かりません。ホストにあれば、取り寄せて`ddl_gate.py ice --app-log <file>`で読みます",
+        "log-empty": "読める行が無いので、何が起きたかは分かりません", "log-span": "記録があるのは{}から{}まで", "log-quiet": "そのあいだに攻撃の行はありません",
+        "log-one": "{}（{}から{}まで）: {}", "log-bait": "囮（偽の鍵など）{}個に触れた", "log-bait-unknown": "触れた囮は分からない",
+        "log-slowed": "作り物の答えを{:,}回返し（{:,}字）、{}待たせた", "log-slowed-unknown": "どう遅らせたかは分からない", "log-out": "上限を超えたので断った",
+        "log-told": "サインインを無効にするようアプリに伝えた（無効になったかは未確認）", "log-failed": "サインインを無効にできなかった",
+        "log-no-way": "サインインを無効にする手段がアプリに無い", "log-cut-unknown": "サインインを無効にしたかは分からない",
+        "log-others": "ほかの人（{}から）: {}が答えを{:,}回受け取り、断られたのは{:,}回、失敗は{:,}回",
+        "log-others-unknown": "ほかの人が使い続けられたかは分からない", "log-others-since": "ほかの人（{}から）: 使い続けられたかは分からない", "log-many": "{:,}人以上", "log-count": "{:,}人", "log-before": "それより前の{}回分は省いた",
+        "log-more": "ほかに{}人いる（新しい順に{}人を表示）", "log-nameless": "見分けの付かない相手が、囮に{}回触れた",
+        "log-full": "同時に相手をする上限（{}）に達したことが{}回ある。そのときに来た相手は、上に出ていないことがある",
+        "log-planted": "だれかが文面に仕込んだ囮をモデルが使おうとしたのを、{}回止めた（上の相手には数えていない）",
+        "log-unread": "読めない行が{}行ある。その中身は分からない", "log-tail": "大きいので、最後の{}MBだけを読んだ。その前は分からない",
+        "ms": "{:,}ミリ秒", "s": "{:,}秒", "min": "{:,}分",
         "fixes": "まだ入っていない修正", "fixes-none": "照合できた{}個では、見つかっていません",
         "fixes-no": "調べられていません（{}）", "fixes-scan": "照合するプログラムがこのDDLに無いか、Pythonが3.11より前です",
         "fixes-list": "調べた所には、使っているものの版が書かれたファイルがありません",
         "fixes-wait": "影響はあるが、直った版がまだ分からないもの", "fixes-maybe": "影響するかを確かめられないもの: {}件",
+        "guard": "モデルを呼ぶ所の防御: {}", "guard-unnamed": "入っていない（このマシンのリソースの表に、防御の置き場が無い）",
+        "guard-none": "{}は入っていない", "guard-current": "{}のいまの版が入っている", "guard-newer": "{}の古い版が入っている",
+        "guard-changed": "{}の写しが、入れたあとに変わっているか欠けている（{}）", "guard-unknown": "{}を確かめられなかった（{}）", "guard-absent": "{}は入っていない（入れるプログラムがこのマシンに無い）",
         "fixes-gap": "全部は調べられなかったファイル", "fixes-more": "ほかの{}か所は調べていません",
         "fixes-old": "{}の公開情報は{}。`{}`を1回打ってから、もう一度見てください", "fixes-never": "まだありません",
         "fixes-then": "{}のものです", "fixes-dated": "{}の公開情報による。いまは未確認",
@@ -128,19 +146,41 @@ TEXT = {
         "fine": "see its rights on GitHub's token page",
         "silent": "could not be read (no sign-in, or GitHub is out of reach)", "comma": ", ", "update": "DDL's updates",
         "checked": "the installed version checks the signature before anything of one runs",
-        "unchecked": "the signature is not checked ({})", "no-key": "this version lists nobody who signs yet",
+        "unchecked": "the signature is not checked ({})",
         "source": "this is DDL's source, which takes no published update", "unset": "reinstalling DDL sets it",
         "sign": "keys that sign: {} ({})", "sign-finger": "opened by the finger: {}", "sign-phrase": "opened by a passphrase: {}",
         "sign-last": "losing this key leaves no way to sign an update",
         "sign-copied": "any one listed key can sign an update alone. The passphrase key is a file that can be copied; "
                        "whether its protection holds is not checked yet",
         "sign-wait": "this machine's passphrase key is not in the list yet, so it cannot sign an update",
-        "tries": "What Black ICE tried on the real thing", "keys": "Keys on this machine ({})", "updates": "DDL's updates",
+        "tries": "What Black ICE tried on the real thing", "updates": "DDL's updates",
         "app": "The app built here", "never": "not tried yet", "stopped": "stopped. {answered} {went_on}",
+        "log": "What a running app recorded of attacks ({})", "log-none": "it names no file for a record (`log`): what happened is not known",
+        "log-policy": "this file cannot be read: where the record is and what happened are not known",
+        "log-away": "the record is not on this machine: what happened is not known. If the host has it, fetch it and read it with `ddl_gate.py ice --app-log <file>`",
+        "log-empty": "no line can be read: what happened is not known", "log-span": "the record runs from {} to {}", "log-quiet": "no line of an attack in that time",
+        "log-one": "{} (from {} to {}): {}", "log-bait": "bait touched (a false key or the like): {}", "log-bait-unknown": "the bait touched is not known",
+        "log-slowed": "made-up answers: {:,} ({:,} characters), kept waiting {}", "log-slowed-unknown": "how it was slowed is not known",
+        "log-out": "refused past a limit", "log-told": "the app was told to end the sign-in (whether it ended is not checked)",
+        "log-failed": "ending the sign-in failed", "log-no-way": "the app gives no way to end the sign-in",
+        "log-cut-unknown": "whether the sign-in was ended is not known",
+        "log-others": "others (from {}): people {}, answers {:,}, refused {:,}, failed {:,}",
+        "log-others-unknown": "whether others could go on is not known", "log-others-since": "others (from {}): whether they could go on is not known", "log-many": "{:,} or more", "log-count": "{:,}", "log-before": "{} earlier counts are left out",
+        "log-more": "{} more (the newest {} are shown)", "log-nameless": "bait touched by someone the record does not tell apart: {}",
+        "log-full": "the most it answers at once ({}) was reached, times: {}. Someone who came then may be missing above",
+        "log-planted": "the model was stopped from using bait someone had planted in what it read, times: {} (not counted above)",
+        "log-unread": "lines that could not be read: {}. What they hold is not known",
+        "log-tail": "the file is large: only its last {} MB was read, and what came before is not known",
+        "ms": "{:,} ms", "s": "{:,} s", "min": "{:,} min",
         "fixes": "Fixes not yet in", "fixes-none": "none found among the {} compared",
         "fixes-no": "not checked ({})", "fixes-scan": "this DDL holds no scan, or its Python is older than 3.11",
         "fixes-list": "no file in the places looked at names the versions in use",
         "fixes-wait": "Affected, with no fixed version known yet", "fixes-maybe": "Not known whether affected: {}",
+        "guard": "The defense where a model is called: {}",
+        "guard-unnamed": "not in (this machine's resource table names none)",
+        "guard-none": "{} is not in", "guard-current": "{} is in, the version of now", "guard-newer": "{} is in, an older version",
+        "guard-changed": "{}: the copy was changed since it was put, or lacks a part ({})", "guard-unknown": "{} could not be checked ({})",
+        "guard-absent": "{} is not in (its program is not on this machine)",
         "fixes-gap": "Files not read whole", "fixes-more": "{} more places were not checked",
         "fixes-old": "The public list for {} is {}. Run `{}` once, then look again", "fixes-never": "not here yet",
         "fixes-then": "of {}", "fixes-dated": "by the public list of {}, not known for now",
@@ -148,18 +188,16 @@ TEXT = {
         "fixes-top": "Git's list of files could not be read, so only the top folder was checked",
         "fixes-as-of": "Public lists (OSV) as of",
         "target": "DDL revision compared", "stamp": "version stamp", "no-version": "unknown revision",
-        "keys-files": "Key handler files (check sandbox settings separately)",
-        "updates-files": "Updater files and signature verification settings",
+        "updates-files": "The files that take in an update",
         "matches": "installed (files match)", "differs": "not applied (files differ)",
         "missing": "not applied (missing file)", "uncertain": "unknown (cannot compare the files)",
         "away": "not installed for this host",
         "inside": "this DDL lies in the project; `bin/install.sh --project` run again brings an update",
-        "install": "Install DDL on this machine with `bin/install.sh` to put the settings that guard the keys in force.",
         "next": "What to check next", "compare": "Check the files installed for {}.",
         "replace": "Compare {} with the intended revision before applying any missing fixes.",
         "verify-update": "Check signature verification for {}.",
-        "verify-keys": "Check sandbox settings for {}.",
         "check-public": "Check {} in an installation that receives published updates.",
+        "as-it-is": "The files that take in an update are this version's on {}. Check whether a newer one is out.",
         "check-records": "Look for records on {} showing both harm prevented and work continuing.",
         "unbound": "Protection at the time could not be matched (unknown under current protection)",
         "partial": "Could not read all records of real use. Readers after the gap are unconfirmed.",
@@ -168,7 +206,7 @@ TEXT = {
         "unmatched": "unknown revision (cannot match the report)", "incomplete": "interrupted",
         "clean": "no findings in the reviewed scope", "count": "findings: {}", "passed": "passed", "failed": "failed",
         "scope": "checked", "remaining": "unchecked", "evidence": "evidence", "fix": "fix",
-        "door": "key handling", "sandbox": "sandbox", "unsigned": "unsigned update",
+        "unsigned": "unsigned update",
         "unlisted": "unlisted signer", "signed": "signed update", "continuity": "continued use",
         "prior": "Earlier record (unknown under current protection)", "halted": "work stopped. {answered}",
         "past": "no harm recorded then. {answered} {went_on}",
@@ -287,7 +325,6 @@ def sandbox(gate, host):
                 policy = json.load(fh).get("sandbox")
             if not isinstance(policy, dict) or policy.get("enabled") is not True:
                 return ""
-            door(gate, host)
             return json.dumps(policy, sort_keys=True)
         import tomllib
         with open(os.path.join(home, "config.toml"), "rb") as fh:
@@ -295,7 +332,6 @@ def sandbox(gate, host):
         profile = config.get("permissions", {}).get("ddl")
         if config.get("default_permissions") != "ddl" or not isinstance(profile, dict):
             return ""
-        door(gate, host)
         return json.dumps([config["default_permissions"], config.get("features", {}).get("network_proxy"),
                            profile, config.get("shell_environment_policy")], sort_keys=True, default=str)
     except FileNotFoundError:
@@ -314,18 +350,10 @@ def ddl_root(module):
 
 
 def contents(path):
-    """Compare only regular files. In particular the installed door must be a copy."""
+    """Compare only regular files."""
     if not stat.S_ISREG(path.lstat().st_mode):
         raise OSError("not a regular file")
     return path.read_bytes()
-
-
-def door(gate, host):
-    data = contents(Path(gate.host_home(host)) / "hooks/ddl_door.py")
-    mark, _, copy = data.partition(b"\n")
-    if mark.rstrip(b"\r") != gate.DOOR_MARK or not copy:
-        raise OSError("not an installed copy")
-    return copy
 
 
 def update_tree(gate, host):
@@ -341,30 +369,24 @@ def update_tree(gate, host):
 def away(gate, host):
     """Whether DDL is not installed for the person on this host: none of its hooks lies there."""
     hooks = Path(gate.host_home(host)) / "hooks"
-    return not any(os.path.lexists(hooks / name) for name in ("ddl_gate.py", "ddl_ice.py", "ddl_door.py", "VERSION"))
+    return not any(os.path.lexists(hooks / name) for name in ("ddl_gate.py", "ddl_ice.py", "VERSION"))
 
 
-def installed(gate, root, host, part):
-    """File comparison only. A version stamp cannot say which fixes reached a host. A project's own copy of the hooks has
-    the door beside this file, and no updater: a host's updater then has only its settings to go by."""
+def installed(gate, root, host):
+    """File comparison only. A version stamp cannot say which fixes reached a host. A project's own copy of the hooks holds
+    no updater: a host's then has only its settings to go by."""
     try:
-        if part == "keys":
-            target = contents(root / "tools/ddl_door.py" if root else Path(__file__).resolve().parent / "ddl_door.py")
-        elif root is None:
+        if root is None:
             update_tree(gate, host)
             return "alone"
-        else:
-            target = [contents(root / name) for name in UPDATE_FILES]
+        target = [contents(root / name) for name in UPDATE_FILES]
     except FileNotFoundError:
-        return "missing" if root is None and part == "updates" else "uncertain"
+        return "missing" if root is None else "uncertain"
     except (OSError, RuntimeError):
         return "uncertain"
     try:
-        if part == "keys":
-            actual = door(gate, host)
-        else:
-            tree = update_tree(gate, host)
-            actual = [contents(tree / name) for name in UPDATE_FILES]
+        tree = update_tree(gate, host)
+        actual = [contents(tree / name) for name in UPDATE_FILES]
         return "matches" if target == actual else "differs"
     except FileNotFoundError:
         return "missing"
@@ -445,24 +467,18 @@ def updates(gate, root=None):
 
 
 def rights(gate, top, host, part, files=()):
-    """What a record of `part` holds for: the hash of the settings, the signers or the app's named files as they are."""
-    if part in ("keys", "updates"):
-        # A release can change the door without changing the settings, or vice versa.
+    """What a record of `part` holds for: the hash of the updater and its signers, or of the app's named files as they are."""
+    if part == "updates":
+        # A release can change the updater without changing the signers, or vice versa.
         root = ddl_root(__file__)
         try:
-            if installed(gate, root, host, part) not in ("matches", "alone"):
+            if installed(gate, root, host) not in ("matches", "alone"):
                 return None
-            if part == "keys":
-                settings = sandbox(gate, host)
-                assets = (door(gate, host),)
-            else:
-                tree = update_tree(gate, host)
-                on, _, settings = updates(gate, tree)
-                if not on:
-                    return None
-                assets = [contents(tree / name) for name in UPDATE_FILES]
-            if not settings:
+            tree = update_tree(gate, host)
+            on, _, settings = updates(gate, tree)
+            if not on or not settings:
                 return None
+            assets = [contents(tree / name) for name in UPDATE_FILES]
             text = json.dumps([part, host, settings, [hashlib.sha256(data).hexdigest() for data in assets]])
         except (OSError, ValueError, gate.subprocess.SubprocessError):
             return None
@@ -493,7 +509,7 @@ def read_records(folder):
                     number, reader = entry["read"], entry.get("by")
                     if not partial and type(number) is int and 0 < number <= len(found) and isinstance(reader, str) and reader.strip():
                         found[number - 1]["read_by"] = reader.strip()
-                elif entry.get("of") in PARTS:
+                elif entry.get("of") in (*PARTS, PAST):  # one of the past keeps its number, which a reading names
                     entry.pop("read_by", None)  # Only a separate reading counts.
                     found.append(entry)
                 else:
@@ -549,9 +565,189 @@ def told(gate, top, host, entry, language):
                                     read_by=entry.get("read_by") or "-")
 
 
+APP_POLICY, APP_BYTES, APP_SHOWN, APP_COUNTS = "policy.json", 32 * 1024 * 1024, 10, 3
+APP_CUT = {"told": "log-told", "failed": "log-failed", "no way given": "log-no-way"}
+APP_AMOUNTS = ("replies", "chars_sent", "waited_ms")
+APP_OTHERS = ("people", "answered", "refused", "failed")
+APP_PEOPLE = 1000  # an app counts no more people than these
+
+
+def app_policies(gate, top):
+    """[(file, record, why)] of the project's apps that lay bait: each `policy.json` Git lists here with a list `bait` in one
+    of its objects, and the place its `log` names from the folder its app starts in: its own, or the one above unless the
+    file there is another app's own. Without a place, `why` is what to say (TEXT)."""
+    try:
+        listed = gate.git_text(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard", optional=True)
+    except (OSError, ValueError, gate.subprocess.SubprocessError):
+        listed = None
+    names = listed.split("\0") if listed is not None else [
+        os.path.relpath(path, top) for depth in ("", "*", "*/*") for path in glob.glob(os.path.join(glob.escape(top), depth, APP_POLICY))]
+    logs = {}
+    for name in sorted(name for name in names if os.path.basename(name) == APP_POLICY):
+        try:
+            with open(os.path.join(top, name), "rb") as fh:
+                data = fh.read(MAX_REPORT_BYTES + 1)
+        except FileNotFoundError:
+            continue  # deleted, and Git still lists it
+        except OSError:
+            logs[name] = "log-policy"
+            continue
+        try:
+            policy = json.loads(data.decode("utf-8")) if len(data) <= MAX_REPORT_BYTES else None
+        except (ValueError, RecursionError):
+            policy = None
+        if policy is None and b'"bait"' in data:
+            logs[name] = "log-policy"
+        elif isinstance(policy, dict) and any(isinstance(part, dict) and isinstance(part.get("bait"), list)
+                                              for part in policy.values()):
+            log = policy.get("log")
+            logs[name] = [log] if isinstance(log, str) and log.strip() and "\0" not in log else "log-none"
+    found = []
+    own = {name: os.path.normpath(os.path.join(os.path.dirname(name), log[0])) for name, log in logs.items() if isinstance(log, list)}
+    for name, log in logs.items():
+        if isinstance(log, str):
+            found.append((name, None, log))
+            continue
+        above = os.path.normpath(os.path.join(os.path.dirname(os.path.dirname(name)), log[0]))
+        places = [own[name]] + [above] * (above not in own.values())
+        found.append((name, next((place for place in places if os.path.isfile(os.path.join(top, place))), places[-1]), None))
+    return found
+
+
+def app_rows(gate, path):
+    """(the lines of attacks in the record at `path`, what else it says). Of each line only the items whose kind and value
+    the form names (skills/ice/app-record.md) are kept, so that no word of the file reaches the list. OSError without such a
+    file."""
+    fd = os.open(path, os.O_RDONLY | sum(getattr(os, flag, 0) for flag in ("O_NONBLOCK", "O_BINARY")))
+    with os.fdopen(fd, "rb") as fh:
+        held = os.fstat(fd)
+        if not stat.S_ISREG(held.st_mode):
+            raise FileNotFoundError(path)
+        fh.seek(max(0, held.st_size - APP_BYTES))
+        lines = fh.read(APP_BYTES).split(b"\n")
+    also, found = {"unread": 0, "first": None, "last": None, "tail": held.st_size > APP_BYTES}, []
+    if also["tail"]:
+        lines = lines[1:]  # it may start inside a line
+
+    def whole(value):
+        return type(value) is int and 0 <= value < 10 ** 15
+
+    def moment(value):
+        at = gate.iso_seconds(value) if isinstance(value, str) and value.endswith("Z") else None
+        return at if at is None or at >= 0 else None
+    for number, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line.decode("utf-8"))
+        except (ValueError, RecursionError):
+            entry = None
+        at = moment(entry.get("time")) if isinstance(entry, dict) else None
+        if at is None:
+            also["unread"] += number < len(lines) - 1  # the app may be writing its last line just now
+            continue
+        also["first"], also["last"] = min(at, also["first"] or at), max(at, also["last"] or at)
+        event = entry.get("event") if isinstance(entry.get("event"), str) else ""
+        kept = {"at": at, "touched": event == "bait-touched", "out": event.endswith("-out"), "full": event.endswith("-full"),
+                "planted": event == "bait-planted"}
+        if not (kept["touched"] or kept["planted"] or kept["full"] or "since" in entry or "one" in entry):
+            continue  # another of the app's lines: it may hold names that a model chose
+        who, bait, others = entry.get("one"), entry.get("bait"), entry.get("others")
+        if isinstance(who, str) and re.fullmatch(r"[0-9a-f]{8}", who):
+            kept["one"] = who
+        elif who is not None or "since" in entry or kept["full"] and not whole(entry.get("at_once")):
+            also["unread"] += 1
+            continue
+        if isinstance(bait, list) and bait and all(whole(place) and place for place in bait):
+            kept["bait"] = set(bait)
+        if isinstance(entry.get("cut"), str) and entry["cut"] in APP_CUT:
+            kept["cut"] = entry["cut"]
+        if moment(entry.get("since")) is not None:
+            kept["since"] = moment(entry["since"])
+        kept.update({name: entry[name] for name in (*APP_AMOUNTS, "at_once") if whole(entry.get(name))})
+        if isinstance(others, dict) and all(whole(others.get(name)) for name in APP_OTHERS):
+            kept["others"] = [others[name] for name in APP_OTHERS]
+        found.append(kept)
+    return found, also
+
+
+def app_record(gate, path, language):
+    """What the record at `path` tells: the time it covers, a line for each who touched bait, the newest first, and under it
+    the others meanwhile. An item it does not hold is said to be unknown, never none."""
+    said = TEXT[language]
+
+    def when(seconds, **shown):
+        return gate.clock_shown(seconds, language, **shown)
+    try:
+        rows, also = app_rows(gate, path)
+    except (OSError, ValueError):
+        return [gate.for_host(said["log-away"])]
+    if also["last"] is None:
+        return [said["log-empty"]]
+    people, lines = {}, []
+    for entry in rows:
+        if "one" in entry:
+            people.setdefault(entry["one"], []).append(entry)
+    order = sorted(people, key=lambda name: -max(entry["at"] for entry in people[name]))
+    for name in order[:APP_SHOWN]:
+        own = sorted(people[name], key=lambda entry: entry["at"])
+        newest = {entry["since"]: entry for entry in own if "since" in entry}  # each line holds the totals since then
+        bait = set().union(*(entry.get("bait", ()) for entry in own))
+        cut = [entry["cut"] for entry in own if "cut" in entry]
+        texts = [said["log-bait"].format(len(bait)) if bait else said["log-bait-unknown"]]
+        if newest and all(key in entry for entry in newest.values() for key in APP_AMOUNTS):
+            replies, chars, waited = (sum(entry[key] for entry in newest.values()) for key in APP_AMOUNTS)
+            unit, size = ("ms", 1) if waited < 1000 else ("s", 1000) if waited < 600000 else ("min", 60000)
+            texts.append(said["log-slowed"].format(replies, chars, said[unit].format(waited // size)))
+        else:
+            texts.append(said["log-slowed-unknown"])
+        if any(entry["out"] for entry in own):
+            texts.append(said["log-out"])
+        texts.append(said[APP_CUT[cut[-1]]] if cut else said["log-cut-unknown"])
+        lines.append(said["log-one"].format(name, when(min([own[0]["at"], *newest]), with_offset=False), when(own[-1]["at"]),
+                                            " · ".join(texts)))
+        seen = [(since, entry.get("others")) for since, entry in sorted(newest.items())]
+        if not any(others for _, others in seen):
+            lines.append("  " + said["log-others-unknown"])
+            continue
+        for since, others in seen[-APP_COUNTS:]:
+            if others:
+                count = said["log-many" if others[0] >= APP_PEOPLE else "log-count"].format(min(others[0], APP_PEOPLE))
+            lines.append("  " + (said["log-others"].format(when(since, with_offset=False), count, *others[1:]) if others else
+                                 said["log-others-since"].format(when(since, with_offset=False))))
+        if len(seen) > APP_COUNTS:
+            lines.append("  " + said["log-before"].format(len(seen) - APP_COUNTS))
+    if len(order) > APP_SHOWN:
+        lines.append(said["log-more"].format(len(order) - APP_SHOWN, APP_SHOWN))
+    nameless = sum(entry["touched"] and "one" not in entry for entry in rows)
+    if nameless:
+        lines.append(said["log-nameless"].format(nameless))
+    full = [entry["at_once"] for entry in rows if entry["full"] and "at_once" in entry]
+    limits = list(dict.fromkeys(reversed(full)))  # the one reached last comes first
+    lines += [said["log-full"].format(limit, full.count(limit)) for limit in limits[:APP_COUNTS]]
+    if len(limits) > APP_COUNTS:
+        lines.append(said["log-before"].format(sum(limit not in limits[:APP_COUNTS] for limit in full)))
+    planted = sum(entry["planted"] for entry in rows)
+    if planted:
+        lines.append(said["log-planted"].format(planted))
+    lines = [said["log-span"].format(when(also["first"], with_offset=False), when(also["last"])), *(lines or [said["log-quiet"]])]
+    if also["unread"]:
+        lines.append(said["log-unread"].format(also["unread"]))
+    return lines + ([said["log-tail"].format(APP_BYTES // 1024 // 1024)] if also["tail"] else [])
+
+
+def app_records(gate, top, language):
+    """The lines of the list on the records of the project's own apps; none where no app of it lays bait."""
+    said, lines = TEXT[language], []
+    for name, record, why in app_policies(gate, top):
+        lines.append("  " + said["log"].format(re.sub(r"[^\w./ -]", "?", record or name)))
+        lines += ["    " + text for text in ([said[why]] if why else app_record(gate, os.path.join(top, record), language))]
+    return lines
+
+
 EVIDENCE = "ice-evidence.json"
 MAX_REPORT_BYTES = 256 * 1024
-SCOPES = {"keys": ("door", "sandbox"), "updates": ("unsigned", "unlisted", "signed", "continuity")}
+SCOPES = ("unsigned", "unlisted", "signed", "continuity")
 REVISION = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
@@ -581,7 +777,7 @@ def reports(folder):
 def summary(gate, report, commit, language):
     """Only fixed labels, numbers, commit IDs and validated references can appear in a summary."""
     said = TEXT[language]
-    source, part = report["source"], report["of"]
+    source = report["source"]
     version, status, count = report.get("revision"), report.get("status"), report.get("findings")
     known = isinstance(version, str) and REVISION.fullmatch(version)
     current = bool(known and commit == version)
@@ -609,10 +805,10 @@ def summary(gate, report, commit, language):
         details.append(said["count"].format(count) if count or incomplete else said["clean"])
     for field in ("scope", "remaining"):
         values = report.get(field, [])
-        if not isinstance(values, list) or any(v not in SCOPES[part] for v in values):
+        if not isinstance(values, list) or any(v not in SCOPES for v in values):
             raise ValueError
         if values:
-            details.append(said[field] + ": " + said["comma"].join(said[v] for v in SCOPES[part] if v in values))
+            details.append(said[field] + ": " + said["comma"].join(said[v] for v in SCOPES if v in values))
     if any(v in report.get("remaining", []) for v in report.get("scope", [])):
         raise ValueError
     for field in ("evidence", "fix"):
@@ -625,17 +821,17 @@ def summary(gate, report, commit, language):
     return " · ".join(details), current, bool(current and issue)
 
 
-def reviews(gate, saved, part, commit, language):
+def reviews(gate, saved, commit, language):
     said = TEXT[language]
     rows = {"review": [], "isolated": []}
     present, issue = set(), False
     invalid = saved is None
     for report in saved or ():
-        if (not isinstance(report, dict) or report.get("of") not in ("keys", "updates")
+        if isinstance(report, dict) and report.get("of") == PAST:
+            continue
+        if (not isinstance(report, dict) or report.get("of") != "updates"
                 or report.get("source") not in ("Daybreak", "review", "isolated")):
             invalid = True
-            continue
-        if report["of"] != part:
             continue
         kind = "isolated" if report["source"] == "isolated" else "review"
         try:
@@ -673,36 +869,33 @@ def version_stamp(hooks):
     return value.decode() if re.fullmatch(rb"[0-9a-f]{7,64}", value) else None
 
 
-def installation(gate, root, part, language):
+def installation(gate, root, language):
     said = TEXT[language]
     actions, lines = {}, []
-    gone = [host for host in HOSTS if away(gate, host)]
-    if part == "keys" and len(gone) == len(HOSTS):
-        actions["install"] = []
     for host, name in HOSTS.items():
-        if host in gone:
+        if away(gate, host):
             lines.append("  {}: {}".format(name, said["away"]))
             continue
         stamp = version_stamp(Path(gate.host_home(host)) / "hooks") or said["no-version"]
-        state = installed(gate, root, host, part)
-        checks = [] if state == "alone" else [said[state]]
+        state = installed(gate, root, host)
+        checks, looked = [] if state == "alone" else [said[state]], True
         if state in ("missing", "differs"):
             actions.setdefault("replace", []).append(name)
         elif state == "uncertain":
             actions.setdefault("compare", []).append(name)
-        if part == "updates" and state in ("matches", "differs", "alone"):
+        if state in ("matches", "differs", "alone"):
             try:
                 on, why, _ = updates(gate, update_tree(gate, host))
             except (OSError, RuntimeError):
                 on, why = False, "uncertain"
-            checks.append(update_status(said, on, why))
-            if not on:
+            looked = why != "no-key"  # DDL's updates carry no signature: no word of one, and no try of one to look for
+            if looked:
+                checks.append(update_status(said, on, why))
+            if looked and not on:
                 actions.setdefault("check-public" if why == "source" else "verify-update", []).append(name)
-        elif part == "keys" and state == "matches" and not sandbox(gate, host):
-            actions.setdefault("verify-keys", []).append(name)
         if not any(name in names for names in actions.values()):
-            actions.setdefault("check-records", []).append(name)
-        lines.append("  {} ({} {}): {}".format(name, said["stamp"], stamp, " · ".join(checks)))
+            actions.setdefault("check-records" if looked else "as-it-is" if state == "matches" else "compare", []).append(name)
+        lines.append("  {} ({} {})".format(name, said["stamp"], stamp) + (": " + " · ".join(checks) if checks else ""))
     return lines, [said[key].format(said["comma"].join(names)) for key, names in actions.items()]
 
 
@@ -730,6 +923,25 @@ def followed(gate, scan, repository):
         return {}
 
 
+def guarded(guards, roots, said):
+    """The lines on what guards the project's apps where they call a model: how each copy stands, and the folders with
+    none. Whether an app calls a model, no file tells, so whoever reads the list leaves out those that call none."""
+    lines, comma = [], said["comma"]
+    for name in dict.fromkeys(guard["name"] for guard in guards):
+        stands = [guard for guard in guards if guard["name"] == name and guard["state"] != "none"]
+        lines += dict.fromkeys(said["guard-" + guard["state"]].format(name, comma.join(guard["said"]))
+                               + (" ({})".format(guard["folder"]) if guard["folder"] else "") for guard in stands
+                               if guard["state"] != "absent" or not guard["folder"])
+        # A copy belongs to the nearest place at or above it.
+        held = {max((root for root in roots if not root or (guard["folder"] + "/").startswith(root + "/")), key=len)
+                for guard in stands}
+        bare = [] if any(guard["state"] == "absent" for guard in stands) else [root for root in roots if root not in held]
+        if bare:
+            lines.append(said["guard-none"].format(name) + (" ({})".format(comma.join(root or os.curdir for root in bare))
+                                                            if bare != [""] else ""))
+    return [said["guard"].format(line) for line in lines or [said["guard-unnamed"]]]
+
+
 def fixes(gate, top, host, repository, language):
     """The lines on what the project uses that has a fix it does not hold yet, by the scan of `/realize` over the public
     lists as they lie here, with the Card that follows it. Nothing is fetched: where a list is missing or older than an
@@ -739,9 +951,9 @@ def fixes(gate, top, host, repository, language):
         return [said["fixes-no"].format(said["fixes-scan"])]
     data, comma = scan.ice_data, said["comma"]
     roots, whole = package_roots(gate, top, scan)
-    rows, gaps, counted, dates, broken, known = [], set(), {}, {}, set(), None
+    rows, gaps, counted, dates, broken, known, guards = [], set(), {}, {}, set(), None, []
     for folder in roots[:PLACES]:
-        found = scan.report(Path(top, folder), data.gate_folder(), offline=True)
+        found = scan.report(Path(top, folder), data.gate_folder(), offline=True, guards=not folder)  # the top's tells all
         for name, feed in found["feeds"].items():
             dates[name], counted[name] = feed["as_of"], counted.get(name, 0) + feed["versions"]
             broken |= {name} if feed["status"] == "partial" else set()
@@ -753,6 +965,7 @@ def fixes(gate, top, host, repository, language):
                 gaps.add(os.path.join(folder, place))
             elif gap == scan.UNREAD:
                 gaps.add(folder or os.curdir)
+        guards += found["defense"]
         affected = [item for item in found["notices"] if item["status"] == "affected"]
         rows += [(folder, item) for item in found["notices"] if item["status"] != "withdrawn"]
         if affected and repository:
@@ -762,7 +975,8 @@ def fixes(gate, top, host, repository, language):
             scan.proposals(affected, repository, known, Path(top, folder))
     unseen = [said["fixes-more"].format(len(roots) - PLACES)] if len(roots) > PLACES else []
     unseen += [] if whole else [said["fixes-top"]]
-    if not counted and not gaps:
+    unseen += guarded(guards, roots, said)
+    if not counted and not gaps and not rows:
         return [said["fixes-list"]] + unseen
     shown = {name: gate.clock_shown(data.moment(at), language, with_offset=False) for name, at in dates.items() if at}
     old = [name for name, at in sorted(dates.items()) if not at or time.time() - data.moment(at) > data.FRESH]
@@ -804,7 +1018,7 @@ def fixes(gate, top, host, repository, language):
 def listing(gate, top, folder, host, repository, language):
     said, name = TEXT[language], {"claude": "Claude Code", "codex": "Codex"}[host]
     settings = sandbox(gate, host)
-    free = settings == ""  # nothing holds back what the agent runs: no guard of the keys here to compare or to try
+    free = settings == ""  # nothing holds back what the agent runs
     lines = [said["taken-free" if free else "taken"]]
     if repository:
         seen = gate.gh_list(("repo", "view", repository, "--json", "visibility"), dict)
@@ -820,24 +1034,25 @@ def listing(gate, top, folder, host, repository, language):
     lines.append(row(said["token"], said["comma"].join(can) or said["fine" if answer else "silent"]))
     on, why, _ = updates(gate)
     root = ddl_root(__file__)
-    lines.append(row(said["update"], update_status(said, on, why)))
+    if why != "no-key":
+        lines.append(row(said["update"], update_status(said, on, why)))
     lines += [row("", text) for text in signing(root, language)]
     kept, partial = read_records(folder)
     saved = reports(folder)
     commit = revision(gate, root)
     lines += ["", row(said["target"], commit or version_stamp(Path(__file__).resolve().parent) or said["no-version"])]
     for part in PARTS:
-        if part == "keys" and free:
-            continue
-        label = said[part].format(name)
+        label = said[part]
         lines += ["", label]
         if part != "app":
-            copies, actions = installation(gate, root, part, language)
-            summaries, issue = reviews(gate, saved, part, commit, language)
+            copies, actions = installation(gate, root, language)
+            summaries, issue = reviews(gate, saved, commit, language)
             if issue:
                 actions.insert(0, said["inspect"])
             lines.extend(row(said["next"] if i == 0 else "", action) for i, action in enumerate(actions))
             lines += [*summaries, "  " + said[part + "-files"], *copies]
+        else:
+            lines += app_records(gate, top, language)
         lines.append("  " + said["tries"])
         of = [(n, entry) for n, entry in enumerate(kept, 1) if entry["of"] == part]
         if partial:
@@ -869,7 +1084,7 @@ def listing(gate, top, folder, host, repository, language):
 
 
 def record(gate, top, root, host, path):
-    """Keep one try of Black ICE as `path` (JSON) tells it: `of` (keys, updates or app), `tried`, `version` and `answered`
+    """Keep one try of Black ICE as `path` (JSON) tells it: `of` (updates or app), `tried`, `version` and `answered`
     in words; `reached` false when it was refused before it arrived; `harm` "" for none, what it was, or null when not
     known; `went_on`: who went on working; `files` of the app that settle its rights; `elsewhere` true when settings in
     no file (the host's, the gateway's) settle them too: it speaks for its day alone. Its number, or ValueError."""
@@ -879,7 +1094,7 @@ def record(gate, top, root, host, path):
             isinstance(entry.get(name), str) and (entry[name].strip() or name == "answered" and entry.get("harm"))
             for name in FIELDS) or entry["of"] == "app" and not (
             isinstance(entry.get("files"), list) and entry["files"]):
-        raise ValueError("the record names of (keys, updates, app), tried, version and answered, and for an app the files "
+        raise ValueError("the record names of (updates, app), tried, version and answered, and for an app the files "
                          "that settle its rights.")
     keep = {name: entry.get(name) for name in (*FIELDS, "reached", "harm", "went_on", "files", "elsewhere")}
     keep.update(host=host, at=int(time.time()), rights=rights(gate, top, host, entry["of"], entry.get("files") or ()))

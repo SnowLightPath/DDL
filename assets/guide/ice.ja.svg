@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 362" width="1032" height="362" lang="ja" role="img" data-figure="ice">
-<title>いつものループの5つの段で、ICEがすることを並べた図。Draftでは、だれが入れて、だれの何が見え、どこへ送ってよいかを人が決める。Realizeでは、開発のために入れた設定が残っていれば、本番に出す前に止める。使うときは、入り込んだ相手をBlack ICEが締め出す。Turnでは、使っているライブラリの修正案が届く。DDLを更新するときは、署名を検証してから入れる。これは、このバージョンを入れたあとの更新から働く。</title>
+<title>いつものループの4つの段で、ICEがすることを並べた図。Draftでは、だれが入れて、だれの何が見え、どこへ送ってよいかを人が決める。Realizeでは、作った所の脆弱性を探し、開発のために入れた設定が残っていれば、本番に出す前に止める。使うときは、入り込んだ相手をBlack ICEが締め出す。Turnでは、使っているライブラリの修正案が届く。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -48,63 +48,53 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-h f-pri" x="12" y="180">すること</text>
 <text class="f-t f-h" x="12" y="284">取れない</text>
 <text class="f-t f-h" x="12" y="306">もの</text>
-<rect class="f-solid" x="132" y="22" width="158" height="48" rx="24"/>
-<text class="f-t f-mid f-on f-h" x="211" y="51">Draft</text>
-<path class="f-l" d="M211 72 V 100" marker-end="url(#h-ice-ja)"/>
-<rect class="f-you" x="132" y="104" width="158" height="112" rx="16"/>
-<text class="f-t f-mid f-b" x="211" y="132">だれが入れて、</text>
-<text class="f-t f-mid f-b" x="211" y="154">だれの何が見え、</text>
-<text class="f-t f-mid f-b" x="211" y="176">どこへ送るかを</text>
-<text class="f-t f-mid f-b" x="211" y="198">あなたが決める</text>
-<path class="f-l" d="M211 218 V 244" marker-end="url(#h-ice-ja)"/>
-<rect class="f-card" x="132" y="248" width="158" height="66" rx="16"/>
-<text class="f-t f-mid" x="211" y="275">ほかの人の</text>
-<text class="f-t f-mid" x="211" y="297">データ</text>
-<rect class="f-solid" x="306" y="22" width="158" height="48" rx="24"/>
-<text class="f-t f-mid f-on f-h" x="385" y="51">Realize</text>
-<path class="f-l-pri" d="M292 46 H303" marker-end="url(#p-ice-ja)"/>
-<path class="f-l" d="M385 72 V 100" marker-end="url(#h-ice-ja)"/>
-<rect class="f-ddl" x="306" y="104" width="158" height="112" rx="16"/>
-<text class="f-t f-mid" x="385" y="143">開発用の設定が</text>
-<text class="f-t f-mid" x="385" y="165">残っていれば</text>
-<text class="f-t f-mid" x="385" y="187">出す前に止める</text>
-<path class="f-l" d="M385 218 V 244" marker-end="url(#h-ice-ja)"/>
-<rect class="f-card" x="306" y="248" width="158" height="66" rx="16"/>
-<text class="f-t f-mid" x="385" y="275">開発の認証情報、</text>
-<text class="f-t f-mid" x="385" y="297">デバッグページ</text>
-<rect class="f-solid" x="480" y="22" width="158" height="48" rx="24"/>
-<text class="f-t f-mid f-on f-h" x="559" y="51">使う</text>
-<path class="f-l-pri" d="M466 46 H477" marker-end="url(#p-ice-ja)"/>
-<path class="f-l" d="M559 72 V 100" marker-end="url(#h-ice-ja)"/>
-<rect class="f-ddl" x="480" y="104" width="158" height="112" rx="16"/>
-<text class="f-t f-mid" x="559" y="143">Black ICEが</text>
-<text class="f-t f-mid" x="559" y="165">入り込んだ相手を</text>
-<text class="f-t f-mid" x="559" y="187">締め出す</text>
-<path class="f-l" d="M559 218 V 244" marker-end="url(#h-ice-ja)"/>
-<rect class="f-card" x="480" y="248" width="158" height="66" rx="16"/>
-<text class="f-t f-mid" x="559" y="275">盗んだ</text>
-<text class="f-t f-mid" x="559" y="297">サインイン</text>
-<rect class="f-solid" x="654" y="22" width="158" height="48" rx="24"/>
-<text class="f-t f-mid f-on f-h" x="733" y="51">Turn</text>
-<path class="f-l-pri" d="M640 46 H651" marker-end="url(#p-ice-ja)"/>
-<path class="f-l" d="M733 72 V 100" marker-end="url(#h-ice-ja)"/>
-<rect class="f-ddl" x="654" y="104" width="158" height="112" rx="16"/>
-<text class="f-t f-mid" x="733" y="143">ライブラリの</text>
-<text class="f-t f-mid" x="733" y="165">修正案が</text>
-<text class="f-t f-mid" x="733" y="187">届く</text>
-<path class="f-l" d="M733 218 V 244" marker-end="url(#h-ice-ja)"/>
-<rect class="f-card" x="654" y="248" width="158" height="66" rx="16"/>
-<text class="f-t f-mid" x="733" y="275">公表済みの</text>
-<text class="f-t f-mid" x="733" y="297">弱点</text>
-<rect class="f-solid" x="828" y="22" width="158" height="48" rx="24"/>
-<text class="f-t f-mid f-on f-h" x="907" y="51">DDLの更新</text>
-<path class="f-l-pri" d="M814 46 H825" marker-end="url(#p-ice-ja)"/>
-<path class="f-l" d="M907 72 V 100" marker-end="url(#h-ice-ja)"/>
-<rect class="f-card f-dash" x="828" y="104" width="158" height="112" rx="16"/>
-<text class="f-t f-mid" x="907" y="143">署名を</text>
-<text class="f-t f-mid" x="907" y="165">検証してから</text>
-<text class="f-t f-mid" x="907" y="187">入れる</text>
-<path class="f-l" d="M907 218 V 244" marker-end="url(#h-ice-ja)"/>
-<rect class="f-card" x="828" y="248" width="158" height="66" rx="16"/>
-<text class="f-t f-mid" x="907" y="286">偽の更新</text>
+<rect class="f-solid" x="132" y="22" width="202" height="48" rx="24"/>
+<text class="f-t f-mid f-on f-h" x="233" y="51">Draft</text>
+<path class="f-l" d="M233 72 V 100" marker-end="url(#h-ice-ja)"/>
+<rect class="f-you" x="132" y="104" width="202" height="112" rx="16"/>
+<text class="f-t f-mid f-b" x="233" y="132">だれが入れて、</text>
+<text class="f-t f-mid f-b" x="233" y="154">だれの何が見え、</text>
+<text class="f-t f-mid f-b" x="233" y="176">どこへ送るかを</text>
+<text class="f-t f-mid f-b" x="233" y="198">あなたが決める</text>
+<path class="f-l" d="M233 218 V 244" marker-end="url(#h-ice-ja)"/>
+<rect class="f-card" x="132" y="248" width="202" height="66" rx="16"/>
+<text class="f-t f-mid" x="233" y="275">ほかの人の</text>
+<text class="f-t f-mid" x="233" y="297">データ</text>
+<rect class="f-solid" x="350" y="22" width="202" height="48" rx="24"/>
+<text class="f-t f-mid f-on f-h" x="451" y="51">Realize</text>
+<path class="f-l-pri" d="M336 46 H347" marker-end="url(#p-ice-ja)"/>
+<path class="f-l" d="M451 72 V 100" marker-end="url(#h-ice-ja)"/>
+<rect class="f-ddl" x="350" y="104" width="202" height="112" rx="16"/>
+<text class="f-t f-mid" x="451" y="132">脆弱性を探し、</text>
+<text class="f-t f-mid" x="451" y="154">開発用の設定が</text>
+<text class="f-t f-mid" x="451" y="176">残っていれば</text>
+<text class="f-t f-mid" x="451" y="198">出す前に止める</text>
+<path class="f-l" d="M451 218 V 244" marker-end="url(#h-ice-ja)"/>
+<rect class="f-card" x="350" y="248" width="202" height="66" rx="16"/>
+<text class="f-t f-mid" x="451" y="275">開発の認証情報、</text>
+<text class="f-t f-mid" x="451" y="297">デバッグページ</text>
+<rect class="f-solid" x="568" y="22" width="202" height="48" rx="24"/>
+<text class="f-t f-mid f-on f-h" x="669" y="51">使う</text>
+<path class="f-l-pri" d="M554 46 H565" marker-end="url(#p-ice-ja)"/>
+<path class="f-l" d="M669 72 V 100" marker-end="url(#h-ice-ja)"/>
+<rect class="f-ddl" x="568" y="104" width="202" height="112" rx="16"/>
+<text class="f-t f-mid" x="669" y="143">Black ICEが</text>
+<text class="f-t f-mid" x="669" y="165">入り込んだ相手を</text>
+<text class="f-t f-mid" x="669" y="187">締め出す</text>
+<path class="f-l" d="M669 218 V 244" marker-end="url(#h-ice-ja)"/>
+<rect class="f-card" x="568" y="248" width="202" height="66" rx="16"/>
+<text class="f-t f-mid" x="669" y="275">盗んだ</text>
+<text class="f-t f-mid" x="669" y="297">サインイン</text>
+<rect class="f-solid" x="786" y="22" width="202" height="48" rx="24"/>
+<text class="f-t f-mid f-on f-h" x="887" y="51">Turn</text>
+<path class="f-l-pri" d="M772 46 H783" marker-end="url(#p-ice-ja)"/>
+<path class="f-l" d="M887 72 V 100" marker-end="url(#h-ice-ja)"/>
+<rect class="f-ddl" x="786" y="104" width="202" height="112" rx="16"/>
+<text class="f-t f-mid" x="887" y="143">ライブラリの</text>
+<text class="f-t f-mid" x="887" y="165">修正案が</text>
+<text class="f-t f-mid" x="887" y="187">届く</text>
+<path class="f-l" d="M887 218 V 244" marker-end="url(#h-ice-ja)"/>
+<rect class="f-card" x="786" y="248" width="202" height="66" rx="16"/>
+<text class="f-t f-mid" x="887" y="275">公表済みの</text>
+<text class="f-t f-mid" x="887" y="297">弱点</text>
 </svg>

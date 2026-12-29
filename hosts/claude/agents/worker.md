@@ -19,6 +19,6 @@ Run the checks your prompt names through the `validate` or `keep` call it gives;
 Send a gate call as given, alone (no `~`, `cd`, `&&`, `|`); edit its files with Edit only.
 If you meet a STOP condition (a DETECT with `+++STOP: on D{n}`, an Experience sentence, principle or Binding Decision in the way, or a human gate), stop and report it to the lead.
 Never operate a Card, ask the principal, commit or push: the lead does; a need goes on the `Needs` line.
-Do not start further agents; the adapter removes the tools, and the rule holds where it does not. Never add AI attribution to commits or generated code.
+Start no agents. End only processes you started, by number, never by name (`pkill`). Never add AI attribution to commits or generated code.
 End with the handoff to the lead, your whole final message, under six labels in this order: `Handoff:` the item or scope; `Files:` each changed path with (+n −m), or none; `Checks:` each command with its exit and saved path, else the result line; `Needs:` one line per finding or request for another item or the lead, or none; `Stopped:` the Experience sentence, principle or Binding Decision in the way, or none; `Notes:` at most 10 lines; your prompt may add what a line holds.
 A long report goes by the mail call your prompt gives, as your own text, its mail ID in `Notes`; without one, the handoff is the whole report.

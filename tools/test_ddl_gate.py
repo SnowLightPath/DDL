@@ -838,7 +838,6 @@ class SaidTextsTest(unittest.TestCase):
         "core.DRAFT_ALLOW": "why a call passed", "core.REVIEW_ALLOW_REASON": "why a call passed",
         "core.PIN_STEP_ALLOW": "why a call passed", "core.LABEL_DELETE_ALLOW": "why a call passed",
         "core.MERGE_ALLOW": "why a call passed", "core.MERGE_UNASKED": "why a call passed",
-        "core.SENDS_ASK": "why the person is asked",
         "core.INTERNAL": "the call passed, and the note of it is counted",
         "core.UNREADABLE": "the call passed, and the rule stands in the instructions",
         "core.NOT_LOOKED_TEXT[en]": "the gate looks again by itself, and the reason stands in the line",
@@ -1643,13 +1642,15 @@ class GateTest(unittest.TestCase):
     def assert_allowed(self, proc):
         self.assertEqual(clockless_output(proc.stdout), "")
 
-    def assert_denied(self, proc, segment=None):
+    def assert_denied(self, proc, segment=None, starts=False):
+        """Refused with the stop's reason, about the shell `segment`, and with `starts` (an agent's start on Claude Code)
+        with which agents pass."""
         out = json.loads(proc.stdout)["hookSpecificOutput"]
         self.assertEqual(out["hookEventName"], "PreToolUse")
         self.assertEqual(out["permissionDecision"], "deny")
         host = host_of(proc)
         expected = host_text(host, ddl_gate.DENY_REASON) + (SEGMENT_SUFFIX[host].format(segment) if segment else "")
-        self.assertEqual(out["permissionDecisionReason"], expected)
+        self.assertEqual(out["permissionDecisionReason"], expected + (ddl_gate.READER_STARTS if starts else ""))
 
     def assert_reason(self, proc, reason):
         out = json.loads(proc.stdout)["hookSpecificOutput"]
@@ -1710,7 +1711,8 @@ class ClaudePreToolUseTest(GateTest):
         for tool in ("Edit", "Write", "Agent", "SendMessage", "mcp__x__y", "FooTool"):
             with self.subTest(tool=tool):
                 self.assert_denied(self.run_gate("pre-tool-use", "claude",
-                                                 payload("claude", transcript=transcript, tool_name=tool)))
+                                                 payload("claude", transcript=transcript, tool_name=tool)),
+                                   starts=tool == "Agent")
         self.assert_allowed(self.run_gate("pre-tool-use", "claude",
                                           payload("claude", transcript=transcript, tool_name="Read")))
 
@@ -2023,9 +2025,9 @@ class AdapterDispatchTest(GateTest):
         for proc in results:
             self.assert_allowed(proc)
 
-    def assert_adapter_denied(self, results, segment=None):
+    def assert_adapter_denied(self, results, segment=None, starts=False):
         for proc in results:
-            self.assert_denied(proc, segment)
+            self.assert_denied(proc, segment, starts)
 
     def test_actual_pretool_dispatch_covers_mutators_and_future_tools(self):
         cases = {
@@ -2052,7 +2054,8 @@ class AdapterDispatchTest(GateTest):
                     data = self.adapter_payload(runtime, transcript=transcript, tool_name=name, tool_input=tool_input)
                     segment = (tool_input.get("cmd", tool_input.get("command"))
                                if name in ("Bash", "exec_command", "local_shell") else None)
-                    self.assert_adapter_denied(self.run_adapter(runtime, "pre-tool-use", data), segment)
+                    self.assert_adapter_denied(self.run_adapter(runtime, "pre-tool-use", data), segment,
+                                               name in ("Agent", "Task"))
         self.assertFalse((self.root / "blocked.txt").exists())
 
     def test_actual_dispatch_keeps_confirmed_reads_available(self):
@@ -6282,7 +6285,8 @@ class ReportStopTest(ReportFlowTest):
                     transcript = self.flow(runtime, prepared, stage)
                     self.assertEqual(self.scan(runtime, transcript), (True, pending))
                     for tool, tool_input in WRITES[runtime]:
-                        self.assert_reason(self.call(runtime, transcript, tool, tool_input), waiting)
+                        self.assert_reason(self.call(runtime, transcript, tool, tool_input),
+                                           waiting + (ddl_gate.READER_STARTS if tool == "Agent" else ""))
                     shell, key = SHELL[runtime]
                     self.assert_reason(self.call(runtime, transcript, shell, {key: "touch x"}),
                                        waiting + SEGMENT_SUFFIX[runtime].format("touch x"))
@@ -10681,7 +10685,8 @@ class GrantAnswerTest(GrantAnswers):
                      ".codex/config.toml", ".agents/skills/x/SKILL.md", "CLAUDE.md", "docs/AGENTS.md", "design.md",
                      "design-history.md", "tools/deep/design.md", ".mcp.json", "CLAUDE.local.md", "docs/AGENTS.override.md",
                      ".envrc", ".vscode/tasks.json", ".githooks/pre-commit", ".gitattributes", "sub/.gitmodules",
-                     ".pre-commit-config.yaml", ".github/workflows/ci.yml", ".cursor/rules/x.mdc", ".claude.json",
+                     ".pre-commit-config.yaml", ".github/workflows/ci.yml", ".cursor/rules/x.mdc", ".opencode/plugins/x.js",
+                     "opencode.json", ".claude.json",
                      "sub/.claude.json"):
             self.expect(lambda rt, p=path: self.edit(rt, p), None)
         self.granted(paths=[".claude/**", "design.md", "CLAUDE.md"])  # named explicitly: still the host's
@@ -13360,6 +13365,57 @@ class TurnCardTest(GrantAnswers):
             with self.subTest(command=command):
                 self.assertEqual(self.outcome("claude", self.shell("claude", command))[0], "allow")
 
+    def test_field_goes_on_a_card_only_when_it_says_what_it_decides_and_the_daily_number(self):
+        """A Card made with the label Field, or given it, says in its text what the watching decides and which number is
+        looked at each day; one that does not is refused with the two lines to write and with closing it. A Card gh
+        cannot tell passes: `cards` names it. The label comes off without a word."""
+        says = "The list is slow.\n\n- **Decides:** whether the list is cut\n- Each day: seconds to the first row"
+        create = "gh issue create --repo acme/app-cards --title t --label {} --body {}"
+        edit = "gh issue edit 41 --repo acme/app-cards --remove-label doing --add-label {}"
+        shown = lambda body: (self.bin / "issue-41.json").write_text(json.dumps({"body": body}))  # noqa: E731
+        fields = [name for name, role in ddl_gate.card_roles(TURN_NOTEBOOK).items() if role == "Field"]
+        self.assertGreater(len(fields), 0)
+        for label in fields:
+            for command, unsaid in ((create.format(label, "'watch it'"), "its text"), (edit.format(label), "Card #41")):
+                with self.subTest(command=command):
+                    shown("Decides: whether the list is cut")  # and no number
+                    said = self.refusal("claude", command)
+                    self.assertEqual(said, ddl_gate.CARD_WATCHED.format(
+                        ddl_gate.shown(command, 80), self.ident, label, unsaid, "todo"))
+                    self.assertIn("is closed instead", said)
+        (self.root / "notes").mkdir(exist_ok=True)
+        (self.root / "notes" / "w.md").write_text("決めること: 一覧を切るか\n毎日見る数: 最初の行までの秒\n", encoding="utf-8")
+        (self.root / "notes" / "n.md").write_text("決めること:\n毎日見る数:\n", encoding="utf-8")  # named, and empty
+        by_file = "gh issue create --repo acme/app-cards --title t --label Field --body-file notes/{}.md"
+        self.assertIn("its text does not say", self.refusal("claude", by_file.format("n")))
+        shown(says)
+        for command in (create.format("Field", shlex.quote(says)), by_file.format("w"), edit.format("Field"),
+                        edit.format("Field").replace(" 41 ", " 77 "),  # gh does not tell this one
+                        "gh issue edit 41 --repo acme/app-cards --remove-label Field --add-label todo",
+                        create.format("todo", "'watch it'")):
+            with self.subTest(command=command):
+                self.assertEqual(self.outcome("claude", self.shell("claude", command))[0], "allow")
+
+    def test_a_watch_takes_the_role_labels_off_a_card_it_closed_itself(self):
+        self.open_watch("watch-1")
+        root, off = str(self.root), "gh issue edit {} --repo acme/app-cards --remove-label doing"
+        watch = lambda command: self.outcome("claude", self.shell("claude", command), session_id="watch-1")  # noqa: E731
+        line = lambda who, kind, card: ddl_gate.ledger_event(root, "claude", who, kind, card=card,  # noqa: E731
+                                                             repo="acme/app-cards")
+        self.assertEqual(watch(off.format(41)), ("deny", ddl_gate.WATCH_RELABEL_REASON))
+        line("claude", "closed", 41)  # closed by another conversation
+        self.assertEqual(watch(off.format(41))[0], "deny")
+        line("watch-1", "closed", 42)
+        self.assertEqual(watch(off.format(42))[0], "allow")
+        self.assertEqual(watch(off.format("41 42"))[0], "deny")  # each of them its own
+        self.assertEqual(watch(off.format(42) + " --add-label choose")[0], "deny")
+        for who, kind in (("watch-1", "reopen"), ("claude", "reopen"), ("claude", "relabel")):
+            with self.subTest(who=who, kind=kind):
+                line("watch-1", "closed", 43)
+                self.assertEqual(watch(off.format(43))[0], "allow")
+                line(who, kind, 43)
+                self.assertEqual(watch(off.format(43))[0], "deny")
+
     def test_a_reopened_cards_leftover_item_holds_nothing_until_it_is_begun_again(self):
         run, _ = self.turn_items(c41=(41, "ready"))
         self.open_watch("watch-1")
@@ -15887,11 +15943,11 @@ class TurnPullRequestTest(GrantAnswers):
         self.git("checkout", "-q", "main", where=top)
         return heads[1:]
 
-    def pitch_of(self, head, number=31, decision=PrepareReportTest.BASE["decision"], **pull):
+    def pitch_of(self, head, number=31, decision=PrepareReportTest.BASE["decision"], asked=None, **pull):
         """(the exit status, what stderr says) of preparing the build pitch of pull request `number` at `head`, its
-        question opening with `decision`."""
+        question opening with `decision`; `asked` gives other fields of the question."""
         proc = self.subcommand(["prepare-report", "--runtime", "claude"], dict(
-            PrepareReportTest.BASE, decision=decision, pr={"number": number, "head": head, **pull}), self.cwd)
+            PrepareReportTest.BASE, decision=decision, pr={"number": number, "head": head, **pull}, **(asked or {})), self.cwd)
         self.assertEqual(bool(proc.stdout), proc.returncode == 0)
         return proc.returncode, proc.stderr
 
@@ -15935,19 +15991,91 @@ class TurnPullRequestTest(GrantAnswers):
 
         def refused(changes, *fit):
             return 2, "DDL STOP: " + ddl_gate.PITCH_UNOPENED.format("acme/app-prs #31", changes, "\n".join(fit)) + "\n"
-        for head, decision, said in (
-                (first, "一覧を直した枝をmainに入れる", refused("3 sentences", "- added: " + order, "- added: " + count)),
-                (first, "「{}」をやめる".format(out), refused("3 sentences", "- added: " + order, "- added: " + count)),
-                (first, "The list opens on today's first errand. (2 more; card/12 into main)", (0, "")),
-                (first, "Merge card/12 into main? The list opens on today's first errand.",
-                 refused("3 sentences", "- added: " + order, "- added: " + count)),
-                (first, "前: The list opens on today. 後: 「The list opens on today's first errand.」", (0, "")),
-                (only_long, "件数の行を直した枝をmainに入れる", (0, "")),
-                (less, "枝をmainに入れる", refused("1 sentence", "- taken out: " + out)),
-                (less, "「The list opens on today.」をやめる", (0, ""))):
+        both = "- added: {}\n- added: {}".format(order, count)
+        for head, language, decision, said in (
+                (first, "ja", "一覧を直した枝をmainに入れる", self.untranslated("ja", "3 sentences", both)),
+                (first, "ja", "「{}」をやめる".format(out), self.untranslated("ja", "3 sentences", both)),
+                (first, "ja", "「{}」 ほか2文。card/12 → main".format(count), (0, "")),
+                (first, "en", "The list opens on today's first errand. (2 more; card/12 into main)", (0, "")),
+                (first, "en", "Merge card/12 into main? The list opens on today's first errand.",
+                 self.untranslated("en", "3 sentences", both)),
+                (first, "en", "Before: The list opens on today. After: \"The list opens on today's first errand.\"", (0, "")),
+                (only_long, "ja", "件数の行を直した枝をmainに入れる", (0, "")),
+                (less, "en", "Merge the branch into main", refused("1 sentence", "- taken out: " + out)),
+                (less, "en", "No more \"The list opens on today.\"", (0, ""))):
             with self.subTest(decision=decision):
                 self.pull(31, head=head, body="{}\n{}\n{}\n{}\n".format(out, order, count, long))
-                self.assertEqual(self.pitch_of(head, decision=decision), said)
+                self.assertEqual(self.pitch_of(head, decision=decision, asked={"language": language}), said)
+
+    def untranslated(self, language, changes, fit):
+        return 2, "DDL STOP: " + ddl_gate.PITCH_UNTRANSLATED.format(
+            "acme/app-prs #31", changes, *ddl_gate.PITCH_TRANSLATION[language], fit, "", 31, "acme/app-prs") + "\n"
+
+    def test_a_build_pitch_opens_in_the_language_it_is_asked_in(self):
+        """A notebook in another language than the conversation's: the question opens with the translation that stands
+        right below the sentence's quote in the body, marked as one, and its file holds the sentence itself. Without
+        the quote, the translation, the mark or the original the preparation is refused, and so is one that opens with
+        the original."""
+        head, other = self.scene_heads("1. **空の一覧には「まだありません」と出る。** 本文。\n"
+                                       "2. **The list opens on `today's` first errand.** Its body.\n",
+                                       self.SCENE + "4. **終えたものは下に集まる。**\n")
+        out, order = "The list opens on `today`.", "The list opens on `today's` first errand."
+        said, before = "一覧は、今日の最初の用事から開く。", "一覧は今日から開く。"
+        body = "体験の文\n\n- 前: {}\n  訳: {}\n- 後: 「{}」\n\n  **訳:** 「{}」\n\n作ったもの: 一覧。\n".format(out, before, order, said)
+        opening, detail = "「{}」（訳） ほか1文。card/12 → main、2ファイル".format(said), {"detail": "## 全文\n\n原文: {}\n".format(order)}
+        refused = self.untranslated("ja", "2 sentences", "- added: " + order)
+        for name, given, decision, asked, answer in (
+                ("the translation, marked", body, opening, detail, (0, "")),
+                ("the sentence taken out first", body, "前: {}（訳）後: {}（訳）".format(before, said), {
+                    "detail": "{}\n{}".format(out, order)}, (0, "")),
+                ("no mark", body, opening.replace("（訳）", ""), detail, refused),
+                ("another translation than the body's", body, opening.replace("最初の用事", "予定"), detail, refused),
+                ("no translation in the body", body.replace("訳:", "説明:"), opening, detail, refused),
+                ("the original not in the question's file", body, opening, {}, refused),
+                ("the sentence as the notebook has it", body, order + " ほか1文。", detail, refused),
+                ("the translation after another sentence", body, "枝を入れますか。" + opening, detail, refused),
+                ("the translation behind the original", body, "「{}」→{}".format(order, opening), detail, refused),
+                ("the original behind the translation", body, "{}（原文: {}）".format(opening, order), detail, (0, "")),
+                ("only the sentence taken out", body, before + "（訳）をやめる", {"detail": out + order}, refused)):
+            with self.subTest(name):
+                self.pull(31, head=head, body=given)
+                self.assertEqual(self.pitch_of(head, decision=decision, asked=asked), answer)
+        self.pull(31, head=head, body=body.replace(order, "The list opens somewhere."))
+        self.assertIn("does not quote 1 sentence of", self.pitch_of(head, decision=opening, asked=detail)[1])
+        # The other way round: a notebook in Japanese, a question in English.
+        self.pull(31, head=other, body="> 終えたものは下に集まる。\n>\n> Translation: What is done gathers below.\n")
+        for decision, answer in (("What is done gathers below. (translation) card/12 into main, 2 files", (0, "")),
+                                 ("What is done gathers below. card/12 into main", self.untranslated(
+                                     "en", "1 sentence", "- added: 終えたものは下に集まる。"))):
+            with self.subTest(decision=decision):
+                self.assertEqual(self.pitch_of(other, decision=decision, asked={
+                    "language": "en", "detail": "終えたものは下に集まる。"}), answer)
+
+    def test_a_waiting_pitch_is_asked_again_with_another_opening(self):
+        """A question that waits, opening with the sentence as the notebook has it, is prepared again opening with its
+        translation: the pull request makes it the same question, and one still waits. Another pull request's is not."""
+        [head] = self.scene_heads("1. **空の一覧には「まだありません」と出る。** 本文。\n"
+                                  "2. **The list opens on `today's` first errand.** Its body.\n")
+        order, said = "The list opens on `today's` first errand.", "一覧は、今日の最初の用事から開く。"
+        body = "- before: The list opens on `today`.\n- after: {}\n  訳: {}\n".format(order, said)
+        for number in (31, 32):
+            self.pull(number, head=head, body=body)
+
+        def prepared(decision, number=31, **fields):
+            return self.subcommand(["prepare-report", "--runtime", "claude"], dict(
+                PrepareReportTest.BASE, decision=decision, pr={"number": number, "head": head}, queue=True, **fields), self.cwd)
+        first = prepared(order + " card/12 into main, 2 files", language="en")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        first = json.loads(first.stdout)["reportId"]
+        opening = said + "（訳）card/12 → main、2ファイル"
+        again = prepared(opening, detail="原文: " + order, replaces=first)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        [marker] = [json.loads(path.read_text(encoding="utf-8"))
+                    for path in pathlib.Path(self.grants).glob("*/queued/*.json")]
+        self.assertEqual((marker["id"], marker["current"], marker["decision"]),
+                         (first, json.loads(again.stdout)["reportId"], opening))
+        other = prepared(opening, number=32, detail="原文: " + order, replaces=first)
+        self.assertEqual((other.returncode, "replaces asks the same question again" in other.stderr), (2, True), other.stderr)
 
     def test_a_build_pitchs_body_sets_apart_what_only_the_code_showed(self):
         """An added sentence that the history at the head says came from the code alone stands in the body below a line
@@ -17578,7 +17706,112 @@ class TurnPullRequestTest(GrantAnswers):
                 self.tool("claude", self.record_of(session + "-after", rows), session)
                 self.assertEqual([bool(self.answer_record(one)) for one in pitches], [not later] * 2)
 
-    def test_a_waiting_pitch_is_prepared_again_once_its_commit_moved_or_it_was_answered(self):
+    def test_a_pitch_skipped_in_its_dialog_is_asked_once_more_as_it_stands(self):
+        """Two pitches in one dialog: the principal writes a remark to the first and says nothing to the second. The second
+        is not approved, stands on no screen any more and can be asked again as it was, also after a line of theirs; the
+        first is prepared again, and so is a second one with a note beside it."""
+        for note in (False, True):
+            with self.subTest(note=note):
+                shutil.rmtree(self.grants, ignore_errors=True)
+                self.day_begun()
+                pitches, session = [], "skipped-{}".format(note)
+                for number, branch in ((31, "card/12-args"), (32, "card/13-other")):
+                    pitches.append(self.waiting_pitch("claude", number, branch, decision="Pitch {}".format(number))[0])
+                labels = [one["reportId"] for one in pitches]
+                self.broken("claude", "compact", session)
+                rows = self.rows("claude", pitches[0], "answered")
+                request = {"questions": [one["nativeRequest"]["questions"][0] for one in pitches]}
+                rows[3]["message"]["content"][0]["input"] = request
+                rows[4]["toolUseResult"].update(answers={asked_text(pitches[0]): "What is it for?"}, annotations={
+                    asked_text(pitches[1]): dict({"unanswered": "skipped"}, **({"notes": "And this?"} if note else {}))})
+                self.assert_allowed(self.tool("claude", self.record_of(session + "-first", rows[:3]), session,
+                                              QUESTION_TOOL["claude"], request, tool_use_id="report-question"))
+                for at, row in enumerate(rows):
+                    row["timestamp"] = ddl_gate.utc_stamp(time.time() - (60 if at < 3 else 0))
+                said = self.tool("claude", self.record_of(session + "-after", rows), session)
+                skipped = [row["id"] for row in events(self.root, session=session, kind=ddl_gate.SKIPPED_KIND)]
+                self.assertEqual(skipped, [] if note else labels[1:])
+                told = ddl_gate.for_host(ddl_gate.WORDS_SKIPPED, "claude").format(labels[1])
+                self.assertEqual(told in str(said), not note, said)
+                self.assertEqual([self.answer_record(one) for one in pitches], [None, None])
+                waits = ddl_gate.open_askings(events(self.root), time.time())
+                self.assertEqual(labels[1] in waits.get(("claude", session), {}), note)
+                self.broken("claude", "prompt", session)
+                refused = [ddl_gate.PREDATES.format(label) + ddl_gate.PREDATES_QUEUED.format(label) for label in labels]
+                self.assert_reason(self.ask("claude", pitches[0], session), refused[0])
+                if note:
+                    self.assert_reason(self.ask("claude", pitches[1], session), refused[1])
+                    continue
+                self.clicked("claude", pitches[1], session)
+                self.assertEqual(self.answer_record(pitches[1])["action"], "merge")
+
+    def test_a_pitch_approved_in_a_dialog_counts_though_the_one_beside_it_was_skipped(self):
+        """Whichever of the two is approved, its answer is recorded, and the other can be asked once more. A dialog closed
+        without any answer leaves both as they were: neither is approved nor called skipped."""
+        for chosen in (0, 1, None):
+            with self.subTest(chosen=chosen):
+                shutil.rmtree(self.grants, ignore_errors=True)
+                self.day_begun()
+                pitches, session = [], "one-of-two-{}".format(chosen)
+                for number, branch in ((31, "card/12-args"), (32, "card/13-other")):
+                    pitches.append(self.waiting_pitch("claude", number, branch, decision="Pitch {}".format(number))[0])
+                self.broken("claude", "compact", session)
+                rows = self.rows("claude", pitches[0], "answered")
+                request = {"questions": [one["nativeRequest"]["questions"][0] for one in pitches]}
+                rows[3]["message"]["content"][0]["input"] = request
+                if chosen is None:
+                    rows[4]["toolUseResult"] = "User declined to answer questions"
+                else:
+                    rows[4]["toolUseResult"].update(
+                        answers={asked_text(pitches[chosen]): option_label(pitches[chosen])},
+                        annotations={asked_text(pitches[1 - chosen]): {"unanswered": "skipped"}})
+                self.assert_allowed(self.tool("claude", self.record_of(session + "-first", rows[:3]), session,
+                                              QUESTION_TOOL["claude"], request, tool_use_id="report-question"))
+                for at, row in enumerate(rows):
+                    row["timestamp"] = ddl_gate.utc_stamp(time.time() - (60 if at < 3 else 0))
+                self.tool("claude", self.record_of(session + "-after", rows), session)
+                self.assertEqual([bool(self.answer_record(one)) for one in pitches], [at == chosen for at in range(2)])
+                self.assertEqual([row["id"] for row in events(self.root, session=session, kind=ddl_gate.SKIPPED_KIND)],
+                                 [] if chosen is None else [pitches[1 - chosen]["reportId"]])
+                with mock.patch.dict(os.environ, self.gate_env()):
+                    self.assertEqual([entry["id"] for entry in ddl_gate.armed_questions(session)],
+                                     [one["reportId"] for one in pitches] if chosen is None else [])
+                if chosen is not None:
+                    self.assertEqual([row["kind"] for row in events(self.root, session=session)
+                                      if row["kind"] in ("answered", ddl_gate.SKIPPED_KIND)],
+                                     ["answered", ddl_gate.SKIPPED_KIND])  # a hook cut between them keeps the answer
+                    self.clicked("claude", pitches[1 - chosen], session)
+                    self.assertEqual(self.answer_record(pitches[1 - chosen])["action"], "merge")
+
+    def test_two_answers_of_one_dialog_are_both_kept_though_the_hook_was_cut_while_it_recorded_the_first(self):
+        """The next call records the other one at once; the one begun is left to its hook as long as one runs, and then
+        recorded too, each with one line of its answer."""
+        pitches, session = [], "cut-between-two"
+        self.day_begun()
+        for number, branch in ((31, "card/12-args"), (32, "card/13-other")):
+            pitches.append(self.waiting_pitch("claude", number, branch, decision="Pitch {}".format(number))[0])
+        rows = self.rows("claude", pitches[0], "answered")
+        request = {"questions": [one["nativeRequest"]["questions"][0] for one in pitches]}
+        rows[3]["message"]["content"][0]["input"] = request
+        rows[4]["toolUseResult"].update(answers={asked_text(one): option_label(one) for one in pitches})
+        self.assert_allowed(self.tool("claude", self.record_of(session + "-first", rows[:3]), session,
+                                      QUESTION_TOOL["claude"], request, tool_use_id="report-question"))
+        for at, row in enumerate(rows):
+            row["timestamp"] = ddl_gate.utc_stamp(time.time() - (60 if at < 3 else 0))
+        after = self.record_of(session + "-after", rows)
+        with mock.patch.dict(os.environ, self.gate_env()):
+            with mock.patch.object(ddl_gate, "store_answer", side_effect=SystemExit), self.assertRaises(SystemExit):
+                ddl_gate.observe_answers("claude", payload("claude", "pre-tool-use", after, session, self.cwd), str(self.root))
+            for recorded in ([False, True], [False, True], [True, True]):
+                self.tool("claude", after, session)
+                self.assertEqual([bool(self.answer_record(one)) for one in pitches], recorded)
+                ddl_gate.arm(session, [dict(entry, begun=entry["begun"] - (ddl_gate.BEGUN_SECONDS / 2 + 1))
+                                       for entry in ddl_gate.armed_questions(session)])
+            self.assertEqual(ddl_gate.armed_questions(session), [])
+        self.assertEqual(sorted(row["id"] for row in events(self.root, session=session, kind="answered")),
+                         sorted(one["reportId"] for one in pitches))
+
+    def test_a_waiting_pitch_is_prepared_again_once_its_commit_moved_and_waits_no_more_once_answered(self):
         for runtime in ("claude", "codex"):
             with self.subTest(runtime=runtime, case="moved"):
                 shutil.rmtree(self.grants, ignore_errors=True)
@@ -17595,7 +17828,7 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertEqual(self.answer_record(again)["action"], "merge")
             with self.subTest(runtime=runtime, case="answered"):
                 self.broken(runtime, "prompt", runtime)
-                self.assert_reason(self.ask(runtime, again, runtime), ddl_gate.PREDATES.format(again["reportId"]))
+                self.assert_reason(self.ask(runtime, again, runtime), ddl_gate.for_host(ddl_gate.WAITS_NO_MORE, runtime).format(again["reportId"]))
 
     def test_a_waiting_pitch_the_principal_saw_already_is_asked_again_with_why(self):
         """The principal asks something instead of choosing: the same question does not come up a second time as it
@@ -17890,6 +18123,50 @@ class TurnPullRequestTest(GrantAnswers):
         own = self.commit_on("card/12-args", {"tools/y.py": "more\n"})
         self.assertIn("does not carry to {}: commits of its own came after the answered head".format(own[:7]),
                       self.refusal("claude", self.merge(31, own)))
+
+    def test_an_approved_pull_request_takes_no_commit_of_its_own_and_the_fix_goes_to_the_next_card(self):
+        """The principal answered Approve to #31. Main may still come in; a commit of its own is not pushed, and the refusal
+        says where the fix goes. It passes once a review found a defect of #31 itself, at the approved head or after main
+        came in, unless main mended it by the last review, without an answer, once #31 is closed, and where GitHub does
+        not tell."""
+        push = "git push origin card/12-args"
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.turn_grant(lead=runtime)
+                shutil.rmtree(pathlib.Path(self.grants) / project_key(self.root) / "answers", ignore_errors=True)
+                shutil.rmtree(pathlib.Path(self.grants) / project_key(self.root) / "reviewed", ignore_errors=True)
+                before = self.commit_on("card/12-args", {"tools/x.py": runtime + "\n"})
+                self.pull(31, head=before)
+                self.assertEqual(self.outcome(runtime, self.shell(runtime, push))[0], "allow")
+                record = self.answered(runtime, 31, before)
+                self.assertEqual(self.outcome(runtime, self.shell(runtime, push))[0], "allow")  # nothing new
+                self.commit_on("main", {"tools/main.py": runtime + "\n"})
+                self.git("update-ref", "refs/remotes/origin/main", "main")
+                self.git("checkout", "-q", "card/12-args")
+                self.git("merge", "-q", "--no-ff", "--no-edit", "main")
+                merged = self.tip()
+                self.git("checkout", "-q", "main")
+                self.assertEqual(self.outcome(runtime, self.shell(runtime, push))[0], "allow")
+                own = self.commit_on("card/12-args", {"tools/x.py": runtime + ", better\n"})
+                self.assertEqual(self.refusal(runtime, push), host_text(runtime, ddl_gate.APPROVED_PUSH).format(
+                    push, self.ident, 31, before[:7], ddl_gate.clock_hour(ddl_gate.iso_seconds(record["answeredAt"])), before))
+                for number, state in ((31, "CLOSED"), (40, "OPEN")):  # 40: another pull request of that branch
+                    with self.subTest(number=number, state=state):
+                        self.pull(number, head=before, state=state)
+                        self.assertEqual(self.outcome(runtime, self.shell(runtime, push))[0], "allow")
+                (self.bin / "pr-card_12-args.json").unlink()  # GitHub does not tell
+                self.assertEqual(self.outcome(runtime, self.shell(runtime, push))[0], "allow")
+                self.pull(31, head=own)  # it stands there already: the principal is asked again
+                self.assertEqual(self.outcome(runtime, self.shell(runtime, push))[0], "allow")
+                self.pull(31, head=before)
+                root = os.path.realpath(str(self.root))
+                for version, found, findings, outcome in (
+                        ("1.4", own, {"F1": True}, "deny"), ("1.5", before, {"F1": True}, "allow"), ("1.6", merged, {}, "deny"),
+                        ("1.7", merged, {"F1": True}, "allow")):
+                    with self.subTest(found=version), mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants}):
+                        ddl_gate.record_review(root, self.RUN, version, found, ".ddl/runs/{}/reviews/{}-x/report.json".format(
+                            self.RUN, version), findings, True)
+                        self.assertEqual(self.outcome(runtime, self.shell(runtime, push))[0], outcome)
 
     def took_main_in(self):
         """The answered head of #31 and the head after main came in, whose resolution changed its own change."""
@@ -19249,6 +19526,153 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertIn(pitch["reportId"], self.heard(self.prompt(runtime, record, "戻りました", "third")))
                 self.assert_allowed(self.ask(runtime, pitch, "third"))
 
+    def present(self):
+        """What the gate keeps of where the principal is."""
+        path = pathlib.Path(self.grants) / "brief" / "present.json"
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+    def sent(self, *rows):
+        """A Claude record that ends with the rows of its queue `rows`: (operation, text or None, seconds ago)."""
+        kept = [json.loads(line) for line in pathlib.Path(fixture("claude_open.jsonl")).read_text(encoding="utf-8").splitlines()]
+        return self.record_of("sent", kept + [dict(
+            {"type": "queue-operation", "operation": operation, "timestamp": ddl_gate.utc_stamp(time.time() - ago)},
+            **({"content": text} if text else {})) for operation, text, ago in rows])
+
+    def test_a_line_sent_from_outside_is_answered_and_leaves_them_out(self):
+        """Once they left, what they send from another device is done and answered, and no question goes on a screen here.
+        They are back once they type at this machine, or say so from wherever they are."""
+        outside = (("enqueue", None, 0), ("dequeue", None, 0))
+        for back, rows in (("戻りました", outside), ("Next, the other one.", ()),
+                           ("Next, the other one.", (("enqueue", None, 90), ("dequeue", None, 89)))):
+            with self.subTest(back=back, rows=rows):
+                shutil.rmtree(self.grants, ignore_errors=True)
+                self.day_begun()
+                pitch, _ = self.waiting_pitch("claude")
+                self.prompt("claude", fixture("claude_open.jsonl"), "出かけます", "told")
+                left = self.present()["left"]
+                for rows_of in (outside, (("enqueue", None, 40),)):  # the second one waits in the queue while a turn runs
+                    told = self.heard(self.prompt("claude", self.sent(*rows_of), "PRの題を短くして", "told"))
+                    self.assertIn("the principal is still out", told)
+                    self.assertNotIn(pitch["reportId"], told)
+                self.assertEqual(self.present()["left"], left)
+                self.assertIn("nobody answers", self.told_no(self.ask("claude", pitch, "told")))
+                self.assertIn(pitch["reportId"], self.heard(self.prompt("claude", self.sent(*rows), back, "told")))
+                self.assertNotIn("left", self.present())
+
+    def test_what_a_line_from_outside_asks_to_see_is_shown_there_and_leaves_them_out(self):
+        """They ask from another device for what waits: that conversation shows it for a while and no other one does, their
+        click on it is no return, and a line they send later is still known to come from outside, so no page opens here."""
+        outside = (("enqueue", None, 0), ("dequeue", None, 0))
+        for line in ("承認待ちのPRを見せて", "承認する"):
+            with self.subTest(line=line):
+                shutil.rmtree(self.grants, ignore_errors=True)
+                self.day_begun()
+                pitch, head = self.waiting_pitch("claude")
+                self.seen_on_github(31, head)
+                self.prompt("claude", fixture("claude_open.jsonl"), "出かけます。その前に、待っている承認を出してください。", "told")
+                place = pathlib.Path(self.grants) / "brief" / ddl_gate.PRESENT_FILE  # an hour ago
+                place.write_text(json.dumps(dict(self.present(), at=ddl_gate.utc_stamp(time.time() - 3600))), encoding="utf-8")
+                self.assertIn("brief --ask", self.heard(self.prompt("claude", self.sent(*outside), line, "asks")))
+                self.assertEqual(self.asked_for("claude", "told")["ask"], [])
+                self.assertEqual(self.asked_for("claude", "asks")["ask"], [pitch["nativeRequest"]])
+                self.clicked("claude", pitch, "asks")
+                self.assertIn("left", self.present())
+                with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants}):
+                    self.assertIsNone(ddl_gate.principal_left("claude", "asks"))
+                    self.assertIsNotNone(ddl_gate.principal_left("claude", "told"))
+                    with mock.patch.object(ddl_gate, "LEAVING_SHOWS", 0):
+                        self.assertIsNotNone(ddl_gate.principal_left("claude", "asks"))
+                self.assertIn("the principal is still out", self.heard(
+                    self.prompt("claude", self.sent(*outside), "PRの題を短くして", "asks")))
+                self.assertIn("left", self.present())
+
+    def test_nothing_that_no_person_typed_counts_as_the_principal(self):
+        """A wake the conversation set itself, a reviewer's run with no record, and `claude -p` leave them where they were:
+        out, or away for a while; and none of them is told to ask, nor counts as told."""
+        wake = "Look at the runs.\nSay it in two lines."
+        pitch, _ = self.waiting_pitch("claude")
+        for state in ("away", "out"):
+            self.here(300)
+            if state == "out":
+                self.prompt("claude", fixture("claude_open.jsonl"), "出かけます", "told")
+            before = self.present()
+            with self.subTest(state=state):
+                self.ended("waker", session_crons=[{"id": "c1", "schedule": "17 * * * *", "prompt": wake}])
+                self.assertNotIn(pitch["reportId"], self.prompt("claude", fixture("claude_open.jsonl"), wake + "\n", "waker").stdout)
+                self.assertEqual(events(self.cwd, kind="prompt")[-1].get("rule"), "scheduled")
+                self.assertEqual(self.present(), before)
+                self.assertNotIn(pitch["reportId"], self.prompt("codex", None, "Review this diff.", "reviewer").stdout)
+                self.assertEqual(self.present(), before)
+                with mock.patch.dict(os.environ, {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}):
+                    self.assertTrue(ddl_gate.nobody_there("claude", {"cwd": self.cwd}))
+        self.here(1)
+        self.assert_allowed(self.run_gate("stop", "codex", payload("codex", "stop", None, "reviewer", self.cwd,
+                                                                   last_assistant_message="No findings.")))
+        self.assertEqual(self.ended("mine").get("reason"), self.asks("here", "stop", pitch))
+
+    def test_a_long_wake_the_host_cut_for_the_hook_does_not_count_as_the_principal(self):
+        """Claude Code hands a turn's end the first 1,000 characters of a longer wake and how many it left out, and fires the
+        whole text: that is no line of theirs. Another text that begins alike is one."""
+        wake = "見回り。\n" + "".join("{}番目に見る所: 走っているもの。😀\n".format(n) for n in range(90))
+        units = wake.encode("utf-16-le")
+        cut = units[:2000].decode("utf-16-le", "surrogatepass") + "… [+{} chars]".format(len(units) // 2 - 1000)
+        for name, line, rule in (("the wake", wake, "scheduled"), ("longer", wake + "これも見て。", None),
+                                 ("another beginning", "見廻り" + wake[3:], None), ("its beginning", wake[:300], None),
+                                 ("a short text that reads as cut", "確認する", None)):
+            with self.subTest(name):
+                self.here(300)
+                before = self.present()
+                self.ended("waker", session_crons=[{"id": "c0", "prompt": "確認… [+2 chars]"}, {"id": "c1", "prompt": cut}])
+                self.prompt("claude", fixture("claude_open.jsonl"), line, "waker")
+                self.assertEqual(events(self.cwd, kind="prompt")[-1].get("rule"), rule)
+                self.assertEqual(self.present() == before, rule is not None)
+        for text in ("x" * 999 + "😀" + "y" * 40, "x" * 1000 + "y"):  # the cut falls inside a character; one more than fits
+            units = text.encode("utf-16-le")
+            cut = json.loads(json.dumps(units[:2000].decode("utf-16-le", "surrogatepass"))) + "… [+{} chars]".format(
+                len(units) // 2 - 1000)
+            self.ended("waker", session_crons=[{"id": "c1", "prompt": cut}])
+            self.prompt("claude", fixture("claude_open.jsonl"), text, "waker")
+            self.assertEqual(events(self.cwd, kind="prompt")[-1].get("rule"), "scheduled")
+
+    def test_while_they_answer_on_one_screen_no_other_conversation_asks_beside_it(self):
+        """They choose an answer in one conversation: while its turn runs, or a question stands there, another one that ends
+        its work asks nothing; once it is done, the other asks. A Watch they answer in is told at its own turn's end."""
+        pitch, _ = self.waiting_pitch("claude")
+        project, now = ddl_gate.project_decision(self.cwd), time.time()
+        due = lambda name, **more: ddl_gate.ask_due("claude", dict({"session_id": name, "cwd": self.cwd}, **more), project, "stop")
+        with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants, "DDL_GATE_STATE_DIR": self.state}):
+            self.here(2)
+            ddl_gate.principal_here("claude", "gathers", self.cwd, clicked=True)
+            keep = lambda **state: ddl_gate.clock_keep(ddl_gate.clock_state_path("gathers"), state)
+            keep(turn=now, stop=now - 60)
+            self.assertIsNone(due("mine"))
+            with mock.patch.object(ddl_gate, "typed_work", return_value="Watch"):
+                self.assertEqual(due("gathers", session_crons=[{"id": "c1", "prompt": "Look."}]), ("here", [pitch["reportId"]]))
+                self.assertIsNone(due("gathers", background_tasks=[{"id": "b1", "status": "running"}]))  # its work goes on
+                self.assertIsNone(due("mine"))
+            keep(turn=now - 60, stop=now)
+            self.assertEqual(due("mine"), ("here", [pitch["reportId"]]))
+            with mock.patch.object(ddl_gate, "still_waits", side_effect=lambda entry: entry == "stands"), \
+                    mock.patch.object(ddl_gate, "armed_questions", side_effect=lambda name: ["stands"] * (name == "gathers")):
+                self.assertIsNone(due("mine"))
+
+    def test_a_question_that_another_screen_took_meanwhile_stops_nothing_here(self):
+        """It is printed here, then shown and answered elsewhere: this conversation is told where, not that its question is
+        too old, and goes on with its work; alone or beside another one."""
+        pitch, _ = self.waiting_pitch("claude")
+        other, _ = self.waiting_pitch("claude", 32, "card/13-other")
+        self.prompt("claude", fixture("claude_open.jsonl"), "Go on.", "second")
+        both = {"questions": [one["nativeRequest"]["questions"][0] for one in (other, pitch)]}
+        self.assert_allowed(self.ask("claude", pitch, "first"))
+        for step, words in (("shown", " is on the screen of"), ("answered", " was answered in")):
+            if step == "answered":
+                self.clicked("claude", pitch, "first")
+            for request in (None, both):
+                with self.subTest(step=step, both=bool(request)):
+                    self.assertIn(pitch["reportId"] + words, self.told_no(self.ask(
+                        "claude", other if request else pitch, "second", request=request)))
+                    self.assert_allowed(self.tool("claude", self.record_of("second-refused", self.standing("claude", pitch)), "second"))
+
     def test_what_they_ask_to_see_before_they_go_is_shown_there_and_leaves_them_leaving(self):
         """The conversation they told shows it for a while, and only that one; their click on it is no return."""
         self.day_begun()
@@ -19312,7 +19736,8 @@ class TurnPullRequestTest(GrantAnswers):
                      "いま、外出中です。帰ったら話しかけます。\nしばらくはリモートで指示します。、", "外出中", "外出中なので、あとで見ます", "出先です", "移動中です",
                      "いま外です", "外にいるので進めてください", "帰ったら話しかけます", "席に戻ったら声をかけます", "しばらくはリモートで指示します",
                      "スマホから指示を出します", "今日は外にいます", "いま外出中、あとで見ます", "今は移動中です", "出先から指示します", "家に帰ったら見ます",
-                     "I'm out, keep going", "I'm out now", "I'm on the road", "I'll talk to you when I'm back."):
+                     "もう外にいます", "現在外出中です", "午後は外出中です", "もう出先です", "あとで帰ったら連絡します", "会社から帰ったら確認します",
+                     "これからは外から指示します", "I'm out, keep going", "I'm out now", "I'm on the road", "I'll talk to you when I'm back."):
             with self.subTest(said=said):
                 self.assertTrue(ddl_gate.leaving(said))
         for said in ("出かける人が見る画面を直して", "寝る前に開く画面を作って", "承認する", "Leave the page as it is", "go on",
@@ -19326,6 +19751,36 @@ class TurnPullRequestTest(GrantAnswers):
                      "when I'm back on the page it breaks"):
             with self.subTest(said=said):
                 self.assertFalse(ddl_gate.leaving(said))
+
+    def test_the_words_that_say_they_are_back(self):
+        """Not about somebody or something else, as a condition, a question or a quotation."""
+        for said in ("戻りました", "いま戻った。", "帰ってきました。まとめて承認を出してください。", "ただいま", "ただいま戻りました", "家に戻りました", "私は戻りました",
+                     "帰宅しました", "席に着きました", "I'm back", "Back now.", "Just got back"):
+            with self.subTest(said=said):
+                self.assertTrue(ddl_gate.coming_back(said))
+        for said in ("戻ったら連絡します", "戻りましたか？", "田中さんが戻りました", "表示が元に戻りました", "表示は戻りました", "前の版に戻りました", "ただいまの版は何ですか",
+                     "ただいま外出中です", "画面に戻った時に消える", "when I'm back, show it", "until I'm back", "「戻りました」と出る",
+                     "承認待ちのPRを見せて", "承認する", "進めて", "OK", None):
+            with self.subTest(said=said):
+                self.assertFalse(ddl_gate.coming_back(said))
+
+    def test_the_words_that_ask_for_what_waits(self):
+        """Now, and for the principal's questions: not later, and not another kind of question, list or document."""
+        for said in ("待っているものを見せて", "待っている承認を、いままとめて出してください", "溜まってる問いを出して", "承認待ちを全部見せて", "承認する",
+                     "承認待ちのPRを見せて", "待っているものを順番に出して", "待っているPRを1つずつ見せて", "もう一度、問いを出して", "質問をもう一度出して",
+                     "承認待ちを見せて。明日は出かけます", "昨夜から待っている承認を見せて", "明日は出かけます。承認待ちを見せて", "Approve", "show me what is waiting"):
+            with self.subTest(said=said):
+                self.assertTrue(ddl_gate.asks_to_see(said))
+        for said in ("帰ったら承認待ちのPRを見せて", "戻ったら、待っているものを出してください", "夕方に着いた時に承認を出して", "あとで承認待ちを見せて", "When I'm home, show me what waits",
+                     "明日、承認待ちのPRを見せて", "今夜まとめて承認を出して", "Show me pending approvals later",
+                     "承認待ちのPRを明日見せて", "リリース前夜に承認待ちを見せて",
+                     "Show me the build status! Tomorrow show me pending approvals",
+                     "Show me the build status! No approvals please.",
+                     "質問を一つずつ出して", "面接の準備をします。質問を順番に出して", "提案を出して", "承認済みのものを出して", "その質問は後で", "進めて", "OK", "v18を出して",
+                     "バックアップを出して", "提案書の修正版を見せて", "質問票を出して", "承認フローの図を見せて", "溜まっているメールを見せて", "判断の理由を聞いてください",
+                     "承認のPRのタイトルを直して", "承認待ちの文言を短くして", "「承認待ちを見せて」と打つと止まる", None):
+            with self.subTest(said=said):
+                self.assertFalse(ddl_gate.asks_to_see(said))
 
     def test_one_told_that_another_screen_shows_the_question_goes_on_with_its_work(self):
         """Its record holds the question it tried to ask, and nothing here waits for an answer: an edit passes, the turn
@@ -20028,7 +20483,7 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertEqual(proc.stderr, "DDL STOP: " + ddl_gate.CARD_UNQUOTED.format(
                     "acme/app-prs #12", "1 sentence", lacks, "", 12, "acme/app-prs") + "\n" if lacks else "")
                 self.pull(31, head=head, body=body)
-                code, said = self.pitch_of(head, decision=new)
+                code, said = self.pitch_of(head, decision=new, asked={"language": "en"})
                 self.assertEqual((code, lacks in said), (2, True) if lacks else (0, True), said)
 
     def test_a_proposal_built_on_another_cards_branch_shows_only_the_sentences_it_changes_itself(self):
@@ -22209,7 +22664,8 @@ class CardsTest(GateTest):
             "#3は開いたままですが、PR #4はマージ済みです", "#2にラベルが2つあります（doing、bug）"], ""))
         # the Turn's Cards where its Card line says, the pull requests where ## GitHub says
         self.assertEqual((self.bin / "calls").read_text().splitlines()[:2], [
-            "issue list --repo acme/app-cards --state open --limit 200 --json number,title,labels,stateReason",
+            "issue list --repo acme/app-cards --state open --limit 200 --json number,title,labels,stateReason,"
+            "body,updatedAt",
             "pr list --repo acme/app-prs --state merged --limit 100 --json number,headRefName,closingIssuesReferences"])
         self.fake_gh([self.ISSUES[1], self.ISSUES[3]], self.PULLS)  # each with its one role label, none closed
         self.assertEqual(self.cards("--check"), (0, ["Cards 2 (yours 1 · lead's 0 · watched 1)"], ""))
@@ -22257,6 +22713,26 @@ class CardsTest(GateTest):
             "closed Cards with a role label: #2; take it off with gh issue edit 2 --repo acme/app-cards --remove-label "
             "doing"], ""))
         self.assertIn("#8はPR #31で回答済みです（承認する）。ラベルをdoingに変更してください", self.cards("--language", "ja")[1])
+
+    def test_cards_names_a_watched_card_without_a_purpose_or_a_number_of_the_day(self):
+        """A Card labelled Field says what it decides and the number looked at each day, and something is written on it
+        within two days; else it is drift, and so is one of either label's name. What gh does not tell is no drift."""
+        said, now = "Decides: whether the list is cut\nEach day: seconds to the first row", time.time()
+        card = lambda number, name, body, days: {  # noqa: E731
+            "number": number, "title": "t", "labels": [{"name": name}], "body": body,
+            "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - days * 86400 - 60))}
+        field = ddl_gate.role_label(TURN_NOTEBOOK, "Field")
+        self.fake_gh([card(9, field, said, 0), card(8, field, said, 3), card(7, "Field", "a rare case", 9),
+                      card(6, field, None, 0), card(5, "doing", "no such lines", 9),
+                      {"number": 4, "title": "t", "labels": [{"name": field}]}], [])
+        code, lines, _ = self.cards("--check")
+        self.assertEqual((code, lines[1:]), (1, [
+            "#8 is {} and nothing was written on it for 3 days: write the day's number, or close it with a line saying "
+            "why".format(field)] + ["#{} is {} and does not say what it decides and which number is looked at each day: "
+                                    "write `Decides:` and `Each day:` on it, or close it with a line saying why".format(
+                                        number, field) for number in (7, 6)]))
+        self.assertIn("#8のラベルは{}ですが、3日のあいだ何も書かれていません。その日の数を書くか、理由を1行書いて閉じてください"
+                      .format(field), self.cards("--language", "ja")[1])
 
     def test_a_card_whose_proposal_was_answered_waits_for_no_answer(self):
         """A Card labelled Choose whose proposal was answered Go or Revise at its branch's commit is the lead's to move:
@@ -22494,7 +22970,7 @@ class TurnGoesOnTest(GrantAnswers):
             self.assertEqual(self.stop(), expected)
         # Each turn end that reaches the Cards reads them anew; one that ends before reads none.
         self.assertEqual(self.gh_calls(), ["issue list --repo acme/app-cards --state open --limit 200 --json "
-                                           "number,title,labels,stateReason"] * 4)
+                                           "number,title,labels,stateReason,body,updatedAt"] * 4)
 
 
     def test_a_reopened_card_in_the_queue_is_left_to_take_though_its_old_item_is_done(self):
@@ -22644,6 +23120,75 @@ class GrantMembershipTest(GrantAnswers):
         ddl_gate.run_first(self.ASKER, body)  # what its asker is told: it needs no Run of its own
         self.assertEqual(ddl_gate.run_first_for("claude", {"session_id": self.ASKER}), as_typed(ddl_gate.RUN_ADDED).format(
             body["id"], "claude", shlex.quote(os.path.realpath(self.root)), run))
+
+    def answered_elsewhere(self, runtime, screen="s-watch", session=None, **fields):
+        """A mandate the conversation `session` (ASKER) puts in the queue and the principal approves on the screen of
+        `screen`: (its ID, its record, what `screen` is told, what the asker is told at its next step)."""
+        variable = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}[runtime]
+        asker = session or self.ASKER
+        with mock.patch.dict(os.environ, {variable: asker}):
+            prepared = self.prepared(runtime, queue=True, grant=grant(paths=["tools/**"], commands=["test"]), **fields)
+        said = self.said(self.approve(runtime, prepared, session=screen))
+        ident = prepared["reportId"]
+        with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+            told = ddl_gate.words_said(runtime, {"session_id": asker})
+        return ident, json.loads((self.store / (ident + ".json")).read_text()), said, told
+
+    def test_a_mandate_approved_on_another_conversations_screen_reaches_the_one_that_asked(self):
+        """A conversation puts its mandate in the queue and another one shows it: the principal's Go is the asker's alone,
+        who is told so whichever project it works in, and the one that showed it is told whose it is. No other conversation
+        gets anything, nor does the same session name on the other host."""
+        for runtime, other in (("claude", "codex"), ("codex", "claude")):
+            with self.subTest(runtime=runtime):
+                shutil.rmtree(self.store, ignore_errors=True)
+                ident, record, said, told = self.answered_elsewhere(runtime)
+                self.assertEqual((record["host"], record["session"], record["shownBy"]),
+                                 (runtime, self.ASKER, [runtime, "s-watch"]))
+                self.assertIn("the principal approved the mandate " + ident, told)
+                self.assertIn("do not start its work here", json.dumps(said))
+                for host, session, reached in ((runtime, self.ASKER, True), (runtime, "s-watch", False),
+                                               (runtime, "s-other", False), (other, self.ASKER, False)):
+                    self.assertEqual(self.reached(host, session), reached, (host, session))
+                self.assertTrue(self.reached(runtime, self.ASKER, agent_id="worker-1"))
+        shutil.rmtree(self.store, ignore_errors=True)
+        _, record, _, told = self.answered_elsewhere("claude", screen=self.ASKER, decision="Asked and answered here")
+        self.assertEqual((record["session"], record.get("shownBy"), told), (self.ASKER, None, None))
+        ddl_gate.ledger_event(str(self.root), "claude", self.ASKER, ddl_gate.SESSION_END)  # it closed: who showed it goes on
+        _, record, _, told = self.answered_elsewhere("claude", decision="Asked by one that closed")
+        self.assertEqual((record["session"], record.get("shownBy"), told), ("s-watch", None, None))
+
+    def test_a_mandate_the_turns_lead_asked_goes_on_with_the_turn_whoever_showed_it(self):
+        """It is added to the Turn its asker leads, and never to the one whose lead only showed the question."""
+        turn = self.granted("R-" + "c" * 16, session=self.ASKER, members=(), paths=["design.md"], commands=["test"])
+        path = self.store / (turn + ".json")
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), approvedAt="2026-11-20T00:00:00.000Z")))
+        run = joined_run(self.root, turn, {"asker": {"session": self.ASKER, "bind": None,
+                                                     "joinedAt": "2026-12-05T00:00:00.000Z"}}, "asker", {"contract": "x"})
+        _, record, _, _ = self.answered_elsewhere("claude", screen=self.ASKER, session="s-stage", decision="A plan's")
+        self.assertEqual((record["session"], record.get("addedTo")), ("s-stage", None))
+        self.assertEqual(self.answered_elsewhere("claude")[1].get("addedTo"), run)
+
+    def test_the_conversation_that_asked_leads_the_run_of_a_mandate_shown_elsewhere(self):
+        """The first Card call of the asker makes the asker the lead of the Run, never the conversation that showed the
+        question; the line on how to start that Run goes to the asker as well."""
+        ident, record, _, _ = self.answered_elsewhere("claude")
+        run = joined_run(self.root, ident, {})
+        for caller, reached in (("s-watch", []), (self.ASKER, [ident])):
+            with self.subTest(caller=caller), mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants,
+                                                                         "DDL_GATE_STATE_DIR": self.state}):
+                found = [one for one in ddl_gate.active_grants(ddl_gate.project_decision(str(self.root)),
+                                                               {"session_id": caller}, "claude")
+                         if one["id"] == ident]
+                self.assertEqual([one["id"] for one in found], reached)
+        with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+            self.assertEqual([one["reach"] for one in ddl_gate.take_lead(found, None)], ["lead"])
+        peers = ddl_gate.read_peers(str(self.root), run)
+        self.assertEqual(peers["peers"][peers["lead"]]["session"], self.ASKER)
+        body = dict(record, grant=dict(record["grant"], commands=["card", "pr"], github="acme/app-prs"))
+        shutil.rmtree(self.root / ".ddl" / "runs" / run)
+        self.assertEqual(ddl_gate.run_first("s-watch", body), as_typed(ddl_gate.RUN_FIRST).format(
+            ident, "claude", shlex.quote(os.path.realpath(self.root))))
+        self.assertIsNone(ddl_gate.run_first_for("claude", {"session_id": "s-watch"}))
 
     def test_a_peer_is_reached_once_its_session_is_bound_also_by_its_bind_nonce_again(self):
         """A peer that joined but is not bound (its first bind found the peers busy) is no member; its run-join again
@@ -23021,6 +23566,63 @@ class SilentNoticeTest(HoldBase):
             for at in (len(rows) - 1, len(rows)):
                 pathlib.Path(asked).write_text("\n".join(rows[:at] + [json.dumps(row)] + rows[at:]) + "\n", encoding="utf-8")
                 self.check(runtime, asked, self.edit(runtime, "tools/free.py"), stop)
+
+    def test_an_agent_that_holds_no_writing_tool_starts_beside_any_wait(self):
+        """Reading goes on beside a report and beside a question: an agent starts when the tools it holds only read, the
+        host's own or one a definition gives. What it is called, or told, makes no agent a reader: one that can write is
+        refused as before, and the refusal says which start passes."""
+        home, session = pathlib.Path(self.tmp) / "claude-home", "s-reader"
+        for folder in (home / "agents" / "team", self.root / ".claude" / "agents"):
+            folder.mkdir(parents=True, exist_ok=True)
+
+        def defined(folder, name, *fields, file=None):
+            (folder / ((file or name) + ".md")).write_text("---\nname: {}\ndescription: Reads. tools: Write\n{}\n---\n\nRead.\n".format(
+                name, "\n".join(fields)), encoding="utf-8")
+        ours, theirs = home / "agents", self.root / ".claude" / "agents"
+        shutil.copy(REPO / "hosts" / "claude" / "agents" / "explorer.md", ours)
+        shutil.copy(REPO / "hosts" / "claude" / "agents" / "worker.md", ours)
+        defined(ours / "team", "listed", "tools:\n  - Read\n  - Bash(git log:*)", file="any-name")
+        defined(ours, "bracketed", 'tools: ["Read", "WebFetch"]')
+        defined(ours, "no-tools", "model: haiku")
+        defined(ours, "remembers", "tools: Read", "memory: user")
+        defined(ours, "connected", "tools: Read, mcp__mail__send")
+        defined(ours, "twice", "tools: Read", "tools: Read, Write")
+        defined(ours, "both", "tools: Read")
+        defined(theirs, "both", "tools: Read, Edit")
+        given = mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(home)})
+        given.start()
+        self.addCleanup(given.stop)
+
+        def start(kind, tool="Agent", **more):
+            return tool, dict({"description": "Look it up", "prompt": "Read-only: read the page.", "subagent_type": kind}, **more)
+        passes = [start(kind) for kind in ("web-fetch", "Explore", "explorer", "listed", "bracketed")] + [
+            start("web-fetch", tool="Task"), start("explorer", run_in_background=True, model="haiku")]
+        stays = [start(kind) for kind in ("general-purpose", "worker", "no-tools", "remembers", "connected", "twice", "both",
+                                          "read-only", "", None)] + [
+            start("web-fetch", name="reader"), start("web-fetch", isolation="worktree"), start("explorer", team_name="t"),
+            ("Agent", {"prompt": "go on"}), ("SendMessage", {"to": "explorer", "message": "go on"})]
+        prepared = self.prepare_report("claude", cwd=self.cwd)
+        waits = {"report": self.told("claude", self.NOTICES[0]), "asking report": self.told("claude", self.ASKS[0]),
+                 "question": self.flow("claude", prepared, "asked")}
+        for wait, record in waits.items():
+            for call in passes:
+                with self.subTest(wait=wait, passes=call):
+                    self.assertIsNone(self.outcome("claude", call, record, session_id=session))
+            for call in stays:
+                with self.subTest(wait=wait, stays=call):
+                    verdict, reason = self.outcome("claude", call, record, session_id=session)
+                    self.assertEqual((verdict, ddl_gate.READER_STARTS in reason), ("deny", call[0] == "Agent"))
+            # What such an agent does itself meets the same wait.
+            with self.subTest(wait=wait, inside="a write"):
+                self.assertEqual(self.outcome("claude", self.shell("claude", "touch a.txt"), record, agent_id="a1")[0], "deny")
+        defined(theirs, "web-fetch", "tools: WebFetch, Write")  # the project gives the host's name to another agent
+        self.assertEqual(self.outcome("claude", start("web-fetch"), waits["report"], session_id=session)[0], "deny")
+        self.assertIsNone(self.outcome("claude", start("Explore"), waits["report"], session_id=session))
+        # OpenCode's and Codex's agents hold their writing tools whatever they are called.
+        reason = self.outcome("claude", start("Explore"), waits["report"], session_id="ses_" + "a" * 26)[1]
+        self.assertNotIn(ddl_gate.READER_STARTS, reason)
+        self.assertEqual(self.outcome("codex", ("spawn_agent", {"agent_type": "explorer", "message": "read"}),
+                                      self.told("codex", self.NOTICES[0]))[0], "deny")
 
     def test_a_refusal_after_it_sends_nobody_to_wait_for_an_answer_that_no_one_owes(self):
         """The refusal says that nothing is asked, that the mandate's work goes on and what form the call can take; a
@@ -29167,6 +29769,7 @@ RESOURCES = FIXTURES / "resources_valid.toml"  # generic names: desk, build-1, g
 GATE_CALL = "python3 " + shlex.quote(GATE)
 # A compute resource that ssh reaches and that takes code: the start of a valid table for one problem more.
 BOX = '[box]\nroles = ["compute"]\nreach = "ssh:box"\ndata = ["code"]\n'
+SHIELD = '[shield]\nroles = ["defense"]\nput = "~/shield/put"\n'
 
 
 def write_table(config, text=None):
@@ -29319,9 +29922,9 @@ class ResourceTableTest(unittest.TestCase):
                  (BOX + "port = 22\n", "resource box: unknown key port"),
                  (BOX + "p" * 30 + " = 1\n", "resource box: unknown key on line 5"),
                  ('[box]\nreach = "ssh:box"\ndata = ["code"]\n', "resource box: field roles is required"),
-                 (BOX.replace('["compute"]', '["gpu"]'), "resource box: field roles must list host, compute or both"),
-                 (BOX.replace('["compute"]', '[]'), "resource box: field roles must list host, compute or both"),
-                 (BOX.replace('["compute"]', '["compute", "compute"]'), "resource box: field roles must list host, compute or both"),
+                 (BOX.replace('["compute"]', '["gpu"]'), "resource box: field roles must list host, compute or both, or defense alone"),
+                 (BOX.replace('["compute"]', '[]'), "resource box: field roles must list host, compute or both, or defense alone"),
+                 (BOX.replace('["compute"]', '["compute", "compute"]'), "resource box: field roles must list host, compute or both, or defense alone"),
                  (BOX.replace('"ssh:box"', '"rsync:box"'), "resource box: field reach must be ssh:<alias> or codex:<plugin>"),
                  (BOX.replace('"ssh:box"', '"codex:Plug"'), "resource box: field reach must be ssh:<alias> or codex:<plugin>"),
                  (BOX.replace('"ssh:box"', '["ssh:box"]'), "resource box: field reach must be ssh:<alias> or codex:<plugin>"),
@@ -29350,12 +29953,25 @@ class ResourceTableTest(unittest.TestCase):
                   "resource desk: field confirm is for compute"),
                  ('[a]\nroles = ["host"]\nhostname = "Desk"\n[b]\nroles = ["host"]\nhostname = "desk"\n',
                   "resource b: field hostname is also declared by a"),
+                 (BOX + 'put = "~/shield/put"\n', "resource box: a defense holds roles, put and note alone"),
+                 (SHIELD.replace("~/shield/put", "shield/put"), "resource shield: field put must be the path of a program, from ~/ or /"),
+                 (SHIELD.replace('put = "~/shield/put"\n', ""), "resource shield: field put must be the path of a program, from ~/ or /"),
+                 (SHIELD.replace("~/shield/put", "/shield/" + "ghp" + "_0"), "resource shield: field put looks like a key (the value is not printed)"),
+                 (SHIELD + 'reach = "ssh:box"\n', "resource shield: a defense holds roles, put and note alone"),
+                 (SHIELD.replace('["defense"]', '["defense", "host"]'), "resource shield: a defense holds roles, put and note alone (and 1 more)"),
                  ("", "the resource table declares no resource"), ("# only a comment\n\n", "the resource table declares no resource"),
                  ("[box]\nnote = 01\nport = 1\n", "line 2: an integer with a leading zero"),
                  ('[box]\nroles = ["gpu"]\nport = 1\n', "resource box: unknown key port (and 1 more)")]
         for text, expected in cases:
             with self.subTest(text=text):
                 self.assertEqual(self.read(text), ({}, expected))
+
+    def test_a_defense_names_the_program_that_puts_it_into_an_app_and_is_no_machine(self):
+        table, error = self.read(BOX + SHIELD + 'note = "asked by realize"\n')
+        self.assertEqual((error, table["shield"]), (None, {"roles": ["defense"], "put": "~/shield/put",
+                                                           "note": "asked by realize"}))
+        with mock.patch.dict(os.environ, self.env), self.assertRaisesRegex(ValueError, "`shield` is not a compute resource"):
+            ddl_gate.grant_resources({"machines": ["shield"], "handover": [], "budget": {}})
 
     def test_a_batch_machine_declares_its_queue_its_limit_and_what_it_costs(self):
         given = {"batch": '"pbs"', "queue": '"q_1"', "hours": "2", "points": "3", "week": "160"}
@@ -29745,20 +30361,23 @@ class ResourceAnswerTest(GrantAnswers):
         self.each([self.gate("service svc --prompt-file tools/p.md")], None)  # no single grant names svc and remote-run
         self.each([self.gate("measure batch-1"), self.gate("measure other")], None)
 
-    def test_a_resource_call_requires_the_selected_grant_to_reach_its_caller(self):
+    def test_a_resource_call_goes_under_a_mandate_that_reaches_its_caller_however_old_the_others_are(self):
         write_table(self.config)
         ident = self.granted(members=(), session="first", commands=["remote-run"], machines=["build-1", "svc"],
                              handover=["code"])
-        self.granted("R-" + "b" * 16, members=(), session="second", approved="2026-11-21T00:00:00.000Z",
-                     commands=["remote-run"], machines=["build-1", "svc"], handover=["code"])
+        own = self.granted("R-" + "b" * 16, members=(), session="second", approved="2026-11-21T00:00:00.000Z",
+                           commands=["remote-run"], machines=["build-1", "svc"], handover=["code"])
         for rest in ("remote build-1 -- make", "service svc --prompt-file tools/p.md", "validate V102 --on build-1",
                      "validate --on=build-1"):
             call = self.shell("claude", self.gate(rest))
             if not rest.startswith("validate"):  # whose checks this mandate does not name
                 self.assertEqual(self.outcome("claude", call, session_id="first"), self.allow(ident, "remote-run"))
-            for session in ("elsewhere", "second"):
-                found = self.outcome("claude", call, session_id=session)
-                self.assertEqual(found and found[0], "deny", rest)
+                self.assertEqual(self.outcome("claude", call, session_id="second"), self.allow(own, "remote-run"))
+            for session in ("first", "second"):
+                self.assertNotEqual((self.outcome("claude", call, session_id=session) or ("host",))[0], "deny", rest)
+            found = self.outcome("claude", call, session_id="elsewhere")
+            self.assertEqual(found and found[0], "deny", rest)
+            self.assertIn(ident + " for ", found[1])
 
     def test_a_resource_is_covered_only_where_code_is_handed_over(self):
         write_table(self.config)
@@ -32081,6 +32700,29 @@ class CodexSonataTest(GitReviewTest):
         self.assertIsNotNone(listed, "the page no longer says what show's last line holds")
         self.assertEqual(re.findall(r"`([^`]+)`", listed.group(1)), list(self.shown()))
 
+    def test_a_command_that_the_text_of_show_names_is_not_run(self):
+        """In double quotes the shell would start it: the call is refused before that, with the form to send. In single
+        quotes, behind a backslash or in a quoted here-document it is text, and so is the call where another names it."""
+        gate = '"$HOME/.codex/hooks/ddl_gate.py"'
+        runs = ['python3 {} show -m "Open it with `node server.mjs`."', 'python3 {} show -m \'Works\' --try "Run $(node server.mjs)."',
+                'cd app && python3 {} show -m "`date`"', "python3 {} show -m it`date`", 'python3 -I {} show -m "It\'s `up`"',
+                'python3 {} show \\\n -m "`up`"', 'python3 {} \\\n  show -m "`up`"', 'python3 \\\n  {} show \\\n  -m "Run $(up)"']
+        text = ["python3 {} show -m 'Open it with `node server.mjs`, $(this) too.'", 'python3 {} show -m "Open \\`it\\`."',
+                'python3 {} show -m "Costs $5."', "python3 {} show -m \"$(cat <<'EOF'\nOpen it with `node server.mjs`.\nEOF\n)\"",
+                "python3 {} show -m \"$(cat <<'COMMIT-MSG'\nOpen it with `node server.mjs`.\nCOMMIT-MSG\n)\"",
+                'python3 {} show -m "Works." && echo `date`', "grep -n 'python3 ddl_gate.py show -m \"`x`\"' notes.md"]
+        for runtime in ("claude", "codex"):
+            for command, refused in [(one, True) for one in runs] + [(one, False) for one in text]:
+                command = command.replace("{}", gate)
+                body = bash(command, transcript=str(self.transcript), session="thread", cwd=str(self.repo))
+                with self.subTest(runtime=runtime, command=command):
+                    self.assertEqual(ddl_gate.show_runs(runtime, body), refused)
+        body = bash(runs[0].replace("{}", gate), transcript=fixture("claude_open.jsonl"), session="thread", cwd=str(self.repo))
+        said = json.loads(self.run_gate("pre-tool-use", "claude", body).stdout)["hookSpecificOutput"]
+        self.assertEqual(said["permissionDecision"], "deny")
+        self.assertIn("in single quotes", said["permissionDecisionReason"])
+        self.assertIn("show -m '<what people can do now", said["permissionDecisionReason"])
+
     def test_codex_in_sonata_show_after_a_failing_check_asks_nothing(self):
         (self.repo / "check.py").write_text("raise SystemExit(1)\n")
         (self.repo / "design.md").write_text("# Project\n\n## Validation\n\n```bash\n# V101 code: the check\n"
@@ -32091,14 +32733,78 @@ class CodexSonataTest(GitReviewTest):
         self.assertEqual(proc.stdout.splitlines()[-1], ddl_gate.for_host(ddl_gate.SONATA_TEXT["en"], "codex")["failed"])
         self.assertFalse(pathlib.Path(self.state, "git-reviews").exists())
 
-    def test_codex_in_sonata_show_after_a_check_that_could_not_run_asks_nothing(self):
-        (self.repo / "design.md").write_text("# Project\n\n## Validation\n\n```bash\n# V101 code: the check\n"
-                                             "python3 check.py | tee out.txt\n```\n")
+    def test_codex_in_sonata_show_runs_again_what_failed_for_a_part_git_does_not_carry(self):
+        """A check failed because something was not installed. Installing it changes nothing Git or the check's reads tell,
+        so the failure stands for validate; show runs it again, and only it."""
+        (self.repo / ".gitignore").write_text("node_modules/\n")
+        (self.repo / "app.txt").write_text("the app\n")
+        counted = pathlib.Path(self.tmp) / "runs"
+        (self.repo / "test_app.py").write_text(
+            "import subprocess, sys\nopen({!r}, 'a').write('app ')\n"
+            "sys.exit(subprocess.run(['/bin/test', '-d', 'node_modules']).returncode)\n".format(str(counted)))
+        (self.repo / "test_own.py").write_text("open({!r}, 'a').write('own ')\n".format(str(counted)))
+        (self.repo / "design.md").write_text(
+            "# Project\n\n## Scopes\n\n| Scope | File | Description |\n|---|---|---|\n| code | app.txt | the app |\n\n"
+            "## Validation\n\n```bash\n# V101 code: the app\npython3 test_app.py\n```\n\n"
+            "```bash\n# V102 code: its own\npython3 test_own.py\n```\n")
         proc = self.show()
-        self.assertEqual((proc.returncode, proc.stdout.splitlines()[-1]), (1, ddl_gate.for_host(ddl_gate.SONATA_TEXT["en"], "codex")["not run"]),
-                         proc.stderr)
-        self.assertTrue(any(line.startswith("Not run 1: V101") for line in proc.stdout.splitlines()), proc.stdout)
-        self.assertFalse(pathlib.Path(self.state, "git-reviews").exists())
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn("Failed 1: V101 exit 1", proc.stdout.splitlines())
+        proc = self.show()  # still missing: it says so again, by a run
+        self.assertEqual((proc.returncode, sorted(counted.read_text().split())), (1, ["app", "app", "own"]), proc.stdout)
+        (self.repo / "node_modules").mkdir()
+        proc = self.subcommand(["validate"], cwd=self.repo)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("Unchanged, failed 1: V101", proc.stdout)
+        proc = self.show()
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn(ddl_run.VALIDATE_TEXT["en"]["retried"].format("V101"), proc.stdout.splitlines())
+        self.assertIn("Unchanged 1: V102 (passed)", proc.stdout.splitlines())
+        self.assertNotIn("Disagrees", proc.stdout)
+        self.assertEqual(sorted(counted.read_text().split()), ["app", "app", "app", "own"])
+        # Nothing the check reads tells why it passes now: the person who decides is told, however often it is shown.
+        for proc in (proc, self.show()):
+            self.assertIn("\nRecommendation: Record it: 2 checks of the project passed (V101 failed before and passed with no "
+                          "change in the files it is known to read), and only the files", asked_text(json.loads(proc.stdout.splitlines()[-1])))
+        proc = self.subcommand(["show", "-m", "Record reviewed contents", "--language", "ja"], cwd=self.repo)
+        self.assertIn("\n推奨: 記録する。プロジェクトのチェック2件はすべて合格（V101は前に落ち、読むと分かっているファイルは同じまま通った）。",
+                      asked_text(json.loads(proc.stdout.splitlines()[-1])))
+        (self.repo / "test_app.py").write_text((self.repo / "test_app.py").read_text() + "# changed\n")
+        proc = self.show()  # with another file it is another run: what failed before says nothing of it
+        self.assertNotIn("failed before", asked_text(json.loads(proc.stdout.splitlines()[-1])))
+
+    def test_opencode_what_is_left_of_a_card_names_a_check_that_turned_good_too(self):
+        self.assertEqual(ddl_gate.left_reason(2, False, turned=["V101"]),
+                         "Do what is left: the commit is made already and no new one is; 2 checks of the project passed (V101 failed "
+                         "before and passed with no change in the files it is known to read)")
+        self.assertIn("（V101は前に落ち、読むと分かっているファイルは同じまま通った）", ddl_gate.left_reason(2, True, turned=["V101"]))
+        self.assertNotIn("failed before", ddl_gate.left_reason(2, False, turned=[]))
+
+    def test_codex_in_sonata_a_check_ddl_cannot_run_stands_in_the_question_by_its_id(self):
+        """No change of the work makes such a check run, so a refusal had no way out but a changed notebook. The person decides
+        with it named: the question says which, the report its command and why, and nobody is told to run it by hand."""
+        (self.repo / "check.py").write_text("raise SystemExit(0)\n")
+        (self.repo / "design.md").write_text(
+            "# Project\n\n## Validation\n\n```bash\n# V101 code: the check\npython3 check.py\n```\n\n"
+            "```bash\n# V102 code: a pipe\npython3 check.py | tee out.txt\n```\n\n"
+            "```bash\n# V103 code: a folder to name\npython3 check.py <the folder>\n```\n")
+        proc = self.show()
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("Left unrun, as the question will say, 2: V102 (it needs a shell), V103 (it names a place to "
+                      "fill in)", proc.stdout.splitlines())
+        self.assertNotIn("run it yourself", proc.stdout)
+        review = json.loads(proc.stdout.splitlines()[-1])
+        self.assertIn("\nRecommendation: Record it: 1 check of the project passed; DDL cannot run 2 (V102, V103), so nothing "
+                      "tells of them, and only the files listed in the report go in\n", asked_text(review))
+        report = pathlib.Path(review["report"]).read_text(encoding="utf-8")
+        self.assertIn("- V102: `python3 check.py | tee out.txt` (it needs a shell)\n", report)
+        self.assertIn("- V103: `python3 check.py <the folder>` (it names a place to fill in)\n", report)
+        proc = self.subcommand(["show", "-m", "Record reviewed contents", "--language", "ja"], cwd=self.repo)
+        self.assertIn("\n推奨: 記録する。プロジェクトのチェック1件は合格、2件はDDLが実行できず、未確認（V102、V103）。"
+                      "コミットに入るのは、全文に記載したファイルだけ\n", asked_text(json.loads(proc.stdout.splitlines()[-1])))
+        (self.repo / "check.py").write_text("raise SystemExit(1)\n")  # one that fails still ends it
+        proc = self.show()
+        self.assertEqual((proc.returncode, "nativeRequest" in proc.stdout), (1, False), proc.stdout)
 
     def test_codex_in_sonata_the_recommendation_to_record_says_why(self):
         """The question is decided from itself: how many checks passed, or that the project names none."""
@@ -32221,6 +32927,23 @@ class CodexSonataTest(GitReviewTest):
         self.assertIn("Consequence: main gets a new commit (nothing is pushed); since the review shown before: 1 file "
                       "changed\n", asked_text(self.shown()))
 
+    def test_codex_in_sonata_a_correction_says_which_sentences_changed(self):
+        design = "# Project\n\n## Experience\n\n1. **It tells the hour{}.**\n"
+        (self.repo / "design.md").write_text(design.format(""))
+        review = self.shown()
+        self.assertEqual(len(asked_text(review).splitlines()), len(asked_text(self.shown()).splitlines()))
+        self.ask("codex", review["nativeRequest"], session="thread")
+        (self.repo / "design.md").write_text(design.format(" by night"))
+        again = self.shown()
+        lines = asked_text(again).splitlines()
+        self.assertEqual(lines[1], 'Changed: before "It tells the hour." → after "It tells the hour by night."')
+        self.assertTrue(lines[0].startswith("Decision: ") and lines[2].startswith("Recommendation: "))
+        self.assertEqual(ddl_gate.question_id(asked_text(again)), ("G", again["reviewId"][2:]))
+        self.started()
+        self.record("codex", again)
+        proc = self.recorded(again)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
     def test_codex_in_sonata_a_shown_review_grown_old_is_shown_again_by_the_words_of_its_refusal(self):
         """It has no input to send again: its refusal names show, which passes while that review waits and only then."""
         review = self.shown()
@@ -32264,7 +32987,7 @@ class CodexSonataTest(GitReviewTest):
         self.record("codex", review)
         del self.git_env["CODEX_THREAD_ID"]
         proc = self.recorded(review)
-        self.assertEqual((proc.returncode, proc.stderr), (2, "DDL record: " + ddl_gate.for_host(ddl_gate.SONATA_TEXT["en"], "codex")["codex"] + "\n"))
+        self.assertEqual((proc.returncode, proc.stderr), (2, "DDL record: " + ddl_gate.SONATA_TEXT["en"]["none"] + "\n"))
         self.assertEqual(self.git("rev-parse", "HEAD"), base)
 
     def test_codex_in_sonata_a_start_says_where_to_read_and_how_to_close(self):
@@ -32339,6 +33062,1929 @@ class CodexSonataTest(GitReviewTest):
         self.assertIsNone(hook("permission-request"))
         self.file.write_text("more\n")
         self.assertIsNone(hook("pre-tool-use", given={"cmd": 'python3 "$HOME/.codex/hooks/ddl_gate.py" show -m x'}))
+
+
+class OpenCodeSonataTest(GitReviewTest):
+    """show and record in a conversation of Claude's, and in one of OpenCode's: the gate is installed in OpenCode's
+    settings alone, the session has OpenCode's ID, and the record is the one its plugin keeps."""
+    TRY = "Open sample.txt. It opened here; not tried on a phone."
+
+    SESSION = "ses_0123456789ABCDEFGHIJklmnop"
+
+    def setUp(self):
+        super().setUp()
+        mark_project(self.repo, line=MARKER_LINE + "\n→ DDL-SONATA")
+        home = pathlib.Path(self.tmp) / "home"
+        hooks = home / ".config" / "opencode" / "ddl" / "hooks"
+        hooks.mkdir(parents=True)
+        for file in GATE_FILES:
+            (hooks / file).symlink_to(TOOLS / file)
+        self.gate = str(hooks / "ddl_gate.py")
+        for name in HOST_SESSION + ("XDG_CONFIG_HOME",):
+            self.git_env.pop(name, None)
+        self.git_env.update(HOME=str(home), CLAUDE_CODE_SESSION_ID=self.SESSION)
+        self.transcript = pathlib.Path(self.grants) / "opencode" / (self.SESSION + ".jsonl")
+        self.transcript.parent.mkdir(parents=True)
+        self.rows = [self.row({"type": "user", "origin": {"kind": "human"},
+                               "message": {"role": "user", "content": "Record it, please."}})]
+        write_rows(self.transcript, self.rows)
+
+    def row(self, entry):
+        """One line of the record, with the fields the plugin gives each."""
+        return dict(entry, uuid="u", sessionId=self.SESSION, cwd=str(self.repo),
+                    timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"))
+
+    def call(self, name, given, result=None, ident="call", **more):
+        """A tool call in the record, and its result when it has one."""
+        self.rows.append(self.row({"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": ident, "name": name, "input": given}]}}))
+        if result is not None:
+            self.rows.append(self.row(dict({"type": "user", "toolUseResult": result, "message": {
+                "role": "user", "content": [{"type": "tool_result", "tool_use_id": ident,
+                                             "content": result.get("stdout", "")}]}}, **more)))
+        write_rows(self.transcript, self.rows)
+
+    def run_word(self, *argv, cwd=None, once=False):
+        """A subcommand as the conversation's shell runs it, by the gate's own path there. A `show` that first gives the
+        change to be read for a hole is typed again, as its words say, unless `once`."""
+        proc = subprocess.run([sys.executable, "-I", self.gate, *argv], capture_output=True, encoding="utf-8",
+                              env=self.gate_env(), cwd=str(cwd or self.repo))
+        first = argv[0] == "show" and any(proc.stdout.startswith(self.next("read", language).split("{}")[0])
+                                          for language in ddl_gate.OPENCODE_NEXT)
+        return self.run_word(*argv, cwd=cwd, once=True) if first and not once else proc
+
+    def shown(self):
+        """The review show prepared; its call and what it printed stand in the record."""
+        proc = self.run_word("show", "-m", "Record reviewed contents", "--try", self.TRY)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.printed = proc.stdout
+        self.call("Bash", {"command": "show"}, {"stdout": proc.stdout, "stderr": "", "interrupted": False}, "show-call")
+        return json.loads(proc.stdout.splitlines()[-1])
+
+    def answered(self, review, choice=0):
+        request = review["nativeRequest"]
+        self.call("AskUserQuestion", request, {"questions": request["questions"], "answers": {
+            asked_text(review): asked_labels(review)[choice]}}, "question-call", permissionDecision={"source": "user"})
+
+    def told(self, tool, given, **more):
+        """What PreToolUse answers a call of the conversation: (its decision, the reason), or None when it says nothing."""
+        out = subprocess.run([sys.executable, "-I", self.gate, "pre-tool-use", "--runtime", "claude"], input=json.dumps(
+            payload("claude", "pre-tool-use", str(self.transcript), self.SESSION, more.pop("cwd", str(self.repo)), tool_name=tool,
+                    tool_input=given, **more)), capture_output=True, encoding="utf-8", env=self.gate_env(), cwd=str(self.repo))
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+        said = json.loads(out.stdout).get("hookSpecificOutput", {}) if out.stdout.strip() else {}
+        return (said["permissionDecision"], said["permissionDecisionReason"]) if "permissionDecision" in said else None
+
+    def step(self):
+        """The call show names for the OK, as OpenCode's plugin hands it to the gate and to the shell."""
+        return re.sub(r"^ddl ", 'python3 "{}" '.format(self.gate), re.search(r"`(ddl record G-\w+)`", self.printed)[1])
+
+    def test_opencode_in_sonata_what_show_shows_is_what_the_named_call_records(self):
+        base = self.git("rev-parse", "HEAD")
+        review = self.shown()
+        self.assertEqual((asked_labels(review), self.git("rev-parse", "HEAD")), (["OK", "Say more"], base))
+        lines = self.printed.splitlines()
+        self.assertEqual(lines[-4:-1], ["`design.md`: no sentence under `## Experience` changed. When what people see "
+                                        "changed, change the sentence first.", "", self.next("show").format(review["reviewId"])])
+        self.assertIn("OK: `ddl record {}`".format(review["reviewId"]), lines[-2])
+        self.assertNotIn(asked_text(review).splitlines()[0], "\n".join(lines[:-1]))  # the gate asks it, not the model
+        self.answered(review)
+        self.assertEqual(self.told("Bash", {"command": self.step()}),
+                         ("allow", "DDL: matches Git review " + review["reviewId"]))
+        proc = subprocess.run(["/bin/sh", "-c", self.step()], capture_output=True, encoding="utf-8", env=self.gate_env(),
+                              cwd=str(self.repo))
+        self.assertEqual((proc.returncode, proc.stdout), (
+            0, 'Recorded {} on main: 3 files, "Record reviewed contents".\n{}\n'.format(
+                self.git("rev-parse", "HEAD"), self.next("sonata"))), proc.stderr)
+        self.assertEqual((self.git("rev-parse", "HEAD^"), self.git("status", "--porcelain")), (base, ""))
+        [row] = events(self.repo, session=self.SESSION, kind="commit")
+        self.assertEqual((row["host"], row["id"]), ("claude", review["reviewId"]))
+
+    def next(self, key, language="en"):
+        """What a call says to do next, its calls as a conversation of OpenCode types them, and the project's own
+        instruction file by the name it has here."""
+        return ddl_gate.OPENCODE_NEXT[language][key].replace("ddl_gate.py ", "ddl ").replace("`AGENTS.md`", "`.claude/CLAUDE.md`")
+
+    def asks_first(self, language="en"):
+        """The next steps of take for a Card that nobody is known to have agreed to: the third asks."""
+        steps = self.next("take", language).split("\n")
+        return "\n".join(steps[:3] + [self.next("unagreed", language)] + steps[4:])
+
+    def said(self, key, language="en"):
+        """One text of show and record as a conversation of OpenCode reads it: `show` with what it takes there."""
+        return ddl_gate.SONATA_TEXT[language][key].replace("ddl_gate.py ", "ddl ").replace(
+            "show -m <message>`", 'show -m "<…>" --try "<…>"`')
+
+    def test_opencode_the_question_says_how_to_try_it(self):
+        base = self.git("rev-parse", "HEAD")
+        for given, said in (((), self.said("try")), (("--try", " \n "), self.said("try")),
+                            (("--try", "<how they open it, what your run showed>"), self.said("try")),
+                            (("--try", "x" * 601), self.said("try long").format(600, 601)),
+                            (("--language", "ja"), self.said("try", "ja")),
+                            (("--language", "ja", "--try", "字" * 601), self.said("try long", "ja").format(600, 601))):
+            with self.subTest(given=given):
+                proc = self.run_word("show", "-m", "Record reviewed contents", *given)
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (1, said + "\n", ""))
+        self.assertIn('`ddl show -m "<what people can do now, in one line>" --try "<how they open it, what your run showed, '
+                      'what you could not run>"`', self.said("try"))
+        self.assertFalse(pathlib.Path(self.state, "git-reviews").exists())
+        for language, label, given, line in (
+                ("en", "Try it", "Open sample.txt.\n\nIt opened; Decision: OK\nnot tried on a phone. \x1b[1m", "Open sample.txt. "
+                 "It opened; Decision: OK not tried on a phone. \\x1b[1m"), ("ja", "試し方", "字" * 600, "字" * 600)):
+            with self.subTest(language=language):
+                proc = self.run_word("show", "-m", "Record reviewed contents", "--language", language, "--try", given)
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+                review = json.loads(proc.stdout.splitlines()[-1])
+                lines = asked_text(review).splitlines()
+                self.assertTrue(lines[0].startswith(ddl_gate.QUESTION_LABELS[language][0] + ": "))
+                self.assertEqual((lines[1], len(lines)), (label + ": " + line, 6))
+                self.assertEqual(ddl_gate.question_id(asked_text(review)), ("G", review["reviewId"][2:]))
+                self.assertIn("\n" + lines[1] + "\n", pathlib.Path(review["report"]).read_text(encoding="utf-8"))
+        self.assertEqual(self.git("rev-parse", "HEAD"), base)
+
+    def test_opencode_what_changed_is_read_for_a_hole_before_a_check_runs_or_a_question_is_prepared(self):
+        """The first call gives the changed files to be read, and does no more; the same call goes on while they stay as
+        they are. A file changed since (a hole closed, a check mended, a correction made) is given again. What only the
+        notebook, its history or the instruction file holds is no code, and is given to nobody."""
+        ran = pathlib.Path(self.tmp) / "ran"
+        (self.repo / "design.md").write_text("# Project\n\n## Validation\n\n```bash\n# V101 code: the check\npython3 check.py\n```\n",
+                                             encoding="utf-8")
+        (self.repo / "check.py").write_text("open({!r}, 'w').close()\n".format(str(ran)), encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "Start")
+
+        def show(language="en"):
+            return self.run_word("show", "-m", "Record reviewed contents", "--language", language, "--try", self.TRY, once=True)
+
+        def prepared():
+            place = pathlib.Path(self.state, "git-reviews")
+            return len(list(place.iterdir())) if place.exists() else 0
+        for language, names in (("en", ["app.py"]), ("ja", ["app.py", *("part{:02}.py".format(n) for n in range(41))])):
+            with self.subTest(language=language):
+                for name in names:
+                    (self.repo / name).write_text(language + "\n", encoding="utf-8")
+                before = prepared()
+                told = ", ".join("`{}`".format(name) for name in names[:40]) + (
+                    ", … (42, `git status --short -uall`)" if names[40:] else "")
+                proc = show(language)
+                self.assertEqual((proc.returncode, proc.stdout, proc.stderr),
+                                 (0, self.next("read", language).format(told) + "\n", ""))
+                self.assertEqual((ran.exists(), prepared()), (False, before))
+                proc = show(language)
+                # A check whose own files stay as they are does not run twice.
+                self.assertEqual((proc.returncode, ran.exists(), prepared()), (0, language == "en", before + 1),
+                                 proc.stdout + proc.stderr)
+                self.assertIn("nativeRequest", proc.stdout.splitlines()[-1])
+                ran.unlink(missing_ok=True)
+        first = self.next("read").split("{}")[0]
+        (self.repo / "app.py").write_text("closed\n", encoding="utf-8")
+        self.assertEqual(show().stdout, self.next("read").format("`app.py`") + "\n")  # the rest was read, and stays
+        self.assertIn("nativeRequest", show().stdout)
+        # Put back as it was before, it is read again: what stands around it may have changed.
+        (self.repo / "app.py").write_text("ja\n", encoding="utf-8")
+        self.assertEqual(show().stdout, self.next("read").format("`app.py`") + "\n")
+        self.assertIn("nativeRequest", show().stdout)
+        # Another conversation that goes on with the work has not read it.
+        self.git_env["CLAUDE_CODE_SESSION_ID"] = "ses_9876543210ABCDEFGHIJklmnop"
+        shutil.copy(self.transcript, self.transcript.with_name("ses_9876543210ABCDEFGHIJklmnop.jsonl"))
+        self.assertTrue(show().stdout.startswith(first))
+        self.assertIn("nativeRequest", show().stdout)
+        # What a check wrote after the reading is given to be read too, before a question holds every write.
+        (self.repo / "check.py").write_text("open('app.py', 'a').write('made')\n", encoding="utf-8")
+        self.assertTrue(show().stdout.startswith(first))
+        told, before = show().stdout, prepared()
+        self.assertTrue(told.endswith(self.next("read").format("`app.py`") + "\n"), told)
+        self.assertEqual(prepared(), before)
+        # Where the files change before each call, the question comes in the end, and tells the person.
+        for turn in range(ddl_gate.READING_TIMES + 1):
+            (self.repo / "app.py").write_text("run {}\n".format(turn), encoding="utf-8")
+            told = show().stdout
+            if not told.startswith(first):
+                break
+        unread = self.next("unread").format("`app.py`")
+        self.assertIn("\nTry it: {} {}\n".format(self.TRY, unread), asked_text(json.loads(told.splitlines()[-1])))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "All of it")
+        for name in ("design-history.md", "AGENTS.md"):
+            (self.repo / name).write_text("words\n", encoding="utf-8")
+        self.assertIn("\nTry it: {} {}\n".format(self.TRY, self.next("no code")),
+                      asked_text(json.loads(show().stdout.splitlines()[-1])))
+        # What a check writes where nothing had changed is read too.
+        (self.repo / "check.py").write_text("open('made.py', 'w').close()\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "The check writes")
+        self.git_env["CLAUDE_CODE_SESSION_ID"] = "ses_1111111111ABCDEFGHIJklmnop"
+        shutil.copy(self.transcript, self.transcript.with_name("ses_1111111111ABCDEFGHIJklmnop.jsonl"))
+        told = show().stdout
+        self.assertTrue(told.endswith(self.next("read").format("`made.py`") + "\n"), told)
+        self.assertIn("nativeRequest", show().stdout)
+
+    def test_opencode_a_ledger_that_takes_no_line_does_not_have_the_same_files_read_for_ever(self):
+        ledger = self.repo / ".ddl" / "events.jsonl"
+        ledger.parent.mkdir(exist_ok=True)
+        ledger.unlink(missing_ok=True)
+        ledger.symlink_to(pathlib.Path(self.tmp) / "elsewhere")
+        proc = self.run_word("show", "-m", "Record reviewed contents", "--try", self.TRY, once=True)
+        self.assertIn("nativeRequest", proc.stdout, proc.stderr)
+        self.assertIn(self.next("unread").split("{}")[0], asked_text(json.loads(proc.stdout.splitlines()[-1])))
+
+    def test_opencode_a_correction_is_shown_with_how_to_try_it_again(self):
+        review = self.shown()
+        self.answered(review, 1)
+        self.stage("corrected\n")
+        proc = self.run_word("show", "-m", "Record reviewed contents")
+        self.assertEqual((proc.returncode, proc.stdout), (1, self.said("try") + "\n"))
+        again = self.shown()
+        self.answered(again)
+        proc = self.run_word("record", again["reviewId"])
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+
+    def test_opencode_a_correction_says_which_sentences_changed(self):
+        """After a review that was asked and not approved, the next question says right after how to try it which sentences
+        of the notebook differ from that review's; the first question on a first draft, and one where none differs, say
+        nothing."""
+        design = self.repo / "design.md"
+
+        def asked(*sentences, language="en"):
+            """The lines of the question on a notebook with `sentences`, put on the screen and answered Say more."""
+            design.write_text("# Notebook\n\n## Experience\n\n" + "".join(
+                "{}. **{}**\n".format(at, one) for at, one in enumerate(sentences, 1)), encoding="utf-8")
+            proc = self.run_word("show", "-m", "Record reviewed contents", "--language", language, "--try", self.TRY)
+            self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+            review = json.loads(proc.stdout.splitlines()[-1])
+            self.call("Bash", {"command": "show"}, {"stdout": proc.stdout, "stderr": "", "interrupted": False}, "show-call")
+            self.assertIsNone(self.told("AskUserQuestion", review["nativeRequest"], tool_use_id="question-call"))
+            self.answered(review, 1)
+            words = asked_text(review)
+            self.assertEqual(ddl_gate.question_id(words), ("G", review["reviewId"][2:]))
+            self.assertIn("\n" + words.splitlines()[1] + "\n", pathlib.Path(review["report"]).read_text(encoding="utf-8"))
+            lines = words.splitlines()
+            self.assertTrue(lines[1].startswith(ddl_gate.TRY_LABELS[language] + ": "))
+            return lines[2:-4]
+        hour, noon = "The clock tells the hour by day.", "It rings at noon."
+        self.assertEqual(asked(hour), [])
+        self.assertEqual(asked(hour), [])
+        night = "The clock tells the hour by night."
+        self.assertEqual(asked(night), ['Changed: before "{}" → after "{}"'.format(hour, night)])
+        self.assertEqual(asked(night), [])
+        self.assertEqual(asked(night, noon), ['Added: "{}"'.format(noon)])
+        self.assertEqual(asked(noon, night), [])  # moved, not changed
+        self.assertEqual(asked(hour, "夜は月で読む。"), [
+            'Changed: before "{}" → after "{}" / Added: "夜は月で読む。" / Dropped: "{}"'.format(night, hour, noon)])
+        self.assertEqual(asked(hour, "夜は月の光で読む。", language="ja"), ["変わった文: 前「夜は月で読む。」→ 後「夜は月の光で読む。」"])
+        self.assertEqual(asked("昼は影の長さで時刻がわかる。", language="ja"), [
+            "足した文: 「昼は影の長さで時刻がわかる。」 / 外した文: 「{}」「夜は月の光で読む。」".format(hour)])
+        long = "It tells the hour " + "and the hour after it " * 20 + "by {}."
+        asked(long.format("day"))
+        [line] = asked(long.format("night"))
+        self.assertLessEqual(len(line), 300)
+        self.assertRegex(line, r'^Changed: before "…[^"]*and the hour after it by day\." → after "…[^"]*and the hour after it by night\."$')
+        early = "It tells {} " + "and the hour after it " * 20 + "."
+        asked(early.format("the hour"))
+        [line] = asked(early.format("noon"))
+        self.assertRegex(line, r'^Changed: before "It tells the hour and .*…" → after "It tells noon and .*…"$')
+        [line] = asked(*("{} {}".format(at, "a" * at) for at in range(1, 90)))
+        self.assertEqual((len(line), line[-1]), (300, "…"))
+
+    def test_opencode_the_first_question_after_a_commit_says_what_changed_since_it(self):
+        """OpenCode folds each edit away: what differs from the last commit's sentences stands in the question also when
+        this conversation asked nothing before, as after a record or in a new conversation."""
+        design = self.repo / "design.md"
+        design.write_text("# Notebook\n\n## Experience\n\n1. **It tells the hour.**\n", encoding="utf-8")
+        self.git("add", "design.md")
+        self.git("commit", "-q", "-m", "The notebook", "--", "design.md")
+        design.write_text(design.read_text(encoding="utf-8").replace("the hour", "the hour by night"), encoding="utf-8")
+        line = '\nChanged: before "It tells the hour." → after "It tells the hour by night."\n'
+        self.assertIn(line, asked_text(self.shown()))
+
+    def test_opencode_show_takes_no_message_the_last_commit_has(self):
+        """Two commits with the same words tell who reads the history nothing: the model says what changed since."""
+        self.git("commit", "-q", "--allow-empty", "-m", "Record reviewed contents\n\nMore of it")
+        proc = self.run_word("show", "-m", "Record reviewed contents", "--try", self.TRY)
+        self.assertEqual((proc.returncode, proc.stdout), (1, self.said("same words") + "\n"))
+        proc = self.run_word("show", "-m", "Record reviewed contents again", "--try", self.TRY)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_opencode_in_sonata_show_tells_a_changed_sentence_and_speaks_as_the_person_typed(self):
+        design = self.repo / "design.md"
+        design.write_text("# Notebook\n\n## Experience\n\n1. **It tells the hour.**\n", encoding="utf-8")
+        self.git("add", "design.md")
+        self.git("commit", "-q", "-m", "The notebook", "--", "design.md")
+
+        def printed():
+            proc = self.run_word("show", "-m", "Record reviewed contents", "--try", self.TRY)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            return proc.stdout
+        design.write_text(design.read_text(encoding="utf-8").replace("the hour", "the hour by night"), encoding="utf-8")
+        self.assertIn("\n" + self.next("said").format("design.md") + "\n\n", printed())
+        self.typed("/draft 影の長さで時刻がわかる時計。")
+        self.typed("/realize #7")
+        said = printed()
+        self.assertIn("\n" + self.next("said", "ja").format("design.md") + "\n", said)
+        self.assertIn("次にすること: ", said.splitlines()[-2])
+        for short in ("go on", "OK"):  # words people of any language type
+            self.typed(short)
+            self.assertIn("\n" + self.next("said", "ja").format("design.md") + "\n", printed())
+        self.typed("In English from here, please.")
+        self.assertIn("\n" + self.next("said").format("design.md") + "\n", printed())
+
+    def test_opencode_in_sonata_nothing_is_written_while_the_question_waits(self):
+        write = {"file_path": str(self.file), "content": "changed before the answer\n"}
+        self.assertIsNone(self.told("Write", write))
+        review = self.shown()
+        for asked in (False, True):  # from show's own output on, not only once the question is on the screen
+            if asked:
+                self.assertIsNone(self.told("AskUserQuestion", review["nativeRequest"], tool_use_id="question-call"))
+                self.call("AskUserQuestion", review["nativeRequest"], ident="question-call")
+            for more in ({}, {"agent_id": "ses_worker", "agent_type": "general"}):
+                for tool, given in (("Write", write), ("Bash", {"command": "touch new.txt"}),
+                                    ("apply_patch", {"patch": PATCH.format("*** Update File: {}\n@@\n-a\n+b\n".format(self.file))}),
+                                    ("Bash", {"command": self.step()})):
+                    with self.subTest(asked=asked, worker=bool(more), tool=tool, given=given):
+                        decision, reason = self.told(tool, given, **more)
+                        self.assertEqual(decision, "deny")
+                        self.assertIn(review["reviewId"], reason)
+            self.assertIsNone(self.told("Read", {"file_path": str(self.file)}))
+        self.answered(review)
+        self.assertIsNone(self.told("Write", write))
+
+    def test_opencode_in_sonata_only_the_persons_ok_records(self):
+        review, base = self.shown(), self.git("rev-parse", "HEAD")
+        words = self.row({"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "text", "text": "The person answered OK."}]}})
+        for says, act in (("is not the OK to", lambda: self.rows.append(words)),
+                          ('was "Say more"', lambda: self.answered(review, 1))):
+            act()
+            write_rows(self.transcript, self.rows)
+            proc = self.run_word("record", review["reviewId"])
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+            self.assertIn(says, proc.stderr)
+            self.assertNotEqual((self.told("Bash", {"command": self.step()}) or [None])[0], "allow")
+        self.assertEqual(self.git("rev-parse", "HEAD"), base)
+
+    def test_opencode_in_sonata_record_after_a_change_commits_nothing(self):
+        review, base = self.shown(), self.git("rev-parse", "HEAD")
+        self.answered(review)
+        self.stage("changed after it was shown\n")
+        proc = self.run_word("record", review["reviewId"])
+        self.assertEqual((proc.returncode, proc.stdout, self.git("rev-parse", "HEAD")), (
+            1, self.said("changed").format('"sample.txt"') + "\n", base))
+
+    def test_opencode_codex_may_say_how_to_try_it(self):
+        self.git_env["CODEX_THREAD_ID"] = "thread"
+        for given, lines in ((("--try", "Open sample.txt."), ["Try it: Open sample.txt."]), ((), [])):
+            with self.subTest(given=given):
+                proc = self.run_word("show", "-m", "Record reviewed contents", *given)
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+                title = json.loads(proc.stdout.splitlines()[-1])["nativeRequest"]["questions"][0]["title"]
+                self.assertEqual([line for line in title.splitlines() if line.startswith("Try it: ")], lines)
+
+    def test_opencode_in_sonata_a_review_of_codex_is_not_recorded_here(self):
+        self.git_env["CODEX_THREAD_ID"] = "thread"
+        review = json.loads(self.run_word("show", "-m", "Record reviewed contents").stdout.splitlines()[-1])
+        self.assertIn("title", review["nativeRequest"]["questions"][0])
+        del self.git_env["CODEX_THREAD_ID"]
+        proc = self.run_word("record", review["reviewId"])
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+
+    def test_opencode_the_gate_there_is_the_gates_own_by_each_spelling(self):
+        places = [self.gate, '"{}"'.format(self.gate), '"$HOME/.config/opencode/ddl/hooks/ddl_gate.py"']
+        review = self.shown()
+        self.answered(review)
+        for place in places:
+            with self.subTest(place=place):
+                self.assertEqual((self.told("Bash", {"command": "python3 {} record {}".format(place, review["reviewId"])})
+                                  or [None])[0], "allow")
+        with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": self.tmp + "/other"}):
+            self.assertEqual(ddl_gate.opencode_gate(), self.tmp + "/other/opencode/ddl/hooks/ddl_gate.py")
+            with mock.patch.dict(os.environ, {"OPENCODE_CONFIG_DIR": self.tmp + "/apart"}):
+                self.assertEqual(ddl_gate.opencode_gate(), self.tmp + "/apart/ddl/hooks/ddl_gate.py")
+
+    def test_opencode_the_kept_record_is_not_the_assistants_to_write(self):
+        self.call("Bash", {"command": "ls"}, {"stdout": "", "stderr": ""})
+        for tool, given in (("Write", {"file_path": str(self.transcript), "content": "{}"}),
+                            *(("apply_patch", {"patch": PATCH.format("*** {}: {}\n@@\n-a\n+b\n".format(kind, self.transcript))})
+                              for kind in ("Add File", "Update File", "Delete File", "Update File: a.md\n*** Move to")),
+                            ("Bash", {"command": "cp x.jsonl " + str(self.transcript)}),
+                            ("Bash", {"command": "echo '{}' >> " + str(self.transcript)})):
+            with self.subTest(tool=tool, given=given):
+                self.assertEqual((self.told(tool, given) or [None])[0], "deny")
+
+    def test_opencode_a_start_names_no_missing_file_and_its_live_line_says_opencode(self):
+        def start(path):
+            return self.run_gate("session-start", "claude", payload(
+                "claude", "session-start", str(path), self.SESSION, str(self.repo), source="startup")).stdout
+        (self.repo / ".claude" / "CLAUDE.md").replace(self.repo / "AGENTS.md")
+        write_rows(self.transcript, self.rows)
+        elsewhere = pathlib.Path(self.tmp) / "native.jsonl"
+        write_rows(elsewhere, self.rows)
+        self.assertIn("without an instruction file", start(elsewhere))
+        said = start(self.transcript)
+        self.assertNotRegex(said, r"without an instruction file|CLAUDE\.md|\.claude|\\nNow ")
+        prompted = self.run_gate("user-prompt-submit", "claude", payload(
+            "claude", "user-prompt-submit", str(self.transcript), self.SESSION, str(self.repo), prompt="Go on.")).stdout
+        self.assertRegex(json.loads(prompted)["hookSpecificOutput"]["additionalContext"], r"(?m)^Now ")
+        ddl_gate.ledger_event(os.path.realpath(self.repo), "claude", self.SESSION, "owner", card=7, repo="acme/app")
+        other = self.context(self.run_gate("session-start", "claude", payload(
+            "claude", "session-start", str(elsewhere), "other", str(self.repo), source="startup")))
+        self.assertIn(ddl_gate.LIVE_LINE.format("OpenCode (#7)"), other)
+
+    def typed(self, words, **more):
+        """What the person typed, as the plugin writes it."""
+        self.rows.append(dict(self.row({"type": "user", "origin": {"kind": "human"},
+                                        "message": {"role": "user", "content": words}}), **more))
+        write_rows(self.transcript, self.rows)
+
+    def words(self, *argv, cwd=None):
+        proc = self.run_word("words", *argv, cwd=cwd)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        return proc.stdout
+
+    def test_opencode_words_writes_what_was_typed_into_the_history_once_and_whole(self):
+        history = self.repo / "design-history.md"
+        history.write_text("# History\n\n## Before\n\nWhat stood here.", encoding="utf-8")
+        before = history.read_text(encoding="utf-8")
+        asked = {"questions": [
+            {"question": "Which?", "header": "a", "multiSelect": True, "options": [{"label": "Run"}, {"label": "Stop"}]},
+            {"question": "And?", "header": "b", "multiSelect": False, "options": [{"label": "Looks good"}]}]}
+        self.typed("/draft 影の長さで時刻がわかる時計。\n\n  夜は、月で。  ")
+        self.typed("A worker's prompt.", isSidechain=True)
+        self.typed("A summary.", isCompactSummary=True)
+        self.call("AskUserQuestion", asked, dict(asked, answers={"Which?": "Run, Stop", "And?": "いいけど、秒も出して"}),
+                  permissionDecision={"source": "user"})
+        self.assertEqual(self.words("--title", "影の時計"), "Wrote 3 messages into design-history.md, word for word.\n")
+        written = history.read_text(encoding="utf-8")
+        self.assertTrue(written.startswith(before + "\n\n## "))
+        self.assertRegex(written[len(before):], r"\A\n\n## \d{4}-\d\d-\d\d \d\d:\d\d 影の時計\n\n> Record it, please\.\n\n"
+                         "> /draft 影の長さで時刻がわかる時計。\n>\n>   夜は、月で。  \n\n> いいけど、秒も出して\n\\Z")
+        self.assertIn("Nothing to write", self.words())
+        self.assertEqual(history.read_text(encoding="utf-8"), written)
+        self.typed("One more thing.")
+        self.assertIn("Wrote 1 message ", self.words())
+        self.assertRegex(history.read_text(encoding="utf-8")[len(written):], r"\A\n## [\d-]+ [\d:]+\n\n> One more thing\.\n\Z")
+        for argv in (("--title",), ("--title", " "), ("--title", "two\nlines"), ("more",)):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.run_word("words", *argv).returncode, 2)
+
+    def test_opencode_a_key_they_pasted_stands_in_no_history(self):
+        """What they typed is written word for word, but for a key: that one is left out, whole, and they are told, by `words`
+        and by the call that writes them itself."""
+        history, said = self.repo / "design-history.md", ddl_gate.KEY_TEXT["en"]
+        token, first, last = "gh" + "p_" + "a1" * 18, "-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----"
+        self.typed("/draft I want it to ring.\nUse {} for it.".format(token))
+        self.typed("Or this:\n{}\nMIIabc\n{}\nas you like.".format(first, last))
+        told = said["history"].format("design-history.md") + "\n"
+        self.assertEqual(self.words("--title", "It rings with " + token),
+                         "Wrote 3 messages into design-history.md, word for word.\n" + told)
+        written = history.read_text(encoding="utf-8")
+        self.assertRegex(written, r"(?m)^## \S+ \S+ It rings with " + re.escape(said["key"]) + "$")
+        self.assertIn("> /draft I want it to ring.\n> Use {} for it.\n\n> Or this:\n> {}\n> as you like.\n".format(
+            said["key"], said["key"]), written)
+        self.typed("Ring with {} at noon.".format(token))
+        proc = self.run_word("show", "-m", "Record reviewed contents", "--try", self.TRY)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("\n" + told, "\n" + proc.stdout)
+        written = history.read_text(encoding="utf-8")
+        self.assertIn("> Ring with {} at noon.\n".format(said["key"]), written)
+        for part in (token, "MIIabc", "PRIVATE KEY"):
+            self.assertNotIn(part, written)
+        self.typed("No key here.")
+        self.assertEqual(self.words(), "Wrote 1 message into design-history.md, word for word.\n")
+
+    def test_what_looks_like_a_key_and_what_does_not(self):
+        """A key by its first signs, its length and its letters; a name, a hash, a stand-in or an address someone speaks of
+        stays as typed, and so does a private key's first line where no key follows it."""
+        mark, begin, end = ddl_gate.KEY_TEXT["ja"]["key"], "-----BEGIN {}" + "PRIVATE KEY{}-----", "-----END {}" + "PRIVATE KEY{}-----"
+        block = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC" * 2
+        for key in ("sk-" + "ant-api03-" + "aB3-_" * 9, "sk-" + "proj-" + "ab12" * 10, "sk-" + "proj-" + "aB" * 40, "sk-" + "or-v1-" + "0a1b" * 16, "sk-" + "0a1b" * 8,
+                    "sk-" + "aB3" * 16, "AI" + "za" + "Sy1_" * 9, "gh" + "s_" + "a1" * 18, "gh" + "p_" + "aB" * 18, "github" + "_pat_" + "a1" * 18,
+                    "gl" + "pat-" + "a1" * 12, "np" + "m_" + "a1" * 18, "xo" + "xb-1" + "23a-" * 6, "xa" + "pp-1-" + "A1b2" * 6,
+                    "h" + "f_" + "aB" * 17, "sk" + "_live_" + "a1" * 12, "rk" + "_test_" + "a1" * 12, "GOC" + "SPX-" + "a1" * 12,
+                    "ya" + "29." + "a1_-" * 9, "ya" + "29." + "a0A." + "b1_-" * 9, "py" + "pi-" + "aB3_" * 14, "S" + "G." + "aB3-" * 6 + "." + "aB3_" * 10, "AK" + "IA" + "AB12" * 4,
+                    "ey" + "J" + "a1" * 6 + ".ey" + "J" + "a1" * 6 + "." + "b2_-" * 6,
+                    "\n".join([begin.format("RSA ", ""), "Proc-Type: 4,ENCRYPTED", "", block, "ab==", end.format("RSA ", "")]),
+                    "\\n".join([begin.format("", ""), block, end.format("", "")]),
+                    "\n".join([begin.format("PGP ", " BLOCK"), "", block, end.format("PGP ", " BLOCK")]),
+                    "\n".join([begin.format("", ""), block, block])):
+            with self.subTest(key=key):
+                self.assertEqual(ddl_gate.without_keys("鍵は{}です".format(key), "ja"), "鍵は{}です".format(mark))
+                self.assertEqual(ddl_gate.without_keys("KEY=\"{}\"\nnext".format(key), "ja"), "KEY=\"{}\"\nnext".format(mark))
+        secret, plain = "wJa/rXU+nFE1" * 3, "0a1b" * 8  # no signs of their own: told by the name before them
+        for name in ("AWS_SECRET_ACCESS_KEY=", "aws_secret_access_key = ", "AZURE_CLIENT_SECRET: ", "\"apiKey\": \"", "ACCESS_TOKEN='",
+                     "export SERVICE_API_KEY_V2=", "SECRET_KEY_BASE=", "token_prod: ", "API_KEY" + " " * 12 + "= "):
+            for key in (secret, plain, "wJa/rXU+nF" * 4, "/k9" + secret, "3f2b8c1e-77aa-4d0b-9e11-0a5b6c7d8e9f"):
+                with self.subTest(name=name, key=key):
+                    self.assertEqual(ddl_gate.without_keys("A\n{}{}\nnext".format(name, key), "ja"), "A\n{}{}\nnext".format(name, mark))
+        for words in ("credentials=/data/Projects/Bookings2026/ServiceAccount", "credentials: Projects/Bookings2026/ServiceAccount",
+                      "token = 12345678901234567890123", "GOOGLE_APPLICATION_CREDENTIALS=/Users/anna/Projects/Bookings2/service", "token: ~/Keys/App-2026/current-one",
+                      "credentials: Projects/Bookings2/service-account.json", "apiKey: process.env.SERVICE_API_KEY_2026",
+                      "token_color=PrimaryBackground2026", "secretSantaListOfTheYear = GiftsForTheOffice2026", "password: Str0ngAndLongEnough2026",
+                      "tokenizer: meta-llama/Llama-3.1-8B-Instruct", "max_tokens = 16384", "token: a word of its own in 2026", "secretary: Anna",
+                      "TOKEN=$GITHUB_TOKEN_OF_THE_2026_PROJECT", "access_key = docs/setup-guide-2026-12-final.md", "The secret: it rings.",
+                      "sk" + "-proj-example-key-for-documentation-2026", "AK" + "IA" + "IOSFODNN7" + "EXAMPLE",
+                      "AWS_SECRET_ACCESS_KEY=" + "wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY", "gh" + "p_" + "X" * 36,
+                      "hf_hub_download_with_retry_and_a_longer_name", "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(x)",
+                      "sk" + "-learn-extension-for-intel-processors", "sk" + "-Learn-2-is-a-great-library-name", ".sk" + "-Button--primary-2xl-hover-state",
+                      "docs/sk" + "-S" + "K-Release-notes-2026-12-28.md", "npm_lifecyclescriptforbuildingeverything1", "a" * 40,
+                      "gh" + "p_" + "x" * 36, "sk" + "-YOUR-OPENAI-API-KEY-HERE-2026", "181f5c465f734f13f4cc27f5c155bb53c4403486",
+                      "https://github.com/acme/app/issues/7#issuecomment-8153840003", "risk-0A" + "b" * 20, "gh" + "p_short", "ya29",
+                      "the PRIVATE KEY of the door", "see {} header\nrest of a long message\n\nline 3".format(begin.format("RSA ", ""))):
+            with self.subTest(words=words):
+                self.assertEqual(ddl_gate.without_keys(words, "ja"), words)
+
+    def test_a_key_in_a_line_of_settings_or_code_and_what_only_looks_like_one(self):
+        """As settings and code write them: a value after a key's name is left out alone, whatever signs it has in quotes; a
+        place, a reference, a type or a stand-in stays."""
+        mark, key = ddl_gate.KEY_TEXT["en"]["key"], "aB3dE5fG" * 4
+        for begin, value, end in (
+                ('const apiKey = "', key, '";'), ('CLIENT_SECRET="', "a1!" + key + "$%x", '"'), ("secret = '", "aB3#" + key + "@9", "'"),
+                ('{"token":"', key, '"}'), ("x-api-key: ", key, ""), ("bot_token = ", "1234567890:" + key + "_-aB", ""), ("azure_storage_key: ", key + "==", ""),
+                ("APP_SECRET=", key, " # production"), ('curl -d "client_secret=', key, '&grant_type=x" https://a.example'), ("refresh_token: ", "1//0" + key, ""),
+                ("- name: API_TOKEN\n  value: ", key, ""), ("SIGNING_KEY=", "0x" + key, ""), ('CLIENT_SECRET="', "a|b(1)" + key, '"'), ("API_KEYS=", key, ""),
+                ('curl -H "Authorization: Bearer ', key + "_-aB", '"'), ("tool --api-key ", key, " --region eu"), ('{\\"client_secret\\":\\"', key, '\\"}'),
+                ("'api_key' => '", key, "',"), ("<apiKey>", key, "</apiKey>"), ('<add key="ApiKey" value="', key, '" />'), ("APIキーは", key, "です"),
+                ("鍵は「", key, "」です。"), ("the api key is ", key, ", use it"), ('API_KEY="', key, ""),
+                ('CLIENT_SECRET="', "a'b" + key, '"'), ("API_KEY: |-\n  ", key, "\nnext: 1"), ("Authorization: Basic ", key + "==", "")):
+            with self.subTest(begin=begin):
+                self.assertEqual(ddl_gate.without_keys(begin + value + end, "en"), begin + mark + end)
+        for line in ("apiKey: process.env.SERVICE_API_KEY_V2", 'api_key=os.environ["SERVICE_API_KEY_2026"]', "token: ${{ secrets.DEPLOY_TOKEN_2026 }}",
+                     'token: "${SERVICE_TOKEN_OF_2026_PROD}"', "secret: secrets.PROD_DB_KEY1", "token = config.auth.accessTokenV2", "private_key: ~/.ssh/id_ed25519_github_2026",
+                     'token: "https://auth.example.com/oauth2/v2.0/token"', "api_key: <your-service-api-key-2026-here>", "API_KEY=" + "x" * 28, 'api_key: "' + "*" * 32 + '"',
+                     "token: TheFirstWordOfTheYear2026", "secret: arn:aws:secretsmanager:eu-west-1:123456789012:secret:prod", "token: getTokenForUser2(currentUser)",
+                     "secret_key = Column(String(255), nullable=False)", '"token": "string (32 characters, letters and digits)"', "API_KEY=changeme-changeme-changeme1",
+                     "private_key=/Users/anna/.ssh/id_ed25519_github", 'token: "^[A-Za-z0-9]{32}$"', "the key is to-write-the-sentence-first-2026",
+                     "キーは「予約の一覧を先に見せること2026」です", "トークン: `extension/app/vendor/m3/tokens.css`（配色）", "`API_KEY=`のように、secretやtokenで終わる名前の値だけを抜く",
+                     "basic understanding-of-the-first-2026-plan", "credentials=/mnt2/Projects/Bookings2026/ServiceAccount",
+                     "the basicAuthHandlerV2ForX9Of2026Bookings opens it"):
+            with self.subTest(line=line):
+                self.assertEqual(ddl_gate.without_keys(line, "en"), line)
+
+    def test_a_long_run_of_letters_is_looked_through_in_no_time(self):
+        """What someone pastes may be one long line: looking for a key in it takes about as long as reading it."""
+        none = ("sk" + "-", "risk-ask-desk-sk" + "-task-", "eyJ" + "a" * 12 + "-", "-----BEGIN PRIVATE" + " KEY-----", "sk" + "-ant-", "-----BEGIN ", "token_")
+        for run in (*none, "token=", "secret=a1b2-", "api_key: Ab-", "token=" + "ab1/" * 400 + "!", "token=" + "aB" * 900 + "+ "):
+            with self.subTest(run=run[:30]):
+                text = run * (300_000 // len(run))
+                begun = time.process_time()
+                left = ddl_gate.without_keys(text, "en")
+                self.assertLess(time.process_time() - begun, 5)
+                self.assertTrue(left == text or run not in none, left[:80])
+
+    def test_opencode_words_leaves_out_a_command_alone(self):
+        """A command with nothing but a Card's number or a way to work after it is no word on the experience: neither
+        `words` nor show writes it, and show says nothing of it; one with words after it stays whole."""
+        history = self.repo / "design-history.md"
+        self.words()
+        before = history.read_text(encoding="utf-8")
+        bare = ["/ddl", "/draft", "/realize", "$ddl", "/realize #61", "/realize 61", "/ddl aria", "$ddl Sonata", "/ddl symphony "]
+        for words in bare:
+            self.typed(words)
+        self.assertNotIn("Wrote", self.words())
+        proc = self.run_word("show", "-m", "Record reviewed contents", "--try", self.TRY)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotRegex(proc.stdout, "Wrote|Nothing to write")
+        self.assertEqual(history.read_text(encoding="utf-8"), before)
+        kept = ["/realize #61 by night", "/draft sonata of shadows", "/ddl 影の時計", "61", "/commit"]
+        for words in kept[:3] + bare + kept[3:]:
+            self.typed(words)
+        self.assertIn("Wrote 5 messages ", self.words())
+        self.assertTrue(history.read_text(encoding="utf-8").endswith("\n\n" + "\n\n".join("> " + one for one in kept) + "\n"))
+        self.assertNotIn("Wrote", self.words())
+
+    def test_opencode_words_waits_for_the_answer_like_any_write_and_writes_in_the_cards_own_history(self):
+        call = {"command": 'python3 "{}" words'.format(self.gate)}
+        self.assertIsNone(self.told("Bash", call))
+        self.shown()
+        for more in ({}, {"agent_id": "ses_worker", "agent_type": "general"}):
+            self.assertEqual(self.told("Bash", call, **more)[0], "deny")
+        tree = self.repo / ".ddl" / "trees" / "card-7"
+        self.git("worktree", "add", "-q", "-b", "card/7-clock", str(tree))
+        mark_project(tree, line=MARKER_LINE + "\n→ DDL-SONATA")
+        self.typed("One more thing.")
+        self.assertIn("into design-history.md", self.words(cwd=tree))
+        self.assertIn("> One more thing.", (tree / "design-history.md").read_text(encoding="utf-8"))
+        self.assertNotIn("One more", (self.repo / "design-history.md").read_text(encoding="utf-8"))  # show wrote the first
+
+    GH = """
+        import json, pathlib, sys
+        here = pathlib.Path(__file__).resolve().parent
+        args = sys.argv[1:]
+        with open(here / "calls", "a", encoding="utf-8") as log:
+            log.write(" ".join(args[:2]) + "\\n")
+        kept = here / "github.json"
+        state = json.loads(kept.read_text(encoding="utf-8"))
+        def given(name):
+            return args[args.index(name) + 1]
+        word = " ".join(args[:2])
+        if word in state["fails"]:
+            sys.exit(word + ": the network is away")
+        given_label = next((args[at + 1] for at, one in enumerate(args) if one in ("--label", "--add-label")), None)
+        if given_label in state.get("lacks", []):
+            sys.exit("could not add label: '" + given_label + "' not found")
+        if word == "repo view":
+            print(json.dumps({"visibility": "PRIVATE"}))
+        elif word == "label create":
+            state["lacks"].remove(args[2])
+        elif word == "issue view":
+            print(json.dumps(state["issue"]))
+        elif word == "issue comment":
+            state["issue"]["comments"].append({"body": given("--body"), "createdAt": "2026-12-28T01:00:00Z", **state.get("written", {})})
+        elif word == "issue edit":
+            gone = given("--remove-label").split(",") if "--remove-label" in args else []
+            labels = [one["name"] for one in state["issue"]["labels"] if one["name"] not in gone]
+            labels += [given("--add-label")] if "--add-label" in args else []
+            state["issue"]["labels"] = [{"name": name} for name in labels]
+        elif word == "issue create":
+            state["made"].append({name: given("--" + name) for name in ("repo", "title", "body", "label")})
+            print("https://github.com/acme/app-prs/issues/9")
+        elif word == "pr list":
+            print(json.dumps(state.get("merged", []) if given("--state") == "merged" else state["pulls"]))
+        elif word == "pr create":
+            state["pulls"] = [{"number": 8, "url": "https://github.com/acme/app-prs/pull/8"}]
+            state["made"].append({name: given("--" + name) for name in ("repo", "base", "head", "title")})
+            state["made"][-1]["body"] = sys.stdin.read()
+            print(state["pulls"][0]["url"])
+        else:
+            sys.exit("no such call here: " + word)
+        kept.write_text(json.dumps(state), encoding="utf-8")
+        """
+    BRANCH = "card/7-a-clock-of-shadows-read-at-night"
+
+    def cards(self, label="Queued", **issue):
+        """The project becomes one whose work is Cards: main on the remote, which is named by its GitHub URL and reached
+        through a stand-in ssh; the notebook names the Cards' repository; a stand-in gh keeps one Card and the pull
+        requests in bin/github.json and its calls in bin/calls."""
+        self.git("reset", "-q", "--hard")
+        mark_project(self.repo)
+        (self.repo / "design.md").write_text("# Notebook\n\n## Experience\n\n1. **The clock tells the hour by day.**\n"
+                                              "2. **It rings at noon.**\n\n## GitHub\n\n- Repository: acme/app-prs\n",
+                                              encoding="utf-8")
+        (self.repo / ".gitignore").write_text(".ddl/\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "The notebook")
+        self.git("push", "-q", "origin", "main")
+        self.bin = pathlib.Path(self.tmp) / "bin"
+        self.bin.mkdir()
+        (self.bin / "gh.py").write_text(textwrap.dedent(self.GH), encoding="utf-8")
+        for name, line in (
+                ("gh", 'exec {} -I {} "$@"'.format(shlex.quote(sys.executable), shlex.quote(str(self.bin / "gh.py")))),
+                ("ssh", 'for last; do :; done\nprogram=${last%% *}\nexec git "${program#git-}" '
+                        + shlex.quote(str(self.remote)))):
+            (self.bin / name).write_text("#!/bin/sh\n" + line + "\n", encoding="utf-8")
+            (self.bin / name).chmod(0o755)
+        self.git_env.update(PATH=str(self.bin) + os.pathsep + self.git_env.get("PATH", ""),
+                            GIT_SSH_COMMAND=shlex.quote(str(self.bin / "ssh")), GIT_SSH_VARIANT="simple")
+        self.git("remote", "set-url", "origin", "git@github.com:acme/app-prs.git")
+        self.tree = pathlib.Path(os.path.realpath(self.repo)) / ".ddl" / "trees" / "card-7"
+        self.github(issue=dict({"title": "A clock of shadows, read at night", "url":
+                                "https://github.com/acme/app-prs/issues/7", "state": "OPEN", "body": "What it is for.",
+                                "labels": [{"name": label}], "comments": []}, **issue), pulls=[], made=[], fails=[])
+
+    def github(self, **changes):
+        """What the stand-in GitHub holds, after `changes`."""
+        kept = self.bin / "github.json"
+        state = dict(json.loads(kept.read_text(encoding="utf-8")) if kept.exists() else {}, **changes)
+        kept.write_text(json.dumps(state), encoding="utf-8")
+        return state
+
+    def labels(self):
+        return [one["name"] for one in self.github()["issue"]["labels"]]
+
+    def calls(self):
+        """The gh calls since the last look, each its first two words."""
+        log = self.bin / "calls"
+        said = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        log.write_text("", encoding="utf-8")
+        return said
+
+    def at(self, ref, remote=False):
+        """The commit `ref` names in the Card's work tree, or on the remote; "" without one."""
+        return subprocess.run(["git", "-C", str(self.remote if remote else self.tree), "rev-parse", "--verify", "-q", ref],
+                              capture_output=True, text=True, env=self.git_env).stdout.strip()
+
+    def card_shown(self, *message):
+        """show in the Card's work tree; its call and what it printed stand in the record."""
+        proc = self.run_word("show", *(message or ("-m", "Read the shadow", "-m", "It works at night too.", "--try", self.TRY)),
+                             cwd=self.tree)
+        self.printed = proc.stdout
+        self.call("Bash", {"command": "show"}, {"stdout": proc.stdout, "stderr": "", "interrupted": False}, "show-call")
+        return proc
+
+    def test_opencode_takes_a_card_once_and_gets_its_folder_and_text(self):
+        self.cards(comments=[{"body": "## Experience\n\nIt tells the hour.", "createdAt": "2026-12-27T01:00:00Z"},
+                             {"body": "Thanks.", "createdAt": "2026-12-27T02:00:00Z"}])
+        proc = self.run_word("take", "#7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertEqual(proc.stdout.splitlines()[:6], [
+            "Card #7 is this conversation's now.", "Folder: {}".format(self.tree),
+            "Branch: {} (new, from origin/main)".format(self.BRANCH), "Label: Building (was Queued)",
+            "Holder: Stage · OpenCode", ddl_gate.TAKE_TEXT["en"]["no go"]])
+        self.assertIn("It tells the hour.", proc.stdout)
+        self.assertNotIn("Thanks.", proc.stdout)
+        self.assertIn("gh issue view 7 --repo acme/app-prs --comments", proc.stdout)
+        self.assertEqual(self.at("HEAD"), self.git("rev-parse", "refs/heads/" + self.BRANCH))
+        issue = self.github()["issue"]
+        self.assertEqual((issue["labels"], issue["comments"][-1]["body"]),
+                         ([{"name": "Building"}], "Owner: Stage · OpenCode"))
+        self.assertEqual(self.calls(), ["repo view", "issue view", "issue comment", "issue edit"])
+        [owner] = events(self.repo, kind="owner")
+        self.assertEqual((owner["card"], owner["repo"], owner["session"], owner["line"]),
+                         (7, "acme/app-prs", self.SESSION, "Stage · OpenCode"))
+        self.github(issue=dict(issue, body="The proposal.\n\n" + "a" * 9000))
+        again = self.run_word("take", "7")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(again.stdout.splitlines()[:4], [
+            "Card #7 was this conversation's already.", "Folder: {}".format(self.tree),
+            "Branch: {} (there before)".format(self.BRANCH), "Label: Building"])
+        self.assertRegex(again.stdout, r"a\n\[\d+ characters are left out here\]\n")
+        self.assertIn("\nHolder: Stage · OpenCode\nThere already: 0 files changed and not committed; 0 commits beyond "
+                      "origin/main.\n", again.stdout)
+        self.assertNotIn("There already", proc.stdout)
+        for out in (proc.stdout, again.stdout):
+            self.assertTrue(out.endswith("\n\n" + self.asks_first() + "\n"), out[-900:])
+            self.assertNotIn("ddl_gate.py", out)
+        self.assertLessEqual(len(self.next("take").encode("utf-8")), 760)
+        self.assertLessEqual(len(self.asks_first().encode("utf-8")), 860)
+        self.assertIn("It tells the hour.", again.stdout)
+        self.assertLess(len(again.stdout), ddl_gate.TAKE_TEXT_LIMIT + 1600)
+        self.assertEqual(self.calls(), ["repo view", "issue view"])
+
+    def test_opencode_take_names_the_installed_parts_its_folder_lacks(self):
+        """Git carries no installed part into a new work tree, so a check fails there for that alone."""
+        self.cards(title="時計", body="時刻を言う。")
+        with open(self.repo / ".git" / "info" / "exclude", "a", encoding="utf-8") as fh:
+            fh.write("node_modules/\n.venv/\nout/\n")
+        for name in ("tests/node_modules/ws", ".venv", "out"):
+            (self.repo / name).mkdir(parents=True)
+            (self.repo / name / "kept").write_text("")
+        steps = self.run_word("take", "7").stdout.split("\n次にすること:\n")[1].splitlines()
+        self.assertEqual(steps[0], self.next("take", "ja").split("\n")[1]
+                         + ddl_gate.OPENCODE_NEXT["ja"]["parts"](["`.venv`", "`tests/node_modules`"]))
+        self.assertTrue(steps[1].startswith("2. "), steps)
+        for name in ("tests/node_modules", ".venv"):
+            (self.tree / name).mkdir(parents=True)
+        self.assertNotIn("`.venv`", self.run_word("take", "7").stdout)
+        for name in (".claude/CLAUDE.md", "AGENTS.md"):  # the project's own instructions, by the name they have there
+            (self.tree / name).parent.mkdir(exist_ok=True)
+            (self.tree / name).write_text("# Clock\n", encoding="utf-8")
+            fourth = self.run_word("take", "7").stdout.split("\n次にすること:\n")[1].splitlines()[3]
+            self.assertIn("Cardと`{}`に書かれた".format(name), fourth)
+
+    def test_opencode_take_names_what_binds_the_words_it_asks_for(self):
+        """A project may write its commits in another language than its Cards, and a small model that read the sentences alone
+        wrote the Card's. take names the lines of the decisions, and the language the commits show where they agree on one."""
+        self.cards(title="時計", body="時刻を言う。")
+        design = self.repo / "design.md"
+        text = design.read_text(encoding="utf-8")
+        design.write_text(text + "\n## Binding Decisions\n\n- Commits are in English.\n\n## Scopes\n\nNone.\n", encoding="utf-8")
+        first = len(text.split("\n")) + 1
+        self.git("commit", "-qam", "Say the language")
+        for name in ("Ring at noon", "Tell the hour"):
+            self.git("commit", "-q", "--allow-empty", "-m", name)
+        self.git("push", "-q", "origin", "main")
+        said, steps = ddl_gate.OPENCODE_NEXT["ja"], self.asks_first("ja").split("\n")
+        out = self.run_word("take", "7").stdout.rstrip("\n").split("\n次にすること:\n")[1].split("\n")
+        self.assertEqual(out[1], steps[2] + said["binding"]("design.md", first, first + 2, True))
+        self.assertEqual(out[4], (steps[5] + said["message"].format("Tell the hour")).replace("ddl_gate.py ", "ddl "))
+        self.assertEqual((out[0], out[2:4]), (steps[1], steps[3:5]))
+        copied = (self.tree / "design.md").read_text(encoding="utf-8").replace("- Commits", "- {}\n- Commits".format("a" * 8000))
+        (self.tree / "design.md").write_text(copied, encoding="utf-8")
+        with contextlib.chdir(self.tree):
+            self.assertEqual(ddl_gate.binding_lines(str(self.tree))[1:], (first, first + 3, False))
+            example = "```markdown\n## Binding Decisions\n\n- An example.\n```\n"  # in a fence it is no heading
+            (self.tree / "design.md").write_text(example + copied, encoding="utf-8")
+            self.assertEqual(ddl_gate.binding_lines(str(self.tree))[1:], (first + 5, first + 8, False))
+        for name in ("時刻を言う", "正午に鳴る"):  # mixed: nothing tells which it is
+            subprocess.run(["git", "-C", str(self.tree), "commit", "-q", "--allow-empty", "-m", name], check=True)
+        self.assertIsNone(ddl_gate.commits_spoken(str(self.tree)))
+
+    SENTENCES = "1. The clock shows the hour by moonlight.\n2. Without a moon it says so.\n\nPremises\n- It stands outside.\n\nIs this right?"
+
+    CHOICES = ("Looks good, build it", "Looks good, put it on a Card", "Revise")
+
+    def agreed(self, asked=None, choice="Looks good, put it on a Card"):
+        """A question on sentences and what the person chose; what the gate tells the model with the answer."""
+        given = {"questions": [{"question": asked or self.SENTENCES, "header": "DDL", "options": [
+            {"label": one} for one in (("Looks good", "Revise") if choice == "Looks good" else self.CHOICES)]}]}
+        result = dict(given, answers={asked or self.SENTENCES: choice})
+        self.call("AskUserQuestion", given, result, "asked", permissionDecision={"source": "user"})
+        return self.hears("post-tool-use", tool_name="AskUserQuestion", tool_input=given, tool_use_id="asked", tool_response=result)
+
+    def hears(self, event, **more):
+        out = subprocess.run([sys.executable, "-I", self.gate, event, "--runtime", "claude"], input=json.dumps(
+            payload("claude", event, str(self.transcript), self.SESSION, str(self.repo), **more)),
+            capture_output=True, encoding="utf-8", env=self.gate_env(), cwd=str(self.repo))
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+        return (json.loads(out.stdout).get("hookSpecificOutput", {}) if out.stdout.strip() else {}).get("additionalContext", "")
+
+    def test_opencode_draft_decides_what_a_card_says_whatever_became_of_it(self):
+        """Typed there, `/draft #7` takes the Card also when it was built and is tried, which `/realize #7` does not: the person
+        decides its sentences anew. Nothing is built until `/realize`, which then goes by the sentences of its folder."""
+        for label in ("Field", "Choose", "Away"):
+            with self.subTest(label=label):
+                self.cards(label) if not (pathlib.Path(self.tmp) / "bin").exists() else self.github(
+                    issue=dict(self.github()["issue"], labels=[{"name": label}]))
+                self.typed("/realize #7")
+                self.assertEqual(self.run_word("take", "7").returncode, 1)
+                self.typed("/draft #7 Read it by moonlight.")
+                proc = self.run_word("take", "7")
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+                self.assertIn("\nLabel: {}\n".format(label), proc.stdout)  # nothing is built yet: it stays as it was
+                self.assertEqual([one["name"] for one in self.github()["issue"]["labels"]], [label])
+                self.assertTrue(proc.stdout.endswith("\n\n" + self.next("draft").format(7) + "\n"), proc.stdout[-900:])
+                self.assertIn("What it is for.", proc.stdout)
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.assertEqual(self.agreed(), said["put"].format(7))
+        self.typed("Write it there.")
+        self.assertIn(said["unput"].format(7), self.hears("user-prompt-submit", prompt="Write it there."))
+        proc = self.run_word("take", "8", "agreed")  # a number the model took from elsewhere
+        self.assertEqual((proc.returncode, proc.stdout), (1, said["other"].format(8) + "\n"))
+        proc = self.run_word("take", "7", "agreed")
+        self.assertEqual((proc.returncode, proc.stdout), (0, "{}\n\n{}\n".format(
+            said["kept"].format(7, "https://github.com/acme/app-prs/issues/7"), said["saved"].format(7))))
+        issue = self.github()["issue"]
+        self.assertEqual([one["name"] for one in issue["labels"]], ["Choose"])  # no Turn takes it before the person says so
+        self.assertTrue(issue["comments"][-1]["body"].startswith(
+            "## Experience\n\n" + self.SENTENCES.removesuffix("\n\nIs this right?") + "\n\n## What the principal said\n\n"
+            "> /draft #7 Read it by moonlight.\n\n> Write it there.\n\nThe principal chose Go ("), issue["comments"][-1]["body"])
+        self.assertEqual(self.run_word("take", "#7", "agreed").stdout.splitlines()[0],
+                         said["there"].format(7, "https://github.com/acme/app-prs/issues/7"))
+        self.assertEqual(len(self.github()["issue"]["comments"]), len(issue["comments"]))
+        self.assertNotIn("agreed`", self.hears("user-prompt-submit", prompt="Thanks."))
+        design = self.tree / "design.md"
+        design.write_text(design.read_text(encoding="utf-8").replace("\n\n## GitHub", "\n3. **It shows the hour by moonlight.**\n\n## GitHub"),
+                          encoding="utf-8")
+        self.typed("/realize #7")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn(self.next("drafted").format("   - It shows the hour by moonlight."), proc.stdout)
+        self.assertNotIn(self.next("unagreed"), proc.stdout)
+        self.assertNotIn(ddl_gate.TAKE_TEXT["en"]["no go"], proc.stdout)
+
+    def test_opencode_realize_without_a_number_builds_what_was_just_agreed(self):
+        """The person chose `Looks good` and typed `/realize`: the page asked them for a number that no Card had yet. The Card is
+        made of those sentences, and what is printed goes on to building it, also for words typed in place of the command."""
+        self.cards()
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.typed("/draft I want to read it at night.")
+        self.agreed()
+        self.typed("/realize")
+        self.assertIn(said["build new"], self.hears("user-prompt-submit", prompt="/realize"))
+        self.typed("No, build what we just agreed.")
+        self.assertIn(said["build new"], self.hears("user-prompt-submit", prompt="No, build what we just agreed."))
+        proc = self.run_word("take", "new", "Read the clock by moonlight")
+        self.assertEqual((proc.returncode, proc.stdout.splitlines()[0]),
+                         (0, said["made"].format(9, "https://github.com/acme/app-prs/issues/9")))
+        self.built(proc)
+        self.assertIn("> /draft I want to read it at night.\n\n> No, build what we just agreed.\n", self.github()["made"][0]["body"])
+        self.typed("/realize")
+        self.assertIn(said["build"].format(9), self.hears("user-prompt-submit", prompt="/realize"))
+        self.typed("/realize #9")
+        self.assertNotIn("take", self.hears("user-prompt-submit", prompt="/realize #9"))
+
+    def built(self, proc, card=9):
+        """`take` went on to building Card #`card` in the same call: the Card is this conversation's, and no step asks again."""
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("\nCard #{} is this conversation's now.\n".format(card), proc.stdout)
+        self.assertIn("\n" + self.next("settled"), proc.stdout)
+        for step in (self.next("unagreed"), ddl_gate.TAKE_TEXT["en"]["no go"], self.next("draft").format(card)):
+            self.assertNotIn(step, proc.stdout)
+
+    def test_opencode_one_choice_has_the_agreed_sentences_built(self):
+        """Nothing is left to decide after it, so nothing is asked and no command is typed: one call makes the Card, or writes
+        them on the one being decided, takes it and says how to build it."""
+        self.cards()
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.typed("/draft I want to read it at night.")
+        self.assertEqual(self.agreed(choice="Looks good, build it"), said["build new"])
+        self.built(self.run_word("take", "new", "Read the clock by moonlight"))
+        self.assertNotIn("take", self.hears("user-prompt-submit", prompt="Go on."))
+        self.assertEqual(self.agreed("1. The clock shows the hour by starlight.", "Looks good, build it"), said["build put"].format(9))
+
+    def test_opencode_what_is_put_on_a_card_is_built_when_they_say_so(self):
+        """In whatever words: no command is asked for. Sentences agreed anew go on the same Card, not on a second one."""
+        self.cards()
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.typed("/draft #7 Read it by moonlight.")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.assertEqual(self.agreed(), said["put"].format(7))
+        proc = self.run_word("take", "7", "agreed")
+        self.assertTrue(proc.stdout.endswith(said["saved"].format(7) + "\n"), proc.stdout)
+        for text in (said["saved"], said["next"], *(ddl_gate.NEW_CARD_TEXT["ja"][key] for key in ("saved", "next"))):
+            self.assertNotIn("/realize", text)
+        self.typed("Go ahead and make it.")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertNotIn(self.next("draft").format(7), proc.stdout)
+        self.assertNotIn(self.next("unagreed"), proc.stdout)
+        self.assertEqual(self.agreed("1. The clock shows the hour by starlight."), said["put"].format(7))
+
+    def another(self):
+        """From here on the calls are another conversation's, where nothing was typed yet."""
+        self.SESSION, self.rows = "ses_abcdefghij0123456789KLMNOP", []
+        self.git_env["CLAUDE_CODE_SESSION_ID"] = self.SESSION
+        self.transcript = self.transcript.with_name(self.SESSION + ".jsonl")
+
+    def test_opencode_what_is_put_on_a_card_waits_for_the_person_and_any_conversation_there_builds_it(self):
+        """Its label is the one of what the person decides, also where the repository had no such label. A conversation where no
+        command was typed takes it when they say so, and builds what they agreed to without asking again."""
+        self.cards()
+        self.github(lacks=["Choose", "Building"])
+        self.typed("/draft #7 Read it by moonlight.")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.agreed()
+        self.assertEqual(self.run_word("take", "7", "agreed").returncode, 0)
+        issue = self.github()["issue"]
+        self.assertEqual([one["name"] for one in issue["labels"]], ["Choose"])
+        self.another()  # the first one is still open
+        self.typed("Build number 7.")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("\n" + self.next("settled"), proc.stdout)
+        self.assertNotIn(self.next("unagreed"), proc.stdout)
+        self.assertEqual([one["name"] for one in self.github()["issue"]["labels"]], ["Building"])
+
+    def written_after_a_yes(self, words):
+        """Sentences put on Card #7 by a yes, and then a comment there."""
+        self.cards()
+        self.typed("/draft #7 Read it by moonlight.")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.agreed()
+        self.assertEqual(self.run_word("take", "7", "agreed").returncode, 0)
+        issue = self.github()["issue"]
+        self.github(issue=dict(issue, comments=issue["comments"] + [
+            {"body": words, "authorAssociation": "OWNER", "createdAt": "2099-01-01T00:00:00Z"}]))
+
+    def test_opencode_a_key_they_pasted_stands_on_no_card(self):
+        """A Card quotes what they typed word for word, but for a key: that one is left out, whole, and they are told."""
+        self.cards()
+        said = ddl_gate.KEY_TEXT["en"]
+        token, first, last = "gh" + "p_" + "a1" * 18, "-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----"
+        self.typed("/draft I want it to ring.\nUse {} for it.".format(token))
+        self.typed("Or this:\n{}\nMIIabc\n{}\nas you like.".format(first, last))
+        self.agreed(choice="Looks good, put it on a Card")
+        proc = self.run_word("take", "new", "It rings with " + token)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("\n" + said["card"] + "\n", proc.stdout)
+        [made] = self.github()["made"]
+        self.assertEqual(made["title"], "It rings with " + said["key"])
+        self.assertIn("> /draft I want it to ring.\n> Use {} for it.".format(said["key"]), made["body"])
+        self.assertIn("> Or this:\n> {}\n> as you like.".format(said["key"]), made["body"])
+        for part in (token, "MIIabc", "PRIVATE KEY"):
+            self.assertNotIn(part, json.dumps(self.github()))
+        self.assertIn("\n" + said["card"] + "\n", self.run_word("take", "new", "It rings").stdout)  # the same call once more
+        self.assertEqual(len(self.github()["made"]), 1)
+
+    def test_opencode_a_yes_taken_back_on_the_card_is_asked_for_again_in_another_conversation(self):
+        """In whichever words the yes itself is named: the Card is decided anew, however often `take` runs before the answer,
+        and whoever looks at the Cards sees it as it was, until they say yes again."""
+        for words in ("The Go is taken back.", "「いいね」を取り消します。", "いいねを取り消します。", "I take back my looks good."):
+            with self.subTest(words=words):
+                self.setUp()
+                self.written_after_a_yes(words)
+                self.another()
+                self.typed("Build number 7.")
+                for _ in range(2):
+                    proc = self.run_word("take", "7")
+                    self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+                    self.assertIn("\n{}\n{}\n".format(self.next("draft").format(7), self.next("undone")), proc.stdout)
+                    self.assertEqual(self.labels(), ["Choose"])
+                self.assertEqual(self.agreed(None, "Revise"), "")
+                self.assertEqual(self.labels(), ["Choose"])
+
+    def test_opencode_a_yes_given_again_after_it_was_taken_back_stands_on_the_card(self):
+        """No command is needed for it, the Card holds the new sentences with what was said since, and the yes holds in every
+        conversation from then on."""
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.written_after_a_yes("「いいね」を取り消します。")
+        self.another()
+        self.typed("Something about another Card.")
+        time.sleep(1.1)
+        self.typed("Build number 7.", timestamp=ddl_gate.utc_stamp())
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.typed("By starlight then.", timestamp=ddl_gate.utc_stamp())
+        self.assertEqual(self.agreed("1. The clock shows the hour by starlight.", "Looks good, build it"),
+                         said["build put"].format(7) + said["put other"].format(7))
+        self.github(written={"createdAt": "2099-01-02T00:00:00Z", "authorAssociation": "OWNER"})
+        proc = self.run_word("take", "7", "agreed")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertNotIn(self.next("undone"), proc.stdout)
+        self.assertIn(self.next("settled"), proc.stdout)
+        self.assertEqual(self.labels(), ["Building"])
+        body = next(one["body"] for one in reversed(self.github()["issue"]["comments"]) if "starlight" in one["body"])
+        self.assertIn("> By starlight then.", body)
+        self.assertNotIn("another Card", body)
+
+    def test_opencode_a_yes_is_not_lost_where_take_runs_before_the_call_that_writes_it(self):
+        """`take 7` once more before `take 7 agreed` writes nothing, since they may have agreed to something else meanwhile: it
+        names the call that writes it, and that one still finds the yes, with all they said."""
+        self.written_after_a_yes("「いいね」を取り消します。")
+        self.another()
+        self.typed("Build number 7.", timestamp=ddl_gate.utc_stamp())
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        time.sleep(1.1)
+        self.typed("By starlight then.", timestamp=ddl_gate.utc_stamp())
+        time.sleep(1.1)
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.agreed("1. The clock shows the hour by starlight.", "Looks good, build it")
+        self.github(written={"createdAt": "2099-01-02T00:00:00Z", "authorAssociation": "OWNER"})
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        for argv in (("take", "7"), ("take", "7", "build")):
+            proc = self.run_word(*argv)
+            self.assertEqual((proc.returncode, proc.stderr, proc.stdout),
+                             (0, "", said["build put"].format(7) + said["put other"].format(7) + "\n"))
+        self.assertEqual([one for one in self.github()["issue"]["comments"] if "starlight" in one["body"]], [])
+        proc = self.run_word("take", "7", "agreed")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertNotIn(self.next("undone"), proc.stdout)
+        self.assertIn(self.next("settled"), proc.stdout)
+        self.assertEqual(self.labels(), ["Building"])
+        [body] = [one["body"] for one in self.github()["issue"]["comments"] if "starlight" in one["body"]]
+        self.assertIn("> By starlight then.", body)
+        proc = self.run_word("take", "7", "agreed")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertEqual(len([one for one in self.github()["issue"]["comments"] if "starlight" in one["body"]]), 1)
+
+    def test_opencode_a_card_being_built_waits_for_them_again_once_its_yes_is_taken_back(self):
+        """No one takes it for work meanwhile: neither whoever looks at the Cards nor a Turn, which takes a Queued one."""
+        self.written_after_a_yes("「いいね」を取り消します。")
+        for label in ("Building", "Queued"):
+            with self.subTest(label=label):
+                self.github(issue=dict(self.github()["issue"], labels=[{"name": label}]))
+                proc = self.run_word("take", "7")
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+                self.assertIn(self.next("undone"), proc.stdout)
+                self.assertEqual(self.labels(), ["Choose"])
+        self.github(issue=dict(self.github()["issue"], labels=[]))
+        self.another()
+        self.assertEqual(self.run_word("take", "7").returncode, 1)
+
+    def test_opencode_a_yes_taken_back_on_the_card_is_asked_for_again_in_the_same_conversation(self):
+        self.written_after_a_yes("The Go is taken back.")
+        self.typed("Go ahead and make it.")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("\n{}\n{}\n".format(self.next("draft").format(7), self.next("undone")), proc.stdout)
+
+    def test_opencode_what_was_written_on_a_card_after_the_yes_is_read_before_anything_is_built(self):
+        """No pattern knows every way to say it: the words stand in what `take` prints, and its steps say to read them."""
+        self.written_after_a_yes("On second thought, leave this one.")
+        self.another()
+        self.typed("Build number 7.")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("\n\n{}\n\n2099-01-01: On second thought, leave this one.\n".format(self.next("since")), proc.stdout)
+        self.assertIn(self.next("read since") + "\n" + self.next("settled"), proc.stdout)
+
+    def test_opencode_no_long_report_hides_a_short_word_before_it(self):
+        yes = "2026-12-28T13:17:08.677Z"
+
+        def after(*bodies, side="OWNER"):
+            return ddl_gate.written_after({"comments": [{"body": body, "createdAt": "2026-12-28T13:{}:00Z".format(20 + at),
+                                                         "authorAssociation": side} for at, body in enumerate(bodies)]}, yes, "en")
+        lines = after("On second thought, leave this one.", "A report.\n" + "x" * 9000)
+        self.assertIn("2026-12-28: On second thought, leave this one.", lines)
+        self.assertEqual(lines[-1], ddl_gate.TAKE_TEXT["en"]["left out"].format(9010 - 1500))
+        self.assertLess(len("\n".join(lines)), 3400)
+        self.assertLess(len("\n".join(after(*["y" * 400] * 30))), 9000)
+        self.assertIsNone(after("Owner: Stage · OpenCode"))
+        self.assertIsNone(after("Leave it.", side="NONE"))
+        self.assertIsNone(ddl_gate.written_after({"comments": []}, yes, "en"))
+
+    def test_opencode_what_takes_a_yes_back_outright(self):
+        yes, later, before = "2026-12-28T13:17:08.677Z", "2026-12-28T13:20:00Z", "2026-12-28T13:10:00Z"
+
+        def back(words, at=later, side="OWNER"):
+            return ddl_gate.taken_back({"comments": [{"body": words, "createdAt": at, "authorAssociation": side}]}, yes)
+        for words in ("The Go is taken back.", "I take back my yes.", "I am withdrawing the Go.", "「いいね」は取り消します。",
+                      "いいねを取り消します。", "`Looks good`を取り消します。", "合意は撤回。", "合意は取り消されました。", "合意を撤回する。",
+                      "合意を取り下げます。", "合意を白紙に戻します。", "合意を取り消したので、もう作らない。",
+                      "「いいね、作り始める」を取り消します。"):
+            with self.subTest(back=words):
+                self.assertTrue(back(words))
+        for words in ("It needs a lamp too.", "> The Go is taken back.", "合意は取り消していない。", "合意が撤回されたら、止める。",
+                      "合意を撤回したわけではありません。", "合意を取り消したのではない。", "合意を取り消した後の動きを直した。",
+                      "合意の取り消しは無い。", "合意の取り消しに対応した。", "合意は撤回されていない。", "合意を取り消さない。",
+                      "合意を取り消すと、もう一度聞く。", "合意を取り消す必要はない。", "「合意を取り消します」と書くと、聞き直す。",
+                      "PR #9を出し、承認を待っている。", "提案を取り消したPRは閉じた。", "レビューの承認が必要です。まだ途中です。",
+                      "The pull request waits for the Go.", "Looks good was chosen; nothing was withdrawn.", "The Go was not withdrawn.",
+                      "If the Go is withdrawn, stop.", "Yes, the stale tokens were revoked.", "Revoke the token and go on.",
+                      ddl_gate.NEW_CARD_TEXT["ja"]["agreed"].format("2026-12-28", "いいね、Cardに置く"),
+                      ddl_gate.NEW_CARD_TEXT["en"]["agreed"].format("2026-12-28", "Looks good, build it")):
+            with self.subTest(kept=words):
+                self.assertFalse(back(words))
+        self.assertFalse(back("The Go is taken back.", at=before))
+        self.assertFalse(back("The Go is taken back.", side="NONE"))
+
+    def test_opencode_a_draft_opened_and_left_agrees_to_nothing(self):
+        """What stands in the Card's folder counts as agreed only where a yes was written on the Card after it was opened."""
+        self.cards()
+        self.typed("/draft #7 Read it by moonlight.")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        design = self.tree / "design.md"
+        design.write_text(design.read_text(encoding="utf-8").replace("\n\n## GitHub", "\n3. **It shows the hour by moonlight.**\n\n## GitHub"),
+                          encoding="utf-8")
+        self.assertEqual(self.agreed(None, "Revise"), "")
+        self.typed("/realize #7")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn(self.next("unagreed"), proc.stdout)
+        self.assertNotIn("   - It shows the hour by moonlight.", proc.stdout)
+
+    def test_opencode_a_yes_of_before_the_latest_draft_or_card_is_not_used(self):
+        """The network was away when it was to be written. Another `/draft`, or another Card, has its own sentences."""
+        self.cards()
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.typed("/draft I want to read it at night.")
+        self.agreed()
+        self.github(fails=["issue create"])
+        self.assertEqual(self.run_word("take", "new", "Read it at night").returncode, 1)
+        self.github(fails=[])
+        self.typed("/draft I want it to ring softly.")
+        self.assertNotIn("take ", self.hears("user-prompt-submit", prompt="Softly, please."))
+        proc = self.run_word("take", "new", "It rings softly")
+        self.assertEqual((proc.returncode, proc.stdout), (1, said["unasked"] + "\n"))
+        self.agreed("1. The clock rings softly.")
+        time.sleep(1.1)
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        proc = self.run_word("take", "7", "agreed")
+        self.assertEqual((proc.returncode, proc.stdout), (1, said["unasked"] + "\n"))
+        self.assertEqual((self.github()["made"], [one for one in self.github()["issue"]["comments"] if "softly" in one["body"]]), ([], []))
+
+    def test_opencode_a_card_another_conversation_has_taken_is_left_as_it_is(self):
+        self.cards("Building")
+        self.typed("/draft #7 Read it by moonlight.")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.agreed()
+        with open(pathlib.Path(self.repo) / ".ddl" / "events.jsonl", "a", encoding="utf-8") as log:
+            log.write(json.dumps({"v": ddl_gate.EVENT_VERSION, "ts": ddl_gate.utc_stamp(), "kind": "owner", "host": "claude", "session": "elsewhere", "card": 7,
+                                  "repo": "acme/app-prs", "work": "Stage", "line": "Stage · Claude"}, separators=(",", ":")) + "\n")
+        before = self.github()["issue"]
+        proc = self.run_word("take", "7", "agreed")
+        self.assertEqual((proc.returncode, proc.stdout), (1, ddl_gate.NEW_CARD_TEXT["en"]["moved"].format(7, "Stage · Claude") + "\n"))
+        self.assertEqual(self.github()["issue"], before)
+
+    def test_opencode_no_sentence_is_cut_for_its_question_mark(self):
+        """The closing question alone is left out: a sentence, a premise or a wrapped line may end with a question mark too."""
+        self.cards()
+        for asked, kept in (("1. It rings.\n2. The next question shows: go on?", None),
+                            ("1. It rings.\n2. The next question shows:\n   go on?\n\nIs this right?", "1. It rings.\n2. The next question shows:\n   go on?"),
+                            ("1. It rings.\n\nPremises\n- Is it for night only?\n\nこれでよいですか？", "1. It rings.\n\nPremises\n- Is it for night only?"),
+                            ("1. It rings.\ngo on?", None)):
+            with self.subTest(asked=asked):
+                self.github(made=[])
+                self.typed("/draft I want it to ring.")
+                self.agreed(asked)
+                self.assertEqual(self.run_word("take", "new", "It rings").returncode, 0)
+                self.assertTrue(self.github()["made"][0]["body"].startswith("## Experience\n\n" + (kept or asked) + "\n\n## What the principal said"),
+                                self.github()["made"][0]["body"])
+
+    def test_opencode_an_agreed_card_named_after_a_draft_alone_is_built_without_asking_again(self):
+        """After `/draft` or `/ddl` without a number the person may want an agreed Card built: its sentences are not asked once more."""
+        self.cards(body="1. The clock shows the hour by moonlight.\n\nThe principal chose Go (2026-12-28).")
+        self.typed("/draft")
+        proc = self.run_word("take", "7")
+        self.assertTrue(proc.stdout.endswith(self.next("draft").format(7) + "\n" + self.next("draft built").format(7) + "\n"), proc.stdout[-900:])
+        for words in (("take", "7", "build"), ("take", "7")):  # after a summary it is typed again
+            proc = self.run_word(*words)
+            self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+            self.assertNotIn(self.next("draft").format(7), proc.stdout)
+            self.assertNotIn(self.next("unagreed"), proc.stdout)
+        self.assertEqual([one["name"] for one in self.github()["issue"]["labels"]], ["Building"])
+        self.github(issue=dict(self.github()["issue"], body="What it is for."))
+        self.typed("/draft")
+        self.assertTrue(self.run_word("take", "7", "build").stdout.endswith(self.next("draft").format(7) + "\n"))  # nothing is agreed there
+
+    def test_opencode_a_yes_counts_for_its_own_sentences_alone(self):
+        """A Card is decided anew by a `/draft` typed later, and one whose changed sentences were answered by `Revise` is built
+        only once they are agreed. What the folder holds of an earlier yes is not what is built after a later one."""
+        self.cards()
+        self.typed("/draft #7 Read it by moonlight.")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.agreed()
+        self.assertEqual(self.run_word("take", "7", "agreed").returncode, 0)
+        design = self.tree / "design.md"
+        design.write_text(design.read_text(encoding="utf-8").replace("## Experience\n", "## Experience\n\n1. The clock shows the hour by moonlight.\n", 1),
+                          encoding="utf-8")
+        self.assertEqual(self.agreed("1. The clock shows the hour by starlight.", "Revise"), "")
+        for _ in range(2):  # and it stays so, whatever the label says by then
+            proc = self.run_word("take", "7")
+            self.assertTrue(proc.stdout.endswith(self.next("draft").format(7) + "\n"), proc.stdout)
+        self.agreed("1. The clock shows the hour by starlight.", "Looks good, build it")
+        for words in (("take", "7", "agreed"), ("take", "7"), ("take", "7", "agreed")):  # after a summary it is typed again
+            proc = self.run_word(*words)
+            self.assertIn("\n" + self.next("settled"), proc.stdout)
+            self.assertNotIn("   - The clock shows the hour by moonlight.", proc.stdout)
+        self.assertEqual(self.agreed("1. The clock shows the hour by candlelight.", "Revise"), "")  # while it is being built
+        self.assertTrue(self.run_word("take", "7").stdout.endswith(self.next("draft").format(7) + "\n"))
+        self.agreed("1. The clock shows the hour by starlight.", "Looks good, build it")
+        self.assertIn("\n" + self.next("settled"), self.run_word("take", "7", "agreed").stdout)
+        design.write_text(design.read_text(encoding="utf-8").replace("moonlight", "starlight, and says so"), encoding="utf-8")
+        self.assertIn("   - The clock shows the hour by starlight, and says so.", self.run_word("take", "7").stdout)  # corrected since
+        time.sleep(1.1)  # the times of the record's lines are whole seconds
+        for words in (("add", "design.md"), ("commit", "-q", "-m", "Say so")):
+            subprocess.run(["git", "-C", str(self.tree), "-c", "user.name=A", "-c", "user.email=a@example.com", *words], check=True)
+        self.assertIn("   - The clock shows the hour by starlight, and says so.", self.run_word("take", "7").stdout)  # and in a commit
+        self.typed("/draft #7 Read it by lamplight.")
+        proc = self.run_word("take", "7")
+        self.assertTrue(proc.stdout.endswith(self.next("draft").format(7) + "\n"), proc.stdout)
+
+    def test_opencode_a_question_that_offers_no_yes_takes_none_back(self):
+        """What is on a Card is built when they say so, also after they were asked which of two things comes first."""
+        self.cards()
+        self.typed("/draft #7 Read it by moonlight.")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.agreed()
+        self.assertEqual(self.run_word("take", "7", "agreed").returncode, 0)
+        given = {"questions": [{"question": "Which first?\n1. The hour\n2. The date", "options": [{"label": "1"}, {"label": "2"}]}]}
+        self.call("AskUserQuestion", given, dict(given, answers={given["questions"][0]["question"]: "1"}), "which")
+        self.typed("Make it.")
+        self.assertIn("\n" + self.next("settled"), self.run_word("take", "7").stdout)
+
+    def test_opencode_a_yes_to_another_card_taken_since_makes_no_card(self):
+        """They went on from deciding to building another Card that nobody agreed to: its question is on that Card's sentences."""
+        self.cards()
+        self.typed("/draft #5 I want to read it at night.")
+        proc = self.run_word("take", "7")
+        self.assertIn("\n" + self.next("unagreed"), proc.stdout)
+        self.assertEqual(self.agreed("1. It tells the hour.", "Looks good"), "")
+
+    def test_opencode_a_closed_card_ends_no_draft(self):
+        """The wish they typed with its number is decided as a new Card, and is not lost."""
+        self.cards()
+        self.github(issue=dict(self.github()["issue"], state="CLOSED"))
+        self.typed("/draft #7 Read it by moonlight.")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stdout), (1, self.next("closed").format(7) + "\n"))
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").stdout, ddl_gate.TAKE_TEXT["en"]["closed"].format(7) + "\n")
+
+    def test_opencode_a_card_named_after_a_draft_alone_is_the_one_it_decides_on(self):
+        """`/draft` alone is answered by which Card is meant, and that Card is then taken as `/draft #7` takes it, a built one
+        too. A `/draft` typed later begins anew: the sentences agreed after it are a new Card's."""
+        self.cards("Field")
+        self.typed("/draft")
+        self.typed("#7, read it by moonlight")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertTrue(proc.stdout.endswith("\n\n" + self.next("draft").format(7) + "\n"), proc.stdout[-900:])
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.assertEqual(self.agreed(), said["put"].format(7))
+        self.assertEqual(self.run_word("take", "7", "agreed").returncode, 0)
+        time.sleep(1.1)  # the times of the record's lines are whole seconds
+        self.typed("/draft Another wish of mine")
+        self.assertEqual(self.agreed("1. Another thing is seen.\n\nPremises\n- None."), said["new"])
+        self.assertEqual(self.agreed("1. Another thing is seen.\n\nPremises\n- None.", "Looks good, build it"), said["build new"])
+        self.typed("/realize #7")
+        self.assertEqual(self.agreed("1. A third thing is seen."), "")
+
+    def test_opencode_a_new_card_is_made_of_the_sentences_that_were_on_the_screen(self):
+        """No other host is needed for it. What is written on GitHub is what the person chose `Looks good` on, word for word, with
+        what they typed; the model gives the title alone."""
+        self.cards()
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        title = "Read the clock by moonlight"
+        self.typed("/draft I want to read it at night.")
+        proc = self.run_word("take", "new", title)
+        self.assertEqual((proc.returncode, proc.stdout), (1, said["unasked"] + "\n"))
+        for asked, choice in ((None, "Revise"), (None, "Brighter."), (None, "Looks good, but brighter."), ("Which Card is it?", "Looks good")):
+            self.assertEqual(self.agreed(asked, choice), "", (asked, choice))
+            self.assertEqual(self.run_word("take", "new", title).returncode, 1)
+        self.assertNotIn("take new", self.hears("user-prompt-submit", prompt="Go on."))
+        self.assertEqual(self.github()["made"], [])
+        self.assertEqual(self.agreed(), said["new"])
+        self.typed("Make the Card.")  # a plugin of before brings the step with their next words
+        self.assertIn(said["unmade"], self.hears("user-prompt-submit", prompt="Make the Card."))
+        self.github(fails=["issue create"])
+        self.assertIn("the network is away", self.run_word("take", "new", title).stdout)
+        self.github(fails=[])
+        proc = self.run_word("take", "new", title)
+        url = "https://github.com/acme/app-prs/issues/9"
+        self.assertEqual((proc.returncode, proc.stdout), (0, "{}\n\n{}\n".format(said["made"].format(9, url), said["next"].format(9))))
+        [made] = self.github()["made"]
+        self.assertEqual((made["repo"], made["title"], made["label"]), ("acme/app-prs", title, "Choose"))
+        self.assertTrue(made["body"].startswith("## Experience\n\n" + self.SENTENCES.removesuffix("\n\nIs this right?")
+                                                + "\n\n## What the principal said\n\n> /draft I want to read it at night.\n\n> Brighter.\n\n> Looks good, but brighter.\n\n> Make the Card.\n\n"
+                                                "The principal chose Go ("), made["body"])
+        self.assertIsNotNone(ddl_gate.card_agreed(ddl_gate.TAKE_TEXT["en"], {"body": made["body"], "comments": []}))
+        again = self.run_word("take", "new", title)
+        self.assertEqual((again.returncode, again.stdout.splitlines()[0]), (0, said["there"].format(9, url)))
+        self.assertEqual(len(self.github()["made"]), 1)
+        self.assertNotIn("take new", self.hears("user-prompt-submit", prompt="Thanks."))
+
+    def test_opencode_a_pull_request_speaks_as_its_title_does(self):
+        """The Card and the question are in the person's language. The pull request of an English message is English whole, also
+        where it names a button in Japanese; that of a Japanese one is Japanese, also under a Card in English."""
+        self.cards(title="影の時計", body="夜は月で読む。")
+        for message, heading, label, title in (("Read the shadow", "## Checks", "Try it: ", "影の時計"), ("影を読む", "## 確認", "試し方: ", "影の時計"),
+                                               ("Add the 「開始」 button", "## Checks", "Try it: ", "影の時計"), ("影を読む", "## 確認", "試し方: ", "A clock")):
+            with self.subTest(message=message, title=title):
+                self.github(issue=dict(self.github()["issue"], title=title, body="夜は月で読む。" if title == "影の時計" else "Read it at night."))
+                self.assertEqual(self.run_word("take", "7").returncode, 0)
+                (self.tree / "sample.txt").write_text(message + "\n", encoding="utf-8")
+                proc = self.run_word("show", "-m", message, "--language", "ja", "--try", self.TRY, cwd=self.tree)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                review = json.loads(proc.stdout.splitlines()[-1])
+                report = pathlib.Path(review["report"]).read_text(encoding="utf-8")
+                self.assertIn("> {}\n> \n> - {}".format(heading, label), report)
+                self.assertEqual(report.split("> " + heading)[1].split("\n\n")[0], "\n> \n> - {}{}\n> - {}".format(
+                    label, self.TRY, "This project names no check" if label == "Try it: " else "実行するチェックはありません。"))
+                # Words in Japanese stay on the person's screen: an English pull request has the checks' count alone.
+                proc = self.run_word("show", "-m", message, "--language", "ja", "--try", "影で見た。", cwd=self.tree)
+                body = pathlib.Path(json.loads(proc.stdout.splitlines()[-1])["report"]).read_text(encoding="utf-8").split("> " + heading)[1]
+                self.assertEqual("影で見た。" in body, message == "影を読む")
+                proc = self.run_word("show", "-m", message, "--language", "ja", "--try", "Press 「開始」.", cwd=self.tree)
+                body = pathlib.Path(json.loads(proc.stdout.splitlines()[-1])["report"]).read_text(encoding="utf-8").split("> " + heading)[1]
+                self.assertIn(label + "Press 「開始」.\n", body)  # the name of a button is no Japanese text
+                self.assertTrue(asked_text(review).startswith("決めること: "))
+        # So does what the gate adds to how to try it, which the question says in the person's language.
+        subprocess.run(["git", "-C", str(self.tree), "checkout", "-q", "--", "sample.txt"], check=True)
+        (self.tree / "design-history.md").write_text("words\n", encoding="utf-8")
+        proc = self.run_word("show", "-m", "Keep the words", "--language", "ja", "--try", self.TRY, cwd=self.tree)
+        review = json.loads(proc.stdout.splitlines()[-1])
+        self.assertIn("\n試し方: {} {}\n".format(self.TRY, self.next("no code", "ja")), asked_text(review))
+        self.assertIn("> - Try it: {} {}\n".format(self.TRY, self.next("no code")),
+                      pathlib.Path(review["report"]).read_text(encoding="utf-8"))
+
+    def test_opencode_take_goes_on_with_the_agreement_a_card_states(self):
+        """The person's choice of Go stands on the Card, though the gate has no record of the answer: take prints that line
+        and its date, and the next step builds."""
+        self.cards(title="影の時計", body="夜は月で読む。")
+
+        def taken(body, comments, language="ja"):
+            self.github(issue=dict(self.github()["issue"], title="影の時計" if language == "ja" else "A clock of shadows",
+                                   body=body, comments=comments))
+            proc = self.run_word("take", "7")
+            self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+            self.assertNotIn(ddl_gate.TAKE_TEXT[language]["no go"], proc.stdout)
+            self.assertTrue(proc.stdout.endswith("\n\n" + self.next("take", language) + "\n"), proc.stdout[-900:])
+            return [line for line in proc.stdout.splitlines() if line.startswith(("Cardの記載", "The Card says"))]
+
+        def said(body, day="28", side="OWNER"):
+            return {"body": body, "createdAt": "2026-12-{}T01:00:00Z".format(day), "authorAssociation": side}
+        holder = "担当: Turn · Claude「Morning-Turn」。Principalが「進める」を選んだ（2026-12-28 09:40）。実装待ち。"
+        self.assertEqual(taken("夜は月で読む。", [said(holder)]), ["Cardの記載（2026-12-28）: " + holder])
+        newest = "Principalは「進める」と答えた。"
+        self.assertEqual(taken("合意済み。", [said(holder, "26"), said("提案。\n\n" + newest, "27"), said("担当: 無し")]),
+                         ["Cardの記載（2026-12-27）: " + newest])
+        self.assertEqual(taken("夜は月で読む。\n\n- 体験の文は合意済み（2026-12-28）", []),
+                         ["Cardの記載（本文）: 体験の文は合意済み（2026-12-28）"])
+        for line in ("The principal chose Go (2026-12-28).", "The person answered `Go`.", "Go (2026-12-28): build it as written.",
+                     "**Go** (the principal, 2026-12-28)"):
+            with self.subTest(line=line):
+                self.assertEqual(taken("Read it at night.", [said(line, side="MEMBER")], "en"),
+                                 ["The Card says (2026-12-28): " + line])
+        [line] = taken("夜は月で読む。", [said("影の長さを測る。" * 40 + "「進める」を選んだ。" + "あ" * 300)])
+        self.assertLessEqual(len(line.partition(": ")[2]), 200)
+        self.assertIn("「進める」を選んだ。", line)
+        self.assertTrue(line.endswith("…"))
+
+    def test_opencode_take_asks_first_where_a_card_states_no_agreement(self):
+        """A line that waits for a Go, asks for one, makes it a condition, quotes it or takes it back, and one from outside,
+        state none: take says that nobody is known to have agreed, and the next step asks before anything is written."""
+        self.cards(title="影の時計", body="夜は月で読む。")
+        go, waits = "Principalが「進める」を選んだ。", "Goの回答を待っています。"
+        for language, comments in (
+                ("ja", []), ("ja", [waits]), ("ja", [go, waits]), ("ja", [go, "この提案にはまだGoがない。"]),
+                ("ja", [go, "回答待ち。"]), ("ja", [go, "「修正」を選んだ。月の光で読む。"]),
+                ("ja", [go + "そのあと取り消した。"]), ("ja", ["Principalが「進める」を選んだら、実装する。"]),
+                ("ja", ["「進める」を選べば、実装する。"]), ("ja", ["「進める」を選んだ場合は、実装する。"]),
+                ("ja", ["「進める」を選んだわけではない。"]), ("ja", ["「進める」を選んだ？"]), ("ja", ["> " + go]),
+                ("ja", ["```\n" + go + "\n```"]), ("ja", ["「進める」か「修正」を選んでください。"]), ("ja", ["未合意。"]),
+                ("ja", ["合意済みではない。"]), ("ja", ["合意済みのことだけを作る。"]), ("ja", ["- [ ] 合意済み"]),
+                ("ja", ["もし「進める」を選んだ、となれば作る。"]), ("ja", [(go, "NONE")]), ("ja", [(go, None)]),
+                ("en", ["Waits for a Go."]), ("en", ["Once the principal chose Go, build it."]),
+                ("en", ["Nobody chose Go."]), ("en", ["Has the principal answered Go?"]), ("en", ["Go (Recommended)"]),
+                ("en", ["Go (by 2026-12-30 at the latest)"]), ("en", ["The principal chose Go.", "The principal chose Revise."]),
+                ("en", ["The principal chose Google."]), ("en", ["Choose Go or Revise."]),
+                ("en", ["The person answered `Go` or `Revise`."])):
+            with self.subTest(language=language, comments=comments):
+                rows = [entry if isinstance(entry, tuple) else (entry, "OWNER") for entry in comments]
+                self.github(issue=dict(
+                    self.github()["issue"], title="影の時計" if language == "ja" else "A clock of shadows",
+                    body="夜は月で読む。" if language == "ja" else "Read it at night.", comments=[
+                        {"body": body, "createdAt": "2026-12-28T0{}:00:00Z".format(at), "authorAssociation": side}
+                        for at, (body, side) in enumerate(rows)]))
+                proc = self.run_word("take", "7")
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+                self.assertIn("\n" + ddl_gate.TAKE_TEXT[language]["no go"] + "\n", proc.stdout)
+                self.assertNotRegex(proc.stdout, "(?m)^(Cardの記載|The Card says)")
+                self.assertTrue(proc.stdout.endswith("\n\n" + self.asks_first(language) + "\n"))
+        for language, choices in (("en", ("Looks good", "Revise")), ("ja", ("いいね", "修正"))):
+            for choice in choices:
+                self.assertIn(choice, self.asks_first(language).splitlines()[3])
+
+    def test_opencode_take_says_when_github_does_not_show_the_repository(self):
+        """Not signed in is no fault of the project's: nothing is taken, and nobody is asked to change its settings."""
+        self.cards()
+        self.github(fails=["repo view"])
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr, self.calls()), (1, "", ["repo view"]), proc.stdout)
+        self.assertEqual(proc.stdout.strip(), ddl_gate.TAKE_TEXT["en"]["unseen"].format(7, "acme/app-prs"))
+        self.assertFalse(self.tree.exists())
+
+    def test_opencode_take_speaks_the_cards_language(self):
+        self.cards(title="影の時計", body="夜は月で読む。")
+        (self.repo / ".ddl").mkdir(exist_ok=True)
+        (self.repo / ".ddl" / "trees").write_text("in the way\n", encoding="utf-8")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (1, ""))
+        [line] = proc.stdout.splitlines()  # the tree failed: that line says too whose the Card is now
+        self.assertRegex(line, r"^Card #7はこの会話の担当になりましたが、ワークツリーを作れませんでした（")
+        self.assertEqual(self.github()["issue"]["comments"][-1]["body"], "担当: Stage · OpenCode")
+        (self.repo / ".ddl" / "trees").unlink()
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stdout.splitlines()[:3]), (0, [
+            "Card #7は、すでにこの会話の担当です。", "フォルダ: {}".format(self.tree),
+            "ブランチ: card/7-work（origin/mainから新しく作成）"]), proc.stderr)
+        self.assertEqual(len(self.github()["issue"]["comments"]), 1)
+        self.assertTrue(proc.stdout.endswith("\n\n" + self.asks_first("ja") + "\n"))
+        (self.tree / "sample.txt").write_text("月\n", encoding="utf-8")
+        self.assertIn("\nすでにあるもの: コミットしていない変更1ファイル（sample.txt）、origin/mainより先のコミット0件。\n",
+                      self.run_word("take", "7").stdout)
+        self.typed("Read it at night.")  # the Card's language goes before that of the words typed, and before none
+        proc = self.card_shown("-m", "月の光で読む", "--try", "sample.txtを開く。")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        review = json.loads(proc.stdout.splitlines()[-1])
+        self.assertEqual((asked_labels(review), proc.stdout.splitlines()[-2]),
+                         (["OK", "もっと言う"], self.next("show", "ja").format(review["reviewId"])))
+        self.answered(review)
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)
+        self.assertEqual((proc.returncode, proc.stdout.splitlines()[-1]), (0, self.next("card", "ja")), proc.stderr)
+        self.assertIn("## 確認\n\n- 試し方: sample.txtを開く。\n", self.github()["made"][0]["body"])
+
+    def test_opencode_a_check_that_fails_ends_with_the_next_step(self):
+        self.cards("Building")
+        design = self.repo / "design.md"
+        design.write_text(design.read_text(encoding="utf-8") + "\n## Validation\n\n```bash\n# V101 code: "
+                          "the check\nfalse\n```\n", encoding="utf-8")
+        self.git("commit", "-q", "-am", "A check")
+        self.git("push", "-q", "origin", "main")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        (self.tree / "sample.txt").write_text("shadow\n", encoding="utf-8")
+        proc = self.card_shown()
+        told = re.fullmatch(re.escape(self.next("failed")).replace(re.escape("{}"), r"`V101` \(what it said: `(.+)`\)"),
+                            proc.stdout.splitlines()[-1])
+        self.assertEqual((proc.returncode, bool(told)), (1, True), proc.stdout + proc.stderr)
+        self.assertTrue(os.path.isfile(told[1]), told[1])
+        design = self.tree / "design.md"
+        design.write_text(design.read_text(encoding="utf-8").replace("the check\nfalse\n", "the check\nfalse\n\n# V102 code: another\nfalse\n"),
+                          encoding="utf-8")
+        self.assertIn("\nNext: fix `V101` first, of the 2 that failed (", self.card_shown().stdout)  # one thing to do at a time
+
+    def test_opencode_a_typed_realize_moves_a_card_here_once_with_its_uncommitted_changes(self):
+        self.cards()
+        root, first = os.path.realpath(self.repo), self.SESSION
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        (self.tree / "sample.txt").write_text("shadow\n", encoding="utf-8")
+        (self.tree / "new.txt").write_text("new\n", encoding="utf-8")
+
+        def conversation(session):
+            self.SESSION, self.rows = session, []
+            self.transcript = self.transcript.with_name(session + ".jsonl")
+            self.git_env["CLAUDE_CODE_SESSION_ID"] = session
+        conversation("ses_9876543210ABCDEFGHIJklmnop")
+        for words, more in (("Go on with Card 7.", {}), ("/realize #8", {}), ("/realize #7", {"isSidechain": True}),
+                            ("/realize #7", {"cwd": self.tmp})):
+            with self.subTest(words=words, more=more):
+                self.typed(words, **more)
+                proc = self.run_word("take", "7")
+                self.assertEqual((proc.returncode, proc.stderr), (1, ""), proc.stdout)
+                self.assertIn("It goes on here once `/realize #7` is typed in this conversation.", proc.stdout)
+        self.typed("/realize #7")
+        self.typed("Go on, please.")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertEqual(proc.stdout.splitlines()[:2], ["Card #7 is this conversation's now.",
+                                                        "Folder: {}".format(self.tree)])
+        self.assertIn("\nThere already: 2 files changed and not committed (sample.txt, new.txt); 0 commits beyond "
+                      "origin/main.\n", proc.stdout)
+        self.assertEqual((self.tree / "sample.txt").read_text(encoding="utf-8"), "shadow\n")
+        [owner] = events(self.repo, session=self.SESSION, kind="owner")
+        self.assertEqual((owner["took"], type(owner["typed"])), ({"host": "claude", "session": first}, float))
+        with open(ddl_gate.message_file(root, "claude", first), encoding="utf-8") as told:
+            self.assertIn("Card #7 moved: Stage · OpenCode holds it now, for the principal typed /realize #7 there",
+                          told.read())
+        second = self.SESSION, self.rows
+        conversation(first)
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)  # and back, by a typing after it
+        conversation(second[0])
+        self.rows = second[1]
+        proc = self.run_word("take", "7")  # that typing is used
+        self.assertEqual((proc.returncode, len(events(self.repo, session=second[0], kind="owner"))), (1, 1), proc.stdout)
+
+    def test_opencode_writes_nothing_more_in_the_work_tree_of_a_card_that_moved_away(self):
+        self.cards(title="影の時計", body="## 体験\n\n1. **影の長さで、時刻がわかる。**")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        first, sample = (self.SESSION, self.transcript, self.rows), str(self.tree / "sample.txt")
+        patch = "*** Begin Patch\n*** Update File: {}\n@@\n-a\n+b\n*** End Patch"
+        writes = [("Edit", {"file_path": sample, "old_string": "a", "new_string": "b"}, {}),
+                  ("Write", {"file_path": sample, "content": "b"}, {}),
+                  ("NotebookEdit", {"notebook_path": str(self.tree / "a.ipynb"), "new_source": "b"}, {}),
+                  ("apply_patch", {"patch": patch.format(sample)}, {}),
+                  ("apply_patch", {"patch": patch.format("sample.txt")}, {"cwd": str(self.tree)}),
+                  ("Bash", {"command": "echo b > sample.txt"}, {"cwd": str(self.tree)}),
+                  ("Bash", {"command": "python3 make.py"}, {"cwd": str(self.tree)}),
+                  ("Bash", {"command": "echo b > " + shlex.quote(sample)}, {}),
+                  ("Edit", {"file_path": sample, "old_string": "a", "new_string": "b"}, {"agent_id": "ses_worker"})]
+        refused = ("deny", ddl_gate.CARD_MOVED_AWAY["ja"]["held"].format(7))
+        for tool, given, more in writes:
+            with self.subTest(tool=tool, given=given, held="here"):
+                self.assertNotEqual(self.told(tool, given, **more), refused)
+        self.SESSION, self.rows = "ses_9876543210ABCDEFGHIJklmnop", []
+        self.transcript = self.transcript.with_name(self.SESSION + ".jsonl")
+        self.git_env["CLAUDE_CODE_SESSION_ID"] = self.SESSION
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        for tool, given, more in writes[:6]:
+            with self.subTest(tool=tool, given=given, held="by the one that took it"):
+                self.assertNotEqual(self.told(tool, given, **more), refused)
+        self.SESSION, self.transcript, self.rows = first
+        self.git_env["CLAUDE_CODE_SESSION_ID"] = self.SESSION
+        for tool, given, more in writes:
+            with self.subTest(tool=tool, given=given, held="elsewhere"):
+                self.assertEqual(self.told(tool, given, **more), refused)
+        for tool, given, more in (("Read", {"file_path": sample}, {}),
+                                  ("Bash", {"command": "git status"}, {"cwd": str(self.tree)}),
+                                  ("Bash", {"command": 'python3 "{}" take 7'.format(self.gate)}, {"cwd": str(self.tree)}),
+                                  ("Write", {"file_path": str(self.repo / "other.txt"), "content": "b"}, {})):
+            with self.subTest(tool=tool, given=given, held="elsewhere, and nothing of it is written"):
+                self.assertNotEqual((self.told(tool, given, **more) or ("",))[0], "deny")
+        self.typed("/realize #7")  # typed, and not taken yet: the step that takes it is named
+        self.assertEqual(self.told("Write", {"file_path": sample, "content": "b"}), (
+            "deny", ddl_gate.CARD_MOVED_AWAY["ja"]["typed"].format(7).replace("ddl_gate.py ", "ddl ")))
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.assertNotEqual((self.told("Write", {"file_path": sample, "content": "b"}) or ("",))[0], "deny")
+
+    def test_opencode_a_conversation_that_never_held_the_card_is_judged_as_before(self):
+        self.cards()
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        given = {"file_path": str(self.tree / "sample.txt"), "content": "b"}
+        self.SESSION, self.rows = "ses_9876543210ABCDEFGHIJklmnop", []
+        self.transcript = self.transcript.with_name(self.SESSION + ".jsonl")
+        self.typed("Look at it.")
+        self.assertNotEqual((self.told("Write", given) or ("",))[0], "deny")
+
+    def test_opencode_leaves_a_card_that_is_not_its_to_take(self):
+        self.cards()
+        issue, root = self.github()["issue"], os.path.realpath(self.repo)
+        watched = "Decides: whether it stays\nEach day: its opens"
+        for changes, said in (({"labels": [{"name": "Choose"}]}, "still waits for the person's Go (label Choose)"),
+                              ({"labels": [{"name": "Field"}], "body": watched, "updatedAt": "2026-11-01T00:00:00Z"}, "nobody does that now"),
+                              ({"labels": [{"name": "Field"}], "body": watched},
+                               "being watched to decide something (label Field)"),
+                              ({"labels": [{"name": "Field"}]}, "nobody does that now"),  # left by an older version
+                              ({"labels": [{"name": "Away"}]}, "while the person is away"),
+                              ({"labels": [{"name": "bug"}]}, "it has: bug"), ({"labels": []}, "it has: -"),
+                              ({"state": "CLOSED"}, "is closed"),
+                              ({"url": "https://github.com/acme/app-prs/pull/7"}, "is a pull request")):
+            with self.subTest(said=said):
+                self.github(issue=dict(issue, **changes))
+                proc = self.run_word("take", "7")
+                self.assertEqual(proc.returncode, 1, proc.stderr)
+                self.assertIn(said, proc.stdout)
+        self.github(issue=issue)
+        ddl_gate.ledger_event(root, "claude", "other", "owner", card=7, repo="acme/app-prs", line="Stage · Claude")
+        proc = self.run_word("take", "7")
+        self.assertEqual((proc.returncode, proc.stdout), (1, "{} {}\n".format(ddl_gate.TAKE_TEXT["en"]["held"].format(
+            7, "Stage · Claude", 0, 30), self.next("typed").format(7))))
+        for argv in ((), ("7", "8"), ("x",), ("0",)):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.run_word("take", *argv).returncode, 2)
+        self.assertEqual(set(self.calls()), {"repo view", "issue view"})
+        self.assertEqual((self.github()["issue"], (self.repo / ".ddl" / "trees").exists()), (issue, False))
+        self.github(fails=["issue comment"])
+        ddl_gate.ledger_event(root, "claude", "other", ddl_gate.SESSION_END)
+        proc = self.run_word("take", "7")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("issue comment: the network is away", proc.stdout)
+        self.assertEqual(events(self.repo, kind="owner", session=self.SESSION), [])
+
+    def test_opencode_take_finds_the_cards_branch_and_waits_for_the_answer(self):
+        self.cards("Building")
+        head, tree = self.git("rev-parse", "HEAD"), self.git("rev-parse", "HEAD^{tree}")
+        begun = self.git("commit-tree", tree, "-p", head, "-m", "Begun")
+        self.git("push", "-q", "origin", begun + ":refs/heads/card/7-earlier")
+        self.git("update-ref", "-d", "refs/remotes/origin/card/7-earlier")
+        proc = self.run_word("take", "7")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("Branch: card/7-earlier (there before)\nLabel: Building\n", proc.stdout)
+        self.assertEqual(self.at("HEAD"), begun)
+        (self.tree / "sample.txt").write_text("shadow\n", encoding="utf-8")
+        self.assertEqual(self.card_shown().returncode, 0, self.printed)
+        self.assertEqual(self.told("Bash", {"command": 'python3 "{}" take 7'.format(self.gate)})[0], "deny")
+
+    def test_opencode_one_ok_commits_pushes_and_opens_the_pull_request_of_a_card(self):
+        self.cards()
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        (self.tree / "sample.txt").write_text("shadow\n", encoding="utf-8")
+        design = self.tree / "design.md"
+        design.write_text(design.read_text(encoding="utf-8").replace("by day", "by day and by night").replace(
+            "2. **It rings at noon.**", "2. **Moonlight is enough to read it.**"), encoding="utf-8")
+        self.calls()
+        proc = self.card_shown()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(set(self.calls()), {"repo view", "pr list"})
+        self.assertIn("Wrote 1 message into design-history.md", proc.stdout)
+        review = json.loads(proc.stdout.splitlines()[-1])
+        self.assertEqual(asked_labels(review), ["OK", "Say more"])
+        for part in ("commit", "push", "acme/app-prs", self.BRANCH):
+            self.assertIn(part, asked_text(review).casefold())
+        self.assertEqual((self.at("refs/heads/" + self.BRANCH, remote=True), self.github()["made"]), ("", []))
+        self.assertEqual(self.run_word("record", review["reviewId"], cwd=self.tree).returncode, 2)  # no OK yet
+        self.answered(review)
+        self.assertEqual(self.told("Bash", {"command": self.step()}),
+                         ("allow", "DDL: matches Git review " + review["reviewId"]))
+        self.github(fails=["pr create"])
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)
+        head = self.at("HEAD")
+        self.assertEqual((proc.returncode, proc.stderr), (1, ""))
+        self.assertIn("ddl record " + review["reviewId"], proc.stdout.splitlines()[-1])
+        self.assertIn("the network is away", proc.stdout.splitlines()[-1])
+        self.assertEqual(self.at("refs/heads/" + self.BRANCH, remote=True), head)
+        self.github(fails=[])
+        self.calls()
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("https://github.com/acme/app-prs/pull/8", proc.stdout)
+        self.assertEqual(proc.stdout.splitlines()[-1], self.next("card"))
+        self.assertEqual(self.calls(), ["pr list", "pr create"])
+        [made] = self.github()["made"]
+        self.assertEqual((made["repo"], made["base"], made["head"], made["title"]),
+                         ("acme/app-prs", "main", self.BRANCH, "Read the shadow"))
+        self.assertTrue(made["body"].startswith(
+            "Closes #7\n\nIt works at night too.\n\n## Experience\n\n"
+            "**Sentences added**\n\n- Moonlight is enough to read it.\n\n"
+            "**Sentences changed**\n\n- Before: The clock tells the hour by day.\n"
+            "  After: The clock tells the hour by day and by night.\n\n"
+            "**Sentences dropped**\n\n- It rings at noon.\n\n## Checks\n\n- "), made["body"])
+        self.assertNotIn("design-history.md", made["body"])  # what show wrote is no check
+        self.assertNotRegex(made["body"], r"(?m)^- (\s|$)")
+        self.assertIn("> Record it, please.", self.git("-C", str(self.tree), "show", "HEAD:design-history.md"))
+        self.assertNotIn(self.tmp, made["body"])
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)  # nothing is left: no second one
+        self.assertEqual((proc.returncode, self.calls()), (0, ["pr list"]))
+        self.assertEqual((self.at("HEAD"), len(self.github()["made"])), (head, 1))
+        for match in ({"kind": "commit"}, {"kind": "allowed", "allow": "push", "op": "git push"},
+                      {"kind": "allowed", "allow": "pr", "op": "gh pr create"}):
+            with self.subTest(match=match):
+                [row] = events(self.repo, session=self.SESSION, **match)
+                self.assertEqual(row["id"], review["reviewId"])
+        [ready] = events(self.repo, session=self.SESSION, kind="readied")  # its approval is asked elsewhere (opened_text)
+        self.assertEqual((ready["number"], ready["repo"]), (8, "acme/app-prs"))
+
+    def left(self, *fails):
+        """A Card's review the person's OK recorded while the calls `fails` of gh, or the push, failed; its ID."""
+        self.cards()
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        (self.tree / "sample.txt").write_text("shadow\n", encoding="utf-8")
+        design = self.tree / "design.md"  # one check that DDL cannot run
+        design.write_text(design.read_text(encoding="utf-8") + "\n## Validation\n\n```bash\n# V101 code: a folder to name\n"
+                          "python3 look.py <folder>\n```\n", encoding="utf-8")
+        review = json.loads(self.card_shown().stdout.splitlines()[-1])
+        self.answered(review)
+        self.github(fails=list(fails))
+        kept = self.git_env["GIT_SSH_COMMAND"]
+        self.git_env["GIT_SSH_COMMAND"] = kept if fails else "false"
+        self.assertEqual(self.run_word("record", review["reviewId"], cwd=self.tree).returncode, 1)
+        self.git_env["GIT_SSH_COMMAND"] = kept
+        self.github(fails=[])
+        self.typed("The network is back. Try again.")
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)  # those words ended the OK
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+        self.assertEqual(proc.stderr.splitlines(), ["DDL record: " + ddl_gate.SONATA_TEXT["en"]["ask left"].format(
+            review["reviewId"]).replace("ddl_gate.py ", "ddl ")])
+        return review["reviewId"]
+
+    def test_opencode_what_failed_after_the_commit_is_asked_again_and_done(self):
+        self.left()
+        head = self.at("HEAD")
+        self.assertEqual(self.at("refs/heads/" + self.BRANCH, remote=True), "")
+        proc = self.card_shown("--language", "en")  # no message: there is nothing to commit
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        review = json.loads(proc.stdout.splitlines()[-1])
+        with mock.patch.dict(os.environ, {"DDL_GATE_STATE_DIR": self.state}):
+            record = ddl_gate.load_git_review(review["reviewId"][2:], "claude")[0]
+        self.assertEqual([op["kind"] for op in record["operations"]], ["push", "pr"])
+        self.assertEqual(asked_labels(review), ["OK", "Say more"])
+        report = pathlib.Path(review["report"]).read_text(encoding="utf-8")
+        self.assertEqual(report.count("- V101: `python3 look.py <folder>` (it names a place to fill in)"), 1, report)
+        for part in (self.BRANCH, "acme/app-prs", head[:7] + " Read the shadow", "DDL cannot run 1 (V101)"):
+            self.assertIn(part, asked_text(review))
+        self.assertNotIn("Record commit", asked_text(review))
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)  # asked, not answered yet
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+        self.assertEqual(self.told("Bash", {"command": self.step()}, cwd=str(self.tree))[0], "deny")
+        self.answered(review)
+        self.assertEqual(self.told("Bash", {"command": self.step()}, cwd=str(self.tree)),
+                         ("allow", "DDL: matches Git review " + review["reviewId"]))
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("https://github.com/acme/app-prs/pull/8", proc.stdout)
+        self.assertEqual((self.at("HEAD"), self.at("refs/heads/" + self.BRANCH, remote=True)), (head, head))
+        [made] = self.github()["made"]
+        self.assertEqual(made["title"], "Read the shadow")
+        self.assertTrue(made["body"].startswith("Closes #7\n\nIt works at night too.\n\n"), made["body"])
+        self.assertIn("## Checks\n\n- Try it: " + self.TRY + "\n", made["body"])  # as the question that recorded it said
+        proc = self.card_shown("-m", "Once more")  # and nothing is left
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("https://github.com/acme/app-prs/pull/8", proc.stdout)
+        self.assertNotIn("reviewId", proc.stdout)
+        self.assertNotIn("ddl record", proc.stdout)
+        self.assertEqual(len(self.github()["made"]), 1)
+
+    def test_opencode_a_pull_request_that_failed_is_asked_alone_and_a_merged_one_is_not(self):
+        self.left("pr create")
+        head = self.at("HEAD")
+        self.assertEqual(self.at("refs/heads/" + self.BRANCH, remote=True), head)
+        proc = self.card_shown("-m", "Read the shadow by night")
+        review = json.loads(proc.stdout.splitlines()[-1])
+        self.assertIn("Open the pull request of acme/app-prs " + self.BRANCH, asked_text(review))
+        self.assertNotIn("0 commits", asked_text(review))
+        self.answered(review)
+        self.assertEqual(self.run_word("record", review["reviewId"], cwd=self.tree).returncode, 0)
+        self.assertEqual([made["title"] for made in self.github()["made"]], ["Read the shadow by night"])
+        self.github(pulls=[], merged=[{"url": "https://github.com/acme/app-prs/pull/8", "headRefOid": head}])
+        proc = self.card_shown("-m", "Once more")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertIn("pull/8", proc.stdout)
+        self.assertNotIn("reviewId", proc.stdout)
+
+    def test_opencode_what_is_left_is_not_sent_once_the_branch_went_on(self):
+        self.left()
+        review = json.loads(self.card_shown().stdout.splitlines()[-1])
+        self.answered(review)
+        self.git("-C", str(self.tree), "commit", "-q", "--allow-empty", "-m", "Another")
+        self.assertIsNone(self.told("Bash", {"command": self.step()}, cwd=str(self.tree)))
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)
+        self.assertEqual((proc.returncode, self.at("refs/heads/" + self.BRANCH, remote=True)), (1, ""), proc.stdout)
+        self.assertIn("ddl show", proc.stdout)
+
+    def test_opencode_show_without_a_message_asks_for_one_while_there_is_something_to_commit(self):
+        self.cards()
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        proc = self.card_shown("--language", "en")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        self.assertNotIn("reviewId", proc.stdout)  # nothing is built yet
+        (self.tree / "sample.txt").write_text("shadow\n", encoding="utf-8")
+        proc = self.card_shown("--language", "en")
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+        self.assertIn("usage: ", proc.stderr)
+
+    def test_opencode_a_later_change_of_a_card_goes_to_its_open_pull_request(self):
+        self.cards()
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        self.github(pulls=[{"number": 8, "url": "https://github.com/acme/app-prs/pull/8"}])
+        (self.tree / "sample.txt").write_text("moon\n", encoding="utf-8")
+        proc = self.card_shown("-m", "Read the moon", "--try", self.TRY)
+        self.assertIn("pull/8", proc.stdout)
+        review = json.loads(proc.stdout.splitlines()[-1])
+        self.answered(review)
+        # Something else reached the branch meanwhile: the commit is made, and nothing on the remote is lost.
+        self.git("push", "-q", "origin", "main:refs/heads/" + self.BRANCH)
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        self.assertIn(ddl_gate.SONATA_TEXT["en"]["elsewhere"], proc.stdout)
+        self.assertEqual(self.at("refs/heads/" + self.BRANCH, remote=True), self.git("rev-parse", "main"))
+        self.git("push", "-q", "origin", ":refs/heads/" + self.BRANCH)
+        head = self.at("HEAD")
+        proc = self.run_word("record", review["reviewId"], cwd=self.tree)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertIn("pull/8", proc.stdout)
+        self.assertEqual((self.at("refs/heads/" + self.BRANCH, remote=True), self.at("HEAD")), (head, head))
+        self.assertEqual(self.github()["made"], [])
+
+    def test_opencode_a_card_another_conversation_took_is_neither_shown_nor_recorded(self):
+        self.cards()
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        (self.tree / "sample.txt").write_text("shadow\n", encoding="utf-8")
+        review = json.loads(self.card_shown().stdout.splitlines()[-1])
+        self.answered(review)
+        head = self.at("HEAD")
+        ddl_gate.ledger_event(os.path.realpath(self.repo), "codex", "other", "owner", card=7, repo="acme/app-prs",
+                              line="Stage · Codex")
+        for argv in (("record", review["reviewId"]), ("show", "-m", "Again")):
+            with self.subTest(argv=argv):
+                proc = self.run_word(*argv, cwd=self.tree)
+                self.assertEqual((proc.returncode, proc.stderr), (1, ""))
+                self.assertIn("Stage · Codex", proc.stdout)
+        self.assertEqual((self.at("HEAD"), self.at("refs/heads/" + self.BRANCH, remote=True)), (head, ""))
+
+    def test_opencode_asks_nothing_while_the_person_is_out(self):
+        """Once they say that they leave, in OpenCode or elsewhere, no question goes on the screen here either. A line typed
+        here ends that and begins no stretch of asking what waits: their first line in another host's conversation does."""
+        def heard(words, session=self.SESSION):
+            record = self.transcript if session == self.SESSION else fixture("claude_open.jsonl")
+            if session == self.SESSION:
+                self.typed(words)
+            out = subprocess.run([sys.executable, "-I", self.gate, "user-prompt-submit", "--runtime", "claude"], input=json.dumps(
+                payload("claude", "user-prompt-submit", str(record), session, str(self.repo), prompt=words)),
+                capture_output=True, encoding="utf-8", env=self.gate_env(), cwd=str(self.repo))
+            self.assertEqual((out.returncode, out.stderr), (0, ""))
+            return json.loads(out.stdout).get("hookSpecificOutput", {}).get("additionalContext", "") if out.stdout.strip() else ""
+
+        def kept():
+            return json.loads((pathlib.Path(self.grants) / "brief" / ddl_gate.PRESENT_FILE).read_text(encoding="utf-8"))
+        plain = {"questions": [{"question": "Which?", "header": "Q", "options": [
+            {"label": "A", "description": "a"}, {"label": "B", "description": "b"}]}]}
+        for where in ("another", self.SESSION):
+            with self.subTest(where=where):
+                told = heard("これから出かけます。", where)
+                self.assertEqual(ddl_gate.OPENCODE_LEFT in told, where == self.SESSION)
+                self.assertNotIn("queue: true" if where == self.SESSION else ddl_gate.OPENCODE_LEFT, told)
+                review = self.shown()
+                for request in (review["nativeRequest"], plain):
+                    decision, reason = self.told("AskUserQuestion", request)
+                    self.assertEqual(decision, "deny")
+                    self.assertIn("ask it anew, one with an ID through `ddl show`", reason)
+                    self.assertNotIn("queue: true", reason)
+                heard("戻りました")
+                self.assertEqual([key for key in ("left", "since") if key in kept()], [])
+                self.assertIsNone(self.told("AskUserQuestion", plain))
+                self.assertIsNone(self.told("AskUserQuestion", self.shown()["nativeRequest"]))
+                heard("おはよう", "another")  # the stretch begins where what waits is asked
+                self.assertIn("since", kept())
+        self.assertIn(ddl_gate.OPENCODE_LEFT_SHOWS, heard("出かけます。その前に、できたものを見せてください。"))
+        self.assertIsNone(self.told("AskUserQuestion", self.shown()["nativeRequest"]))
+
+    def test_opencode_opened_pull_requests_are_told_once_where_the_principal_types_next(self):
+        """Nobody has prepared the question of what OpenCode opened: the first conversation of Claude Code they type in is
+        told, once; a worker, one that waits for an answer, OpenCode's own, and a prepared question bring nothing."""
+        self.cards("Building")
+        project, root = ddl_gate.project_decision(str(self.repo)), ddl_gate.ledger_root(ddl_gate.project_decision(str(self.repo)))
+        body = {"session_id": "claude-lead", "cwd": str(self.repo)}
+
+        def opened(number, session=self.SESSION):
+            ddl_gate.ledger_event(root, "claude", session, "readied", number=number, repo="acme/app-prs")
+
+        def told(**more):
+            return ddl_gate.opened_text("claude", dict(body, **more), project)
+        with mock.patch.dict(os.environ, self.gate_env()):
+            self.assertIsNone(told())
+            opened(8, "another-of-claudes")  # its own conversation prepares that one
+            self.assertIsNone(told())
+            opened(9)
+            self.assertIsNone(told(agent_id="worker-1"))
+            with mock.patch.object(ddl_gate, "still_waits", return_value=True), \
+                    mock.patch.object(ddl_gate, "armed_questions", return_value=[{}]):
+                self.assertIsNone(told())
+            said = told()
+            self.assertIn("pull request #9,", said)
+            self.assertIn("brief --ask", said)
+            self.assertIsNone(told())
+            self.assertIsNone(told(session_id="another"))
+            opened(10)
+            opened(11)
+            ddl_gate.ledger_event(root, "claude", "another", "prepared", id="R-1", number=10)
+            opened(12)
+            self.assertIn("pull requests #11, #12,", told())
+            self.assertIsNone(ddl_gate.opened_text("claude", body, dict(project, runs="sonata")))
+
+    def test_opencode_is_not_sent_to_what_it_has_not(self):
+        """A start and a first message in a project of Cards where a pull request's question waits: Claude's conversation is
+        sent to it, OpenCode's hears the time and nothing of the brief, a Turn, a Watch or the protocol's files."""
+        self.cards("Building")
+        self.gate = GATE
+        waiting = {"why": "back", "ids": ["R-0123456789ab"]}
+
+        def told(session, transcript):
+            said = []
+            for event, more in (("session-start", {"source": "startup"}), ("user-prompt-submit", {"prompt": "/realize #7"})):
+                out = io.StringIO()
+                given = payload("claude", event, str(transcript), session, str(self.repo), **more)
+                with mock.patch.dict(os.environ, dict(self.gate_env(), CLAUDE_CODE_SESSION_ID=session), clear=True), \
+                        mock.patch.object(ddl_gate, "ask_due", return_value=(waiting["why"], waiting["ids"])), \
+                        mock.patch.object(ddl_gate, "clock_brief", return_value=ddl_gate.CLOCK_TEXT["en"]["unprepared"]):
+                    handler = ddl_gate.handle_session_start if event == "session-start" else \
+                        ddl_gate.handle_user_prompt_submit
+                    out = ddl_gate.with_mail("claude", event, given, handler("claude", given))
+                said.append((out or {}).get("hookSpecificOutput", {}).get("additionalContext", ""))
+            return "\n".join(said)
+        native = pathlib.Path(self.tmp) / "native.jsonl"
+        write_rows(native, self.rows)
+        never = r"\bbrief\b|/turn|/watch|\.claude/skills|protocol|Approval"
+        self.assertRegex(told("sess", native), never)
+        said = told(self.SESSION, self.transcript)
+        self.assertNotRegex(said, never)
+        self.assertRegex(said, r"(?m)^Now ")
+
+    def test_claude_in_sonata_show_and_record_work_with_claudes_own_record(self):
+        """Claude Code's transcript is found by its start's ledger line; its own review and commit go on as before."""
+        self.git_env["CLAUDE_CODE_SESSION_ID"] = "sess"
+        self.transcript = pathlib.Path(self.tmp) / "native.jsonl"
+        review = json.loads(self.run_word("show", "-m", "Record reviewed contents").stdout.splitlines()[-1])
+        self.record("claude", review)
+        self.assertIn("no record", ddl_gate.SONATA_TEXT["en"])
+        self.assertEqual(self.run_word("record", review["reviewId"]).returncode, 2)  # its start is not known yet
+        self.run_gate("session-start", "claude", payload("claude", "session-start", str(self.transcript), "sess",
+                                                         str(self.repo)))
+        proc = self.run_word("record", review["reviewId"])
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.stage("the next change\n")
+        own = self.prepare("claude")
+        self.record("claude", own)
+        self.passed("claude", self.check("claude"), own)
 
 
 class CodexHoldTest(GrantFlowTest):
@@ -32702,6 +35348,7 @@ for _name in [name for name in dir(GitReviewTest) if name.startswith("test_")]:
     setattr(ExitGateQueueTest, _name, None)  # their own tests only: the inherited ones run in GitReviewTest
     setattr(EditionPushTest, _name, None)
     setattr(CodexSonataTest, _name, None)
+    setattr(OpenCodeSonataTest, _name, None)
 
 
 class PeerMailTest(GrantAnswers):
@@ -36235,6 +38882,27 @@ class CompanySignInTest(GateTest):
         self.run_of.sign_in_started(wait)
         self.assertEqual(self.run_of.sign_in_state()["waits"], [])
 
+    def test_a_line_from_outside_or_of_a_run_nobody_watches_opens_no_page_and_is_told_of_no_pull_request(self):
+        """The page would stand before nobody and be used up for the day; a pull request told to a reviewer is told to no one."""
+        body = payload("claude", "user-prompt-submit", None, "s-lead", self.cwd, prompt="Shorten the title.")
+        for where, there in (("here", True), ("outside", False), ("nobody", False)):
+            with self.subTest(where=where), mock.patch.object(ddl_gate, "company_sign_in", return_value=None) as page, \
+                    mock.patch.object(ddl_gate, "opened_text", return_value=None) as told, \
+                    mock.patch.object(ddl_gate, "from_outside", return_value=where == "outside"), \
+                    mock.patch.object(ddl_gate, "nobody_there", return_value=where == "nobody"):
+                ddl_gate.principal_here("claude", "s-lead", self.cwd, leaves="I'm heading out." if where == "outside" else None)
+                ddl_gate.handle_user_prompt_submit("claude", body)
+                self.assertEqual([call.args[2] for call in page.call_args_list], [there])
+                self.assertEqual(told.called, there)
+        for said in ("待っているものを見せて", "承認する"):  # they ask for what waits, and are still not at this machine
+            with self.subTest(said=said), mock.patch.object(ddl_gate, "company_sign_in", return_value=None) as page, \
+                    mock.patch.object(ddl_gate, "from_outside", return_value=True):
+                ddl_gate.principal_here("claude", "s-lead", self.cwd, leaves="I'm heading out.")
+                ddl_gate.handle_user_prompt_submit("claude", dict(body, prompt=said))
+                self.assertEqual([call.args[2] for call in page.call_args_list], [False])
+                left = ddl_gate.brief_object(ddl_gate.PRESENT_FILE)["left"]
+                self.assertEqual(left["asked"]["by"], ["claude", "s-lead"], "this conversation may show it, and they stay out")
+
     def test_a_check_whose_conversation_ended_goes_to_the_turn_else_to_the_next_that_starts_and_never_to_the_watch(self):
         wait = {"root": self.root, "cwd": self.cwd, "command": "ddl_gate.py turn N-1 review 1.2.3 --host codex", "run": None,
                 "session": "s-lead", "since": self.at("10:00")}
@@ -36332,6 +39000,41 @@ class CompanySignInTest(GateTest):
         self.assertEqual(["is not kept" in text for text in said], [False, False, True, False])
         self.assertEqual([one["command"] for one in self.run_of.sign_in_state()["waits"]], ["b", "a"])
 
+    def test_of_the_reviews_of_one_work_tree_that_another_model_gave_the_newest_waits_alone(self):
+        """2026-12-28: a sign-in that ended for two hours brought back 15 reviews of three Cards, each given meanwhile."""
+        run, other = self.run_of, str(pathlib.Path(self.tmp))
+
+        def ended(version, cwd=None, read=True, name="N-1"):
+            wait = {"cwd": cwd or self.cwd, "run": name, "session": "s-lead",
+                    "command": "ddl_gate.py turn {} review {}".format(name, version)}
+            run.sign_in_heard("sign-in has expired", False, self.root, wait)
+            if read:
+                run.sign_in_read(wait)
+            return wait
+        waits = lambda: [one["command"].split()[-1] for one in run.sign_in_state()["waits"]]
+        for version in ("1.1", "1.2", "1.3"):
+            ended(version)
+        self.assertEqual(waits(), ["1.3"])
+        ended("2.1", cwd=other)  # another Card's work tree
+        ended("3.1", name="N-2")  # another Run's
+        self.assertEqual(waits(), ["1.3", "2.1", "3.1"])
+        ended("1.4", read=False)  # nobody gave this one in its place
+        self.assertEqual(waits(), ["2.1", "3.1", "1.4"])
+        newest = ended("1.5")
+        self.assertEqual(waits(), ["2.1", "3.1", "1.4", "1.5"])
+        ended("1.3")  # an earlier one that is given late takes no later one's place
+        self.assertEqual(waits(), ["2.1", "3.1", "1.4", "1.5"])
+        run.sign_in_heard("sign-in has expired", False, self.root, {
+            "cwd": self.cwd, "run": "N-1", "session": "s-lead", "command": "ddl_gate.py runner N-1"})
+        self.assertEqual(waits(), ["2.1", "3.1", "1.4", "1.5", "N-1"])  # other work of the Run takes no review's place
+        run.sign_in_heard("", True, self.root, dict(newest, command="ddl_gate.py turn N-1 review 1.10 --host codex"))
+        self.assertEqual(waits(), ["2.1", "3.1", "1.4", "N-1"])  # a later version's review that got through does
+        early, late = ended("4.9", cwd=other, read=False), ended("4.10", cwd=other, read=False)  # two side by side
+        run.sign_in_read(late)
+        self.assertEqual(waits(), ["3.1", "1.4", "N-1", "4.9", "4.10"])
+        run.sign_in_read(early)
+        self.assertEqual(waits(), ["3.1", "1.4", "N-1", "4.10"])
+
     def test_the_model_table_waits_for_the_sign_in_too(self):
         run, said = self.run_of, []
         waits = lambda: [one["command"] for one in run.sign_in_state()["waits"]]
@@ -36370,8 +39073,8 @@ class SignInProgramTest(GateTest):
             path.chmod(0o755)
         program(usual / "keyless")
         program(elsewhere / "gcloud")
-        door = mock.Mock(clean_env=lambda: {"HOME": str(home), "PATH": str(usual)})
-        with mock.patch.object(run.gate, "door_module", return_value=door), mock.patch("subprocess.Popen") as started, \
+        clean = mock.patch.object(run.gate, "clean_env", side_effect=lambda: {"HOME": str(home), "PATH": str(usual)})
+        with clean, mock.patch("subprocess.Popen") as started, \
                 mock.patch.dict(os.environ, {"PATH": str(elsewhere)}):
             self.assertFalse(run.sign_in_open())
             started.assert_not_called()
@@ -36775,9 +39478,10 @@ class CopiedGateTest(GateTest):
               ("permission-request", {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}}),
               ("post-tool-use", {"tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_response": "", "tool_use_id": "t2"}),
               ("stop", {"last_assistant_message": REPORT_TEXT}), ("session-end", {"reason": "other"}))
-    # What is new in each run: an ID or a hash (the first group), a time, a duration.
+    # What is new in each run: an ID or a hash (the first group), a time, a duration, which file the record is on its
+    # disk (device and inode, a number of any length).
     NEW = re.compile(r"\b([0-9a-f]{12,})\b|(?:\b[A-Z][a-z]{2} )?\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?"
-                     r"|\b\d{9,}(?:\.\d+)?\b|\b\d+\.\d+ s\b")
+                     r"|\b\d{9,}(?:\.\d+)?\b|\b\d+\.\d+ s\b|\[\d+, \d+\](?=, \\*\"end\\*\")")
 
     def setUp(self):
         super().setUp()
@@ -37113,14 +39817,14 @@ class ClosedLedgerTest(GateTest):
 
 
 class SetupClickTest(GateTest):
-    """The person's click on the question that `setup` prepared starts the change it shows, once and outside the sandbox."""
+    """The person's click on the question that `setup` prepared starts the change it shows, once and outside a sandbox."""
     git, record = GitReviewTest.git, GitReviewTest.record
 
     def test_only_the_click_on_what_is_shown_starts_the_change_and_once(self):
         run = ddl_gate.run_module()
         self.git_env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         self.repo, self.transcript = pathlib.Path(self.tmp) / "ddl", pathlib.Path(self.tmp) / "native.jsonl"
-        for name, text in (("tools/ddl_door.py", "old\n"), ("bin/ddl_setup.py", "pass\n"), (".gitignore", ".ddl/\n"),
+        for name, text in (("hosts/claude/settings.json", "old\n"), ("bin/ddl_setup.py", "pass\n"), (".gitignore", ".ddl/\n"),
                            (".public-edition/edition.json", '{"target": "https://github.com/someone/public.git"}')):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / name).write_text(text)
@@ -37129,11 +39833,10 @@ class SetupClickTest(GateTest):
                       ["add", "."], ["commit", "-q", "-m", "first"],
                       ["remote", "add", "origin", "https://github.com/someone/source.git"]):
             self.git(*words)
-        for home in (".claude", ".codex"):  # what an install left: a first line of its own, then the file
-            (pathlib.Path(self.tmp) / home / "hooks").mkdir(parents=True)
-            (pathlib.Path(self.tmp) / home / "hooks" / "ddl_door.py").write_text("# installed\nold\n")
-        (self.repo / "tools" / "ddl_door.py").write_text("new\n")
-        self.git("commit", "-q", "-am", "A better door")
+        first = self.git("rev-parse", "HEAD")
+        (pathlib.Path(self.tmp) / ".claude").mkdir()
+        (self.repo / "hosts/claude/settings.json").write_text("new\n")
+        self.git("commit", "-q", "-am", "Better settings")
         # The change itself is replaced: this one only says how each step it was given ended.
         ends = "import json, sys; given = json.load(sys.stdin); open(sys.argv[2] + '.end', 'w').write(json.dumps([" \
                "[step, step != 'protect', 'did it'] for step in given['op']['steps']]))"
@@ -37150,6 +39853,23 @@ class SetupClickTest(GateTest):
             call = payload(runtime, "pre-tool-use", str(self.transcript), cwd=str(self.repo), tool_name="Bash", tool_input={
                 "command": 'python3 "$HOME/.{}/hooks/ddl_gate.py" setup {}'.format(runtime, ident)})
             return ddl_gate.hook_answer("pre-tool-use", runtime, call)
+        (self.repo / "tools").mkdir()
+        # A clicked install that ended well leaves its commit, from which the next question shows what differs.
+        with mock.patch.dict(os.environ, environment, clear=True), mock.patch.object(ddl_gate, "run_module", return_value=run):
+            last = pathlib.Path(run.setup_record("installed"))
+            last.parent.mkdir(parents=True)
+            step = {"repo": str(self.repo), "commit": first}
+            self.assertIsNone(run.setup_base(str(self.repo), self.git("rev-parse", "HEAD")))
+            for said_by_it, wanted in ((( 1, "not OK    x"), False), ((0, "not OK    x"), False), ((0, "OK        x"), True)):
+                with mock.patch.object(run, "told", return_value=said_by_it):
+                    good = run.set_up_install(step, run.SETUP_TEXT["en"], str(last.parent / "G-1"))[0]
+                self.assertEqual((good, last.exists()), (wanted, wanted))
+            self.assertEqual(last.read_text(), first + "\n")
+            self.assertEqual(run.setup_base(str(self.repo), self.git("rev-parse", "HEAD")), first)
+            for text in ("0" * 40, "HEAD", ""):  # a commit this clone does not hold, and what is none
+                last.write_text(text + "\n")
+                self.assertIsNone(run.setup_base(str(self.repo), self.git("rev-parse", "HEAD")), text)
+            last.write_text(first + "\n")
         for runtime in ("claude", "codex"):
             with self.subTest(runtime=runtime), warnings.catch_warnings(), \
                     mock.patch.dict(os.environ, environment, clear=True), \
@@ -37166,7 +39886,7 @@ class SetupClickTest(GateTest):
                 self.assertIn("決めること: mainの" + self.git("log", "-1", "--format=%h「%s」", "--abbrev=7") +
                               "をこのMacにあるClaude、Codex、OpenCodeに入れ、公開リポジトリsomeone/publicで", question)
                 self.assertIn("-old\n+new", (pathlib.Path(review["report"]).parent / "1.patch").read_text())
-                self.assertIn("- +1 -1 tools/ddl_door.py", pathlib.Path(review["report"]).read_text(encoding="utf-8"))
+                self.assertIn("- +1 -1 hosts/claude/settings.json", pathlib.Path(review["report"]).read_text(encoding="utf-8"))
                 self.assertIn("GitHubのsomeone/sourceの`main`から作ったコピー", pathlib.Path(review["report"]).read_text(encoding="utf-8"))
                 for before, wanted in ((lambda: write_rows(self.transcript, []), None),
                                        (lambda: self.record(runtime, review, 1), None),
@@ -37236,8 +39956,8 @@ class SetupClickTest(GateTest):
         (info / "exclude").write_text("json.py\n")
         (self.repo / "tools" / "json.py").write_text("planted\n")
         (self.repo / "bin" / "ddl_setup.py").write_text("changed\n")
-        self.assertEqual(run.commit_files(str(self.repo), head, ("bin", "tools")),
-                         [("bin/ddl_setup.py", False, b"pass\n"), ("tools/ddl_door.py", False, b"new\n")])
+        self.assertEqual(run.commit_files(str(self.repo), head, ("bin", "hosts", "tools")),
+                         [("bin/ddl_setup.py", False, b"pass\n"), ("hosts/claude/settings.json", False, b"new\n")])
         self.assertFalse(marks.exists())
         with mock.patch.object(run.gate, "hashlib", mock.Mock(new=lambda kind, data: hashlib.new(kind, data + b"x"))), \
                 self.assertRaises(ValueError):  # an object that is not what its name says
@@ -37279,7 +39999,7 @@ class SetupClickTest(GateTest):
         with warnings.catch_warnings(), mock.patch.dict(os.environ, environment, clear=True), \
                 mock.patch.object(run, "watch_caller", return_value=("claude", "s")), \
                 mock.patch.object(run.sys, "platform", "darwin"), mock.patch.object(run, "in_a_sandbox", return_value=False), \
-                mock.patch.object(ddl_gate.door_module(), "HOME", str(home)), \
+                mock.patch.object(ddl_gate, "HOME", str(home)), \
                 mock.patch.object(ddl_gate, "run_module", return_value=run):
             warnings.simplefilter("ignore", ResourceWarning)
             held = 'token = "s3cret"\n[agents]\nother = 1\n'
@@ -37385,7 +40105,7 @@ class NoHandWorkTest(unittest.TestCase):
 
     def test_no_text_sends_its_reader_to_a_terminal_or_to_an_edit(self):
         sent, left = [], dict(self.STAYS)
-        for path in ("tools/ddl_door.py", "tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "tools/ddl_ice.py",
+        for path in ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "tools/ddl_ice.py",
                      "tools/build.py", "bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_update.py", "bin/ddl_copy.py",
                      "bin/ddl_opencode.py"):
             tree = ast.parse((TOOLS.parent / path).read_text(encoding="utf-8"))
@@ -37404,271 +40124,12 @@ class NoHandWorkTest(unittest.TestCase):
         self.assertEqual(left, {}, "these texts are gone: take them out of STAYS")
 
 
-class DoorLineTest(unittest.TestCase):
-    """Which typed lines the gate hands to its door (tools/ddl_door.py), and what the door gives a program of its own box."""
-
-    def large_files(self, main):
-        """What the door does with `git lfs` typed in the repository `main`: a fetch or a push goes to a host the person
-        is signed in to alone, and anything that writes files stays inside."""
-        import ddl_door
-        place = os.path.realpath(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, place, True)
-
-        def carried(line, **call):
-            """The words git is started with after its folder, or the door's refusal."""
-            words = shlex.split(line)[1:]
-            asked = dict({"cwd": main, "project": main, "temp": [place], "runtime": "claude"}, **call)
-            try:
-                argv = ddl_door.Call(place, asked, None, None, []).git(main, words, None)[0]
-                return argv[argv.index("-C") + 2:]
-            except ddl_door.Refused as said:
-                return str(said)
-            except ddl_door.Inside:
-                return "inside"
-        remote = ["git", "-C", main, "remote"]
-        with mock.patch.object(ddl_door, "signed_hosts", return_value={"github.com"}), \
-                mock.patch.object(ddl_door, "program", side_effect=lambda name: name):
-            subprocess.run([*remote, "add", "origin", "https://github.com/a/b.git"], check=True)
-            subprocess.run([*remote, "add", "other", "https://example.invalid/a/b.git"], check=True)
-            for line, wanted in (("git lfs fetch", ["lfs", "fetch"]), ("git lfs status", "inside"), ("git lfs checkout", "inside"),
-                                 ("git lfs fetch origin main -I 'a b/*.pdf'", ["lfs", "fetch", "origin", "main", "-I", "a b/*.pdf"]),
-                                 ("git lfs push --all origin", ["lfs", "push", "--all", "origin"])):
-                self.assertEqual(carried(line), wanted, line)
-            for line, said in (("git lfs fetch other", "you are not signed in to example.invalid"),
-                               ("git lfs push other main", "you are not signed in to example.invalid"),
-                               ("git lfs fetch --stdin origin", "`--stdin` is not an option DDL knows for `git lfs`"),
-                               ("git lfs -X fetch push origin", "an option stands before the word after `git lfs`"),
-                               ("git -c user.name=x lfs pull origin -I 'a, b c/*'", "halves, one after the other: git -c "
-                                "user.name=x lfs fetch origin -I 'a, b c/*' and git -c user.name=x lfs checkout a 'b c/*'"),
-                               ("git lfs pull --include=a -X b", "lfs fetch --include=a -X b and git lfs checkout <files>, naming")):
-                self.assertIn(said, carried(line), line)
-            for dry in ("", " --dry-run=false", " --dry-run -d=false", " --dry-run=x"):
-                self.assertIn("the person is asked first", carried(f"git lfs push{dry} origin main", runtime="codex"), dry)
-            for dry in ("-d", "--dry-run=true", "--dry-run=1", "-d=false --dry-run"):
-                self.assertEqual(carried(f"git lfs push {dry} origin", runtime="codex"), ["lfs", "push", *dry.split(), "origin"])
-            self.assertEqual(carried("git lfs push origin main", runtime="codex", allowed=True), ["lfs", "push", "origin", "main"])
-            for name, text, said in ((".lfsconfig", "[lfs]\n\turl = https://example.invalid/x\n", "sends large files to"),
-                                     (".git/config", '[lfs "customtransfer.x"]\n\tpath = x\n', "`lfs.customtransfer.x.path`")):
-                path = pathlib.Path(main, name)
-                before = path.read_text(encoding="utf-8") if path.exists() else ""
-                path.write_text(before + text, encoding="utf-8")
-                self.assertIn(said, carried("git lfs fetch"), name)
-                path.write_text(before, encoding="utf-8")
-            with mock.patch.object(ddl_door, "program", side_effect=lambda name: name if name == "git" else ddl_door.search_missing(name)), \
-                    mock.patch.object(ddl_door, "search_missing", create=True, side_effect=ddl_door.Refused("not installed")):
-                self.assertEqual(carried("git lfs fetch"), "not installed", "an alias of the project's would run in its place")
-        for name in ("origin", "other"):
-            subprocess.run([*remote, "remove", name], check=True)
-        os.unlink(os.path.join(main, ".lfsconfig"))
-
-    def test_a_refusal_says_what_was_not_done_and_what_the_agent_does_next(self):
-        """Nobody is sent to a terminal: a refused line names a form that passes, or says that it stays undone and where
-        that is written."""
-        import ddl_door
-        main = os.path.realpath(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, main, True)
-        subprocess.run(["git", "init", "-q", "-b", "main", main], check=True)
-        subprocess.run(["git", "-C", main, "remote", "add", "origin", "https://github.com/a/b.git"], check=True)
-        hook = pathlib.Path(main, ".git", "hooks", "pre-push")
-        hook.parent.mkdir(exist_ok=True)
-
-        def carried(line):
-            """The door's refusal of the typed `line`, else what it writes beside the command it starts."""
-            name, *words = shlex.split(line)
-            asked = {"cwd": main, "project": main, "temp": [main], "runtime": "claude"}
-            err = os.open(os.path.join(main, "err"), os.O_RDWR | os.O_CREAT | os.O_TRUNC)
-            try:
-                call = ddl_door.Call(main, asked, None, None, [])
-                getattr(call, name)(main, words, err, *([{}] if name == "gh" else []))
-                return pathlib.Path(main, "err").read_text(encoding="utf-8")
-            except ddl_door.Refused as said:
-                return str(said)
-            finally:
-                os.close(err)
-        undone = ddl_door.UNDONE
-        self.assertIn("on the Card", undone)
-        with mock.patch.object(ddl_door, "signed_hosts", return_value={"github.com"}), \
-                mock.patch.object(ddl_door, "program", side_effect=lambda name: name):
-            for line, step in (
-                    ("gh repo delete a/b --yes", undone), ("gh api -X DELETE repos/a/b", undone),
-                    ("gh pr merge 3 --web", "Type it without `--web`."), ("gh pr create -T x.md", "Use `--body-file <file>`."),
-                    ("gh auth status --show-token", "Type it without `--show-token`."),
-                    ("gh pr list --jq env", "Type it without `env` and `$ENV`."),
-                    ("gh api graphql -f query='mutation { x }'", "Use the `gh issue` or `gh pr` operation for it"),
-                    ("gh pr list -R example.invalid/a/b", undone), ("open notes.txt", "Give its path or address in your reply."),
-                    ("git --exec-path=/x push", "Type it without `--exec-path=/x`."),
-                    ("git push --receive-pack=x origin main", "Type it without `--receive-pack`."),
-                    ("git fetch http://example.com/a", "Name an https or ssh address on a host `gh auth status` lists."),
-                    ("git remote frob", "Known are: add, get-url,"), ("git lfs -X fetch push origin", "Type `git lfs push`, its options after that."),
-                    ("git config core.sshCommand x", undone),
-                    ("git clone https://github.com/a/b.git /elsewhere/b", "Name a folder inside the project.")):
-                with self.subTest(line=line):
-                    said = carried(line)
-                    self.assertTrue(said.startswith("DDL: ") and "\n" not in said, said)
-                    self.assertIn(step, said)
-                    self.assertNotRegex(said, "terminal|yourself")
-            hook.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-            hook.chmod(0o755)
-            said = carried("git push origin main")
-            self.assertIn("git hook pre-push was not run", said)
-            self.assertIn("run what it checks inside, and say in your report what that showed", said)
-            self.assertNotIn("terminal", said)
-        self.assertNotIn("terminal", ddl_door.SHIM)
-
-    @unittest.skipUnless(sys.platform == "darwin", "the host's sandbox is macOS's here")
-    def test_the_first_commit_of_a_repository_made_in_the_conversation_goes_to_the_door(self):
-        """A conversation that started in a folder without a repository has the `.git` it makes closed by the host's
-        sandbox: a line that writes it goes the way of a linked work tree's. One made before the conversation, a line
-        that only reads, a conversation whose record is not there and a project that is not DDL's stay with the host."""
-        import ddl_door
-        main = os.path.realpath(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, main, True)
-        record = os.path.join(main, "record.jsonl")
-
-        def made(place, *before):
-            for step in before:
-                step()
-            subprocess.run(["git", "init", "-q", "-b", "main", os.path.join(main, place)], check=True)
-
-        def rewritten(place, line, transcript=record):
-            call = {"tool_name": "Bash", "tool_input": {"command": line}, "cwd": os.path.join(main, place),
-                    "transcript_path": transcript}
-            with mock.patch.object(ddl_gate, "claude_settings", return_value=[{}]), \
-                    mock.patch.object(ddl_gate, "door_copy", return_value=ddl_door.__file__), \
-                    mock.patch.object(ddl_door, "open_call", return_value="read") as opened:
-                answer = ddl_gate.through_door("claude", call, None)
-            return answer and opened.call_args.kwargs["local"]
-        made("older")
-        time.sleep(0.02)
-        pathlib.Path(record).write_text("{}\n")
-        time.sleep(0.02)
-        made("newer")
-        made("plain")
-        for place in ("older", "newer"):
-            pathlib.Path(main, place, "CLAUDE.md").write_text("→ DDL-PROTOCOL\n", encoding="utf-8")
-        with open(record, "a", encoding="utf-8") as fh:  # what is written later makes the record no younger
-            fh.write("{}\n")
-        for place, line, wanted in (("newer", "git add -A && git commit -q -m first", True),
-                                    ("newer", "git status --short", None), ("older", "git add -A", None),
-                                    ("plain", "git add -A && git commit -q -m first", None),
-                                    (".", "git -C newer add -A", True), (".", "cd newer && git commit -m first", True)):
-            with self.subTest(place=place, line=line):
-                self.assertEqual(rewritten(place, line), wanted)
-        self.assertIsNone(rewritten("newer", "git add -A", transcript=os.path.join(main, "none.jsonl")))
-        self.assertIsNone(rewritten("newer", "git add -A", transcript=None))
-
-    def test_a_line_that_writes_a_linked_work_tree_goes_to_the_door(self):
-        import ddl_door
-        main = os.path.realpath(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, main, True)
-        for words in (["init", "-q", "-b", "main", main], ["-C", main, "commit", "-q", "--allow-empty", "-m", "first"],
-                      ["-C", main, "worktree", "add", "-q", "-b", "card/1", main + "/.ddl/trees/card-1"]):
-            subprocess.run(["git", "-c", "user.name=f", "-c", "user.email=f@example.invalid", *words], check=True)
-        tree = main + "/.ddl/trees/card-1"
-        for cwd, line, wanted in (  # (the door signs in for the line, a local operation in it writes the linked tree)
-                (tree, "git add -A && git commit -m x", (False, True)),
-                (main, "git -C .ddl/trees/card-1 commit -m x", (False, True)),
-                (main, "cd .ddl/trees/card-1 && git merge --no-ff main", (False, True)),
-                (tree, "for name in a b; do git add $name; done", (False, True)),
-                (tree, "git commit -m x && git push origin card/1", (True, True)),
-                (tree, "git status --short; git log -1", (False, False)),
-                (tree, "git lfs checkout", (False, True)),  # it writes the index beside the large files
-                (tree, "git lfs fetch && git lfs checkout", (True, True)), (main, "git lfs status", (False, False)),
-                (tree, 'python3 "$HOME/.claude/hooks/ddl_gate.py" validate', (True, False)),
-                (main, "git add -A && git commit -m x", (False, False)),
-                (main, 'python3 "$HOME/.claude/hooks/ddl_gate.py" validate', (False, False))):
-            with self.subTest(cwd=os.path.basename(cwd), line=line):
-                takes, _, _, local = ddl_gate.door_line(ddl_door, line, ddl_gate.linked_tree(cwd), cwd)
-                self.assertEqual((takes, local), wanted)
-        # Where Claude runs sandboxed calls unasked, one that sends something out is asked for all the same.
-        firm, loose = {"sandbox": {"autoAllowBashIfSandboxed": False}}, {"sandbox": {"autoAllowBashIfSandboxed": True}}
-        for line, settings, mode, asked in (
-                ("git push origin card/1", [firm, {}, loose], "default", True), ("gh pr merge 3", [{}], "default", True),
-                ("gh api repos/a/b/issues/3/comments -f body=x", [loose], "default", True),
-                ("gh pr view 1 && s=merge && gh pr $s 1", [loose], "default", True),
-                ("git fetch && v=push && git $v", [loose], "default", True),
-                ('gh pr view 1; printf "pr merge 1" | xargs gh', [loose], "default", True),
-                ("gh pr checkout 3", [loose], "default", False),
-                ("git lfs push origin main", [loose], "default", True), ("git lfs fetch origin", [loose], "default", False),
-                ("git lfs push --dry-run origin", [loose], "default", False), ("git lfs push -d $x", [loose], "default", True),
-                ('git lfs fetch origin "$x"', [loose], "default", False), ("git fetch && git lfs $x origin", [loose], "default", True),
-                ("git fetch && git lfs --version", [loose], "default", False),
-                ("git push origin card/1", [firm, {}], "default", False), ("git push", [loose], "bypassPermissions", False),
-                ("git fetch origin && gh pr list", [loose], "default", False)):
-            call = {"tool_name": "Bash", "tool_input": {"command": line}, "cwd": main, "permission_mode": mode}
-            with self.subTest(line=line, settings=settings, mode=mode), \
-                    mock.patch.object(ddl_gate, "claude_settings", return_value=settings), \
-                    mock.patch.object(ddl_gate, "door_copy", return_value=ddl_door.__file__), \
-                    mock.patch.object(ddl_door, "open_call", return_value="read"):
-                answer = ddl_gate.through_door("claude", call, None)["hookSpecificOutput"]
-                self.assertEqual((answer["updatedInput"]["command"], answer.get("permissionDecision")),
-                                 ("read", "ask" if asked else None))
-        self.large_files(main)
-        # What the gate's own call could not write into the record, it says; and a hook out of time gives no line for the
-        # door away as it was typed.
+class LostRecordTest(unittest.TestCase):
+    def test_what_the_gates_own_call_could_not_write_into_the_record_it_says(self):
         lost = types.SimpleNamespace(main=lambda argv: ddl_gate.ledger_event(os.devnull, None, None, "delivery") or 0)
         for argv, code in ((["turn", "N-1", "version"], 1), (["keep", "--", "make"], 0)):
             with mock.patch.object(ddl_gate, "run_module", return_value=lost), contextlib.redirect_stderr(io.StringIO()) as said:
                 self.assertEqual((ddl_gate.main(argv), "(delivery)" in said.getvalue()), (code, True), argv)
-        call = {"tool_name": "Bash", "tool_input": {"command": 'python3 "$HOME/.claude/hooks/ddl_gate.py" turn N-1 version 0.1 a'}}
-        allow = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}
-        with mock.patch.object(ddl_gate, "door_copy", return_value="ddl_door.py"):
-            for through, wanted, noted in (([], ddl_gate.deny(ddl_gate.LATE_REFUSED), "deny"), ([True], allow, None)):
-                with mock.patch.object(ddl_gate, "_through", through), mock.patch.object(
-                        ddl_gate, "session_project", return_value={"ddl": True, "cwd": main}):
-                    answer, line = ddl_gate.at_deadline("pre-tool-use", "claude", call, allow)
-                self.assertEqual((answer, line and line["said"]), (wanted, noted))
-        for line, wanted in (("keep --cwd .ddl/trees/card-1 -- make", tree), ("validate --cwd=" + tree, tree), ("validate", main),
-                             ("keep -- tool --cwd .ddl/trees/card-1", main)):
-            self.assertEqual(ddl_gate.named_folder('python3 "$HOME/.claude/hooks/ddl_gate.py" ' + line, main), wanted, line)
-        with mock.patch.dict(os.environ, {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "a.b", "GIT_CONFIG_VALUE_0": "c",
-                                          "SOME_API_KEY": "x", "CLAUDE_PROJECT_DIR": main}):
-            left = ddl_door.check_env()
-        self.assertEqual([name for name in left if name.startswith("GIT_CONFIG_") or name in ("SOME_API_KEY", "CLAUDE_PROJECT_DIR")],
-                         [], "a count without its names stops every git, and a test's gate would read this project")
-        self.assertEqual(left["PATH"], os.environ["PATH"])
-        # The line stays in the shell that got it, and its commit is made by the door, here without the system's box.
-        # The tree's Git folder is closed to the line, as the host's sandbox closes it, and open to the door's git alone.
-        closed = os.path.join(main, ".git", "worktrees", "card-1")
-        os.chmod(closed, 0o500)
-        self.addCleanup(os.chmod, closed, 0o700)
-        door = pathlib.Path(main, "door.py")
-        door.write_text(textwrap.dedent("""
-            import subprocess, sys
-            sys.path.insert(0, {!r})
-            sys.dont_write_bytecode = True
-            import ddl_door
-            start = subprocess.Popen
-            opened = ["/bin/sh", "-c", 'chmod 700 "$0"; "$@"; code=$?; chmod 500 "$0"; exit $code', {!r}]
-            subprocess.Popen = lambda words, **more: start([*opened, *words[3:]] if "sandbox-exec" in words[0] else words, **more)
-            ddl_door.serve(sys.stdin.read())
-            """).format(str(TOOLS), closed), encoding="utf-8")
-        temp = os.path.join(main, "temp")
-        os.mkdir(temp)
-        environment = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-        environment.update(XDG_STATE_HOME=main, TMPPREFIX=temp + "/zsh")
-        with mock.patch.dict(os.environ, environment, clear=True), warnings.catch_warnings():
-            warnings.simplefilter("ignore", ResourceWarning)  # the door is left to itself, as by the hook
-            os.symlink(tree, temp + "/ddl-git")
-            before = os.stat(tree).st_mode, sorted(os.listdir(tree))
-            self.assertRaises(OSError, ddl_door.request_folder, temp)
-            self.assertEqual((os.stat(tree).st_mode, sorted(os.listdir(tree))), before, "a folder a link leads to stays as it is")
-            os.unlink(temp + "/ddl-git")
-            for shell in filter(os.path.exists, ("/bin/bash", "/bin/zsh")):
-                typed = "cd .ddl/trees/card-1 && echo a >> 'a file' && git add -A && GIT_AUTHOR_NAME='A B' git -c user.name=f -c " \
-                        "user.email=f@example.invalid commit -q -F - <<'EOF'\nfrom {}\nEOF\ngit log -1 --format='%an, %s'; git nothing 2>/dev/null; " \
-                        "echo $?; pwd".format(shell)
-                command = ddl_door.open_call(str(door), typed, cwd=main, project=main, plain=None, beside=[], apart=False, local=True,
-                                             runtime="claude", allowed=True, temp=[temp], opened=[], added=[], names={})
-                self.assertEqual(ddl_door.reading(command)[1], typed)
-                done = subprocess.run([shell, "-c", command], cwd=main, capture_output=True, text=True, timeout=60)
-                self.assertEqual((done.stdout, done.stderr), ("A B, from {}\n1\n{}\n".format(shell, tree), ""))
-        os.chmod(main + "/ddl-door", 0o700)
-        os.chmod(temp + "/ddl-git", 0o700)
-        until = time.monotonic() + 20
-        while (os.listdir(temp + "/ddl-git") or os.listdir(main + "/ddl-door")) and time.monotonic() < until:
-            time.sleep(0.05)
-        self.assertEqual((os.listdir(temp + "/ddl-git"), os.listdir(main + "/ddl-door")), ([], []), "nothing of a call is left")
 
 
 if __name__ == "__main__":

@@ -11,11 +11,11 @@ Read with the Approval operation before a STOP or a design.md human gate; it nam
 | Choice tool | `AskUserQuestion` with the prepared `nativeRequest`: the prepared lines in `questions[0].question`, header `DDL`, the action options (a pitch: those the gate sets, Approval Formats); a batch, 2–4 prepared `questions` in one call. |
 | Subset | `multiSelect` (a preparation input) where the exposed schema has it. |
 | Receipt | An empty or dismissed result is no submission. |
-| Timeout | The host-only field `afkTimeoutMs` marks idle auto-resolution (Observed); the gate places no boundary on it. |
-| Mutating tools | Edit, Write, NotebookEdit, writing Bash, TaskCreate, TaskUpdate, `Agent`, `SendMessage` (MCP: the entry's Pending STOP). |
+| Timeout | The host-only field `afkTimeoutMs` marks idle auto-resolution (Observed); the gate sets no limit. |
+| Mutating tools | Edit, Write, NotebookEdit, writing Bash, TaskCreate, TaskUpdate, other `Agent`, `SendMessage` (MCP: the entry's Pending STOP). |
 | Human input boundary | An answered `AskUserQuestion`, an approved plan or a mid-turn message (`queued_command` attachment, `origin.kind` `human`); a message from another session or an agent of this one (`SendMessage`; a prompt beginning `<cross-session-message `, `<agent-message ` or `<teammate-message `; ledger rule `notification`) or a scheduled prompt (a `user` entry with `isMeta` true and `turnOrigin` `scheduled`, as a Rolling close's) is not one and keeps the wait, nor is a Card comment `gh` prints. |
 | Prepare | `python3 "$HOME/.claude/hooks/ddl_gate.py" prepare-report --runtime claude <<'EOF'`, the input JSON (Formats), `EOF`; or the project copy (start: Adapter paths). |
-| Hook | `.claude/hooks/ddl_gate.py` in `.claude/settings.json` (`--runtime claude`); permitted while pending: Read, Grep, Glob, LS, NotebookRead, WebFetch, WebSearch, ToolSearch, ListAgents, ReadNotifications, TaskGet, TaskList, `AskUserQuestion`, and Bash for the preparation and the literal reads (Approval Implementation); while an asked Exit gate waits, also any call inside the Turn grant (Turn). |
+| Hook | `.claude/hooks/ddl_gate.py` in `.claude/settings.json` (`--runtime claude`); permitted while pending: Read, Grep, Glob, LS, NotebookRead, WebFetch, WebSearch, ToolSearch, ListAgents, ReadNotifications, TaskGet, TaskList, `AskUserQuestion`, an unnamed `Agent` with no writing tool (`web-fetch`, `Explore`, `explorer`), Bash to prepare and for literal reads; beside an asked Exit gate, the Turn grant's calls. |
 
 ## Observed
 

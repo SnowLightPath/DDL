@@ -35,7 +35,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
 ### Phase 1: OPEN
 
 1. Run the gate's `turn open` (with `--language` for the principal's language) and act on the `state` it prints, then alike on each `also` entry's (Turn Open; its gate calls with `--cwd <root>`):
-   - `led`: this is its Turn (`took`: tell of taking over from a quiet lead, `started`: approved mandate). Run any `join`, handle `commit` or `uncommitted` per Phase 3. Without Watch take `watch public` issues (Turn). Say expiry and open counts (`cards`) in one line, naming other projects: `This conversation is the Turn (mandate until 12-27). Open Cards: Queued 2, Field 1`.
+   - `led`: this is its Turn (`took`: tell of taking over from a quiet lead, `started`: approved mandate). Run any `join`, handle `commit` or `uncommitted` per Phase 3. Without Watch take `watch public` issues (Turn). Say expiry and open counts (`cards`) in one line, naming other projects: `This conversation is the Turn (mandate until 12-27). Open Cards: Queued 2, Choose 1`.
    - `ask`: no Turn mandate is in force there, or one older than the contract (`renews`; say its `why`; the new Run carries its open Cards): prepare one from the contract (Turn Formats) for the Phase 2 question (`queue: true` when two or more ask).
      With `added`, the question says Symphony's usual contract went in, and its repository.
    - `needs`: ask its `reason` (Approval), run `turn contract --repository <owner>/<repo>` (`--internal` if chosen; if they chose to make it private, first `gh repo edit <owner>/<repo> --visibility private --accept-visibility-change-consequences`), then this again.

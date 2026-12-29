@@ -888,10 +888,11 @@ Delivery first when that is a build, then every check at the same time, a unitte
 (BATCH_JOB, BATCH_PART), and its answer comes back as data (batch_answer). A test that skips itself there runs here,
 and its report joins the same output. Each result is recorded as one of a run here, with `machine`; what the check
 read there of files that did not go is recorded by their content here (batch_reads). The points of a week are counted
-from the ledgers' `batch` lines (batch_spent): a job is not sent when the most it may take would pass `week`, or after
+from the ledgers' `batch` lines (batch_spent), a job that ended by the minutes it ran (batch_points): a job is not sent
+when the most it may take would pass `week`, or after
 the day `until` (batch_reserve). Whenever the job gives no answer for a check (the machine is not reached, its queue
 refuses the job or does not start it within BATCH_PATIENCE seconds, it passes `hours`, or it ends without an answer),
-a line says why and the check runs here. A check that did not pass there runs here too, since the machine may only lack
+a line says why, on stderr too before the check runs here. A check that did not pass there runs here too, since the machine may only lack
 something, and that result is the one recorded; a line says so and names the output from there (batch_again).
 
 `validate --rules [--diff <ref>] [--list] [--language ja|en] [--cwd DIR]` checks the gate's rules (RULES_FILE at the
@@ -3164,7 +3165,7 @@ def turn_state(root, host, session, language, call):
         started = start_unused(root, host, session, events, now, call)
         other = None if started else gate.turn_mandate_elsewhere(root, (host, session), now)
         if other:
-            return {"state": "refused", "reason": text["asked"].format(gate.HOST_NAMES.get(other[0], other[0]), other[1][:8])}
+            return {"state": "refused", "reason": text["asked"].format(gate.host_name(*other[:2]), other[1][:8])}
         return started or dict({"state": "ask"}, **({"renews": run_id, "why": text["why " + why]} if run_id else {}))
 
     for run in ledger_runs(root):
@@ -3187,7 +3188,7 @@ def turn_state(root, host, session, language, call):
     def live(run_id, name, lead, last):
         """The refusal that names a Turn's live lead: its host, its session (else its peer's name), when it was last active."""
         return {"state": "refused", "reason": text["live"].format(
-            gate.HOST_NAMES.get(lead.get("runtime"), lead.get("runtime")),
+            gate.host_name(lead.get("runtime"), lead.get("session")),
             str(lead["session"])[:8] if lead.get("session") else name, run_id, max(0, int((now - last) // 60)))}
 
     gone = []
@@ -5122,6 +5123,8 @@ def turn_review(root, run_id, run, argv):
         change = dict(change, host=second["host"], through=second["through"], model=None, sameHost=True,
                       hostReason=second["hostReason"] + left_out(second["host"]))
         code, output, _ = review_attempt(root, run_id, git, change, second, unnamed, events, retry, stamp, began, made)
+        if output["status"] == "reviewed" and "waits" in second:
+            sign_in_read(waits)
         return code, dict(output, **{key: second[key] for key in ("waits",) if key in second})
     finally:
         if lock is not None:
@@ -10765,10 +10768,19 @@ def this_machine(entry):
     return hostname if local.split(".")[0].lower() == hostname.lower() else None  # the table compares with lower()
 
 
-def resource_grant(name):
-    """The oldest active grant of the working directory's project that names `name` with the class remote-run."""
+def resource_grants(name):
+    """The active grants of the working directory's project that name `name` with the class remote-run, oldest first: those
+    that reach the conversation this command runs in, as the gate lets it pass; all of them where none does, or
+    where the conversation is not known."""
     project = gate.project_decision(os.getcwd())
-    return next(iter(gate.resource_records(gate.active_grants(project), name)), None)
+    records = gate.resource_records(gate.active_grants(project), name)
+    host, session = watch_caller()
+    return session and gate.reaching_records(gate.ledger_root(project), host, session, records) or records
+
+
+def resource_grant(name):
+    """The oldest of them (resource_grants), or None."""
+    return next(iter(resource_grants(name)), None)
 
 
 def unused_items(root, ident, resource):
@@ -11906,8 +11918,9 @@ def hand_over(alias, values, commit, keep=False):
 
 
 def code_grant(name):
-    """(the oldest active grant that names `name` with remote-run and hands over code, why there is none)."""
-    named = gate.resource_records(gate.active_grants(gate.project_decision(os.getcwd())), name)
+    """(the oldest active grant that names `name` with remote-run and hands over code, of those that reach this conversation
+    first (resource_grants), why there is none)."""
+    named = resource_grants(name)
     code = [record for record in named if "code" in record["grant"]["handover"]]
     if code:
         return code[0], None
@@ -13786,7 +13799,7 @@ def leave_command(argv):
         entry = data["peers"].get(lead) if lead else None
         run = load_run(root, argv[0])
         if lead is None and isinstance(run.get("turn"), dict) and seat_holder(root, run, None, events) == (host, session):
-            return gate.HOST_NAMES.get(host, host) + "'s seat"  # kept for this conversation, nobody joined yet
+            return gate.host_name(host, session) + "'s seat"  # kept for this conversation, nobody joined yet
         if isinstance(entry, dict) and entry.get("session") is None and entry.get("bind") \
                 and seat_holder(root, run, lead, events) == (host, session):
             del data["peers"][lead]
@@ -14881,6 +14894,7 @@ def keep_command(argv):
 # Whatever keeps a job from answering, the checks run here instead and a line says why.
 
 BATCH_LEAST = 60  # seconds: a check whose last run took less is done here before a job would begin
+BATCH_COUNTED = 300  # seconds a job counts at the least: its start and its end take some that its own clock does not see
 BATCH_PATIENCE = 900  # seconds a job may wait in the queue before it is taken off again and the checks run here
 BATCH_PAUSE = 2  # seconds between two looks at the job
 BATCH_LAG = 10  # seconds the job's files may take to show on the login node after it ended, and a stopped job to end
@@ -14890,22 +14904,66 @@ BATCH_HERE = re.compile(r"#\s*(?:このマシン|here)\s*[:：]\s*(.*)", re.IGNO
 BATCH_PARTED = re.compile(r"^\s*unittest\.main\(|^def load_tests\(", re.MULTILINE)
 # One that gives unittest.main more than how much it prints may gather or run its tests in its own way: it runs whole.
 BATCH_OWN = re.compile(r"^\s*unittest\.main\((?!(?:verbosity=\d+)?\))", re.MULTILINE)
+BATCH_CHOSEN = 100_000  # bytes of test names one argument may hold: Linux ends at 128 KiB
 BATCH_TEST = re.compile(r"^\s+(?:async )?def test", re.MULTILINE)
 
 # One part of a unittest file (`<part file> <test file> <chosen> <result>`): `chosen` is JSON, [part, parts] for every
 # <parts>-th test in the order of their IDs from <part>, or the IDs unittest gave of tests it skipped (a class or module
 # skipped whole goes by its fixture, `setUpClass (module.Class)`; one that names no test here fails). The file is loaded
 # under its own name. With `-` for the result, unittest's own report is printed; else it goes to that file as JSON
-# {tests, given, ran, counts, blocks: [[FAIL or ERROR, test, text]], skipped: [test ID]}.
-BATCH_PART = r'''import importlib.util, io, json, os, re, sys, unittest
+# {tests, given: [test ID], sought, loading, ran, counts, blocks: [[FAIL or ERROR, test, text]], skipped: [test ID]};
+# `sought` holds the paths below the working directory that its tests looked for in vain, to open them or only to see
+# whether they are there, and the folders they went through, each with the tests that did (`""`: between two tests), and
+# `loading` those the file looked for while it was loaded.
+BATCH_PART = r'''import importlib.util, io, json, os, re, sys, threading, unittest
 path, chosen, result = os.path.abspath(sys.argv[1]), json.loads(sys.argv[2]), sys.argv[3]
 name = os.path.splitext(os.path.basename(path))[0]
 sys.argv = [path]
 sys.path.insert(0, os.path.dirname(path))
+sought, now, top, real = {}, [""], os.getcwd(), os.stat
+place, inside = getattr(os.open, "place", None), threading.local()
+def note(path):
+    if path and (path == top or path.startswith(top + os.sep)):
+        sought.setdefault(path[len(top) + 1:] or ".", set()).add(now[0])
+def looks(real):
+    def look(path, *args, **named):
+        def missing():
+            if not isinstance(path, int):
+                fd = named.get("dir_fd")
+                note(os.path.abspath(os.fsdecode(path)) if fd is None else place and place(path, fd))
+        outer, inside.now = getattr(inside, "now", False), True
+        try:
+            found = real(path, *args, **named)
+        except (FileNotFoundError, NotADirectoryError):
+            missing()
+            raise
+        finally:
+            inside.now = outer
+        if found is False:
+            missing()
+        return found
+    for able in (os.supports_dir_fd, os.supports_effective_ids, os.supports_fd, os.supports_follow_symlinks):
+        if real in able:
+            able.add(look)
+    return look
+def heard(event, args):
+    if event == "open" and not getattr(inside, "now", False) and isinstance(args[0], (str, bytes)) and (
+            (args[2] or 0) & getattr(os, "O_ACCMODE", 3) != os.O_WRONLY):
+        try:
+            real(args[0])
+        except OSError:
+            note(os.path.abspath(os.fsdecode(args[0])))
+    elif event in ("os.listdir", "os.scandir") and not isinstance(args[0], int):
+        note(os.path.abspath(os.fsdecode("." if args[0] is None else args[0])))
+if result != "-":
+    os.stat, os.lstat, os.access, os.open = map(looks, (os.stat, os.lstat, os.access, os.open))
+    sys.addaudithook(heard)
 spec = importlib.util.spec_from_file_location(name, path)
 module = importlib.util.module_from_spec(spec)
 sys.modules[name] = module
 spec.loader.exec_module(module)
+loading = sorted(sought)
+sought.clear()
 def flat(suite):
     for test in suite:
         if isinstance(test, unittest.TestSuite):
@@ -14924,13 +14982,22 @@ if chosen and isinstance(chosen[0], int):
 else:
     mine = list({id(test): test for one in chosen for test in of(one)}.values())
 report = io.StringIO()
-done = unittest.TextTestRunner(stream=report, verbosity=1).run(unittest.TestSuite(mine))
+class Result(unittest.TextTestResult):
+    def startTest(self, test):
+        now[0] = test.id()
+        super().startTest(test)
+    def stopTest(self, test):
+        super().stopTest(test)
+        now[0] = ""
+done = unittest.TextTestRunner(stream=report, verbosity=1, resultclass=Result).run(unittest.TestSuite(mine))
 if result == "-":
     print(report.getvalue())
 else:
     surprises = [test.id() for test in done.unexpectedSuccesses]
     with open(result, "w", encoding="utf-8") as fh:
-        json.dump({"tests": len(tests), "given": len(mine), "ran": done.testsRun, "counts": {
+        json.dump({"tests": len(tests), "given": [test.id() for test in mine],
+                   "sought": {path: sorted(tests) for path, tests in sorted(sought.items())}, "loading": loading,
+                   "ran": done.testsRun, "counts": {
             "failures": len(done.failures), "errors": len(done.errors), "skipped": len(done.skipped),
             "expected failures": len(done.expectedFailures), "unexpected successes": len(surprises)},
             "blocks": [[kind, done.getDescription(test), text] for kind, rows in (
@@ -14945,8 +15012,10 @@ sys.exit(0 if done.wasSuccessful() else 1)
 # another one reads), with a home and a temporary directory of its own; the
 # words `{record}`, `{top}`, `{part}`, `{chosen}` and `{result}` of an argv are filled in here. The project's build
 # (`first`) runs before them. The answer is zlib-compressed JSON {seconds, first: its exit status when it failed,
-# checks: {name: {exit, seconds, output (base64), cut, reads, skipped}}}; the seconds of a check in parts are those of
-# its parts together, and `reads` is what TRACE recorded, relative to the copy's top.
+# checks: {name: {exit, seconds, output (base64), cut, reads, skipped, parts}}}; the seconds of a check in parts are those
+# of its parts together, `reads` is what TRACE recorded, relative to the copy's top, and `parts` is [its test IDs, what
+# it looked for in vain and the folders it went through, each with the tests that did, as BATCH_PART tells them; none
+# where that was while its file was loaded] for each part.
 BATCH_JOB = r'''import base64, concurrent.futures, json, os, shutil, subprocess, sys, tempfile, time, zlib
 with open(sys.argv[1], encoding="utf-8") as fh:
     task = json.load(fh)
@@ -15010,8 +15079,8 @@ def joined(check, pieces):
             "utf-8", "replace"))
     tests = next((piece["result"]["tests"] for piece in pieces if piece["result"]), 0)
     for number, piece in enumerate(pieces, 1):
-        result = piece["result"] or {"given": 0, "ran": 0, "counts": {}, "blocks": [], "skipped": []}
-        given, ran = given + result["given"], ran + result["ran"]
+        result = piece["result"] or {"given": [], "ran": 0, "counts": {}, "blocks": [], "skipped": []}
+        given, ran = given + len(result["given"]), ran + result["ran"]
         for name, count in result["counts"].items():
             counts[name] = counts.get(name, 0) + count
         if piece["code"] or piece["result"] is None:
@@ -15032,14 +15101,21 @@ def joined(check, pieces):
         "-" * 70, ran, "" if ran == 1 else "s", seconds, "FAILED" if bad else "OK" if ran or more else "NO TESTS RAN",
         " ({})".format(more) if more else "").encode("ascii"))
     skipped = [one for piece in pieces if piece["result"] for one in piece["result"]["skipped"]]
+    # What the file looked for while it was loaded may have decided what any of its tests does: no test is named for it.
+    parts = [[piece["result"]["given"], {**{path: [] for path, value in reads([piece]).items()
+                                            if value is None or value.startswith("dir:")}, **piece["result"]["sought"],
+                                         **dict.fromkeys(piece["result"]["loading"], [])}]
+             for piece in pieces if piece["result"] and piece["record"]]
     return {"exit": 1 if bad else 0 if ran or more else 5, "seconds": seconds, "output": b"".join(out),
-            "reads": reads(pieces), "skipped": skipped}
+            "reads": reads(pieces), "skipped": skipped, "parts": parts}
 
 def whole(piece):
     return {"exit": piece["code"], "seconds": piece["seconds"], "output": said(piece), "reads": reads([piece]),
-            "skipped": []}
+            "skipped": [], "parts": []}
 
 answer = {"first": None, "checks": {}}
+if task["tag"]:
+    run(["git", "tag", task["tag"]], at=top)
 first = run(task["first"], at=top) if task["first"] else None
 if first and first["code"]:
     answer["first"] = first["code"]
@@ -15238,7 +15314,9 @@ def batch_parted(words, top):
 
 def batch_task(checks, first, top):
     """The task BATCH_JOB reads, for the checks {name: check}: each one's argv, traced where it is python3's, and for
-    one that runs in parts its file and tests. `first` is the project's build, run in the copy before them, or None."""
+    one that runs in parts its file and tests. `first` is the project's build, run in the copy before them, or None, and
+    `tag` the name of the newest tag below HEAD, None without one: the snapshot has no history, and a build that names
+    the release asks Git for it."""
     given = {}
     for name, check in checks.items():
         words, parted = check["words"], batch_parted(check["words"], top)
@@ -15247,13 +15325,14 @@ def batch_task(checks, first, top):
         given[name] = {"argv": traced_words(words, "{record}", "{top}") or words, "tests": parted[1] if parted else None,
                        "file": check["words"][parted[0]] if parted else None}
     git = "[user]\n\tname = {}\n\temail = {}\n[init]\n\tdefaultBranch = main\n".format(*NEUTRAL_IDENTITY)
-    return {"checks": given, "part": BATCH_PART, "first": first, "git": git, "env": {VALIDATE_PLACED: "1"},
+    tag = (gate.git_text(top, "describe", "--tags", "--abbrev=0", optional=True) or "").strip() or None
+    return {"checks": given, "part": BATCH_PART, "first": first, "tag": tag, "git": git, "env": {VALIDATE_PLACED: "1"},
             "cap": REMOTE_OUTPUT // 2 // max(1, len(checks))}
 
 
 def batch_answer(said, names):
     """(the answers of the checks `names` in the job's output lines, the build's exit status when it failed): each {exit,
-    seconds, output (bytes), cut, reads, skipped}. A check whose answer is missing or not of that form has none, and an
+    seconds, output (bytes), cut, reads, skipped, parts}. A check whose answer is missing or not of that form has none, and an
     answer that did not come back whole holds none."""
     import base64
     import zlib
@@ -15271,10 +15350,13 @@ def batch_answer(said, names):
             sound = type(one["exit"]) is int and isinstance(one["seconds"], (int, float)) and all(
                 isinstance(test, str) for test in one["skipped"]) and (reads is None or all(
                     value is None or isinstance(value, str) for value in reads.values())) \
+                and all(isinstance(word, str) for tests, sought in one["parts"]
+                        for word in (*tests, *sought, *(test for by in sought.values() for test in by))) \
                 and (short is None or len(short) == 2 and all(type(size) is int for size in short))
             if sound:
                 found[name] = {"exit": one["exit"], "seconds": one["seconds"], "cut": short, "reads": reads,
-                               "output": base64.b64decode(one["output"], validate=True), "skipped": list(one["skipped"])}
+                               "output": base64.b64decode(one["output"], validate=True), "skipped": list(one["skipped"]),
+                               "parts": one["parts"]}
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
     return found, first if type(first) is int else None
@@ -15292,18 +15374,25 @@ def batch_week(day=None, weeks=0):
 def batch_spent(machine, since, until=None):
     """(jobs, points) of the machine's jobs sent from the moment `since` on (before `until`), over the ledgers of every
     project the gate knows: a job's `batch` lines are one when it is sent, which holds the points it may take, and one
-    when it ended, with those it took. A job whose end no line tells counts as the most it may take."""
+    when it ended, with those it took. A job whose end no line tells counts as the most it may take. An older gate counted
+    a job of minutes as whole hours, in whole points: such an end is counted by the seconds its line tells, at the price
+    its points tell (a new one has a fraction, and stands)."""
     roots = {os.path.realpath(root) for root in [gate.cwd_ledger()[0], *(entry["root"] for entry in gate.brief_projects())]
              if root}
     jobs = {}
     for root in roots:
         for event in gate.ledger_rows(root, ('"kind":"batch"',)):
-            if event.get("kind") == "batch" and event.get("machine") == machine and type(event.get("points")) is int:
+            points, ran = event.get("points"), event.get("seconds")
+            if event.get("kind") == "batch" and event.get("machine") == machine and type(points) in (int, float):
                 key = root, event.get("job")
                 sent = jobs[key][0] if key in jobs else gate.iso_seconds(event.get("ts")) or 0
-                jobs[key] = (sent, event["points"])
+                if type(points) is int and points and type(ran) in (int, float):
+                    # The hours it was counted for; a minute past the last is the end of a job at its limit, no hour more.
+                    points = batch_points(points / max(1, -int(-(ran - MINUTE) // HOUR)), points, ran)
+                jobs[key] = (sent, points)
     counted = [points for sent, points in jobs.values() if sent >= since and (until is None or sent < until)]
-    return len(counted), sum(counted)
+    spent = round(sum(counted), 2)
+    return len(counted), int(spent) if spent == int(spent) else spent
 
 
 def batch_week_lines(text, day):
@@ -15325,14 +15414,17 @@ def batch_week_lines(text, day):
         if entry.get("batch"):
             jobs, points = batch_spent(name, since, until)
             if jobs or not entry.get("until") or entry["until"] >= gate.clock_day(since)[0]:
-                lines.append(text["batch"].format(name, jobs, points, max(0, entry["week"] - points), entry["week"]))
+                lines.append(text["batch"].format(name, jobs, points, round(max(0, entry["week"] - points), 2), entry["week"]))
     return lines
 
 
-def batch_points(entry, seconds):
-    """What a job that ran for `seconds` costs: each hour it began is a whole one, and no more than its limit, which it
-    was counted for before it was sent (the seconds it takes to end a job past its limit are not the job's)."""
-    return entry["points"] * min(entry["hours"], max(1, -int(-seconds // HOUR)))
+def batch_points(price, most, seconds):
+    """What a job that ran for `seconds` counts at `price` an hour, as a site charges it: by the time it ran. Each minute
+    it began is a whole one, BATCH_COUNTED seconds are the least, hundredths of a point are rounded up, and it counts no
+    more than `most`, which it was counted for before it was sent (the seconds it takes to end a job past its limit are not
+    the job's). Always a fraction, by which a line of today is told from an older gate's (batch_spent)."""
+    ran = max(BATCH_COUNTED, -int(-seconds // MINUTE) * MINUTE)
+    return float(min(most, -int(-100 * price * ran // HOUR) / 100))
 
 
 def batch_reserve(root, batch, job, checks):
@@ -15346,7 +15438,7 @@ def batch_reserve(root, batch, job, checks):
     most, since = entry["points"] * entry["hours"], batch_week()
     with validate_place("batch-" + machine, 1):
         used = batch_spent(machine, since)[1]
-        if used + most > entry["week"]:
+        if round(used + most, 2) > entry["week"]:
             return "cap", {"used": used, "week": entry["week"], "most": most}
         if batch["found"]:
             try:
@@ -15355,7 +15447,9 @@ def batch_reserve(root, batch, job, checks):
                 return "fail", {"why": str(exc)}
         gate.ledger_event(root, None, None, "batch", machine=machine, job=job, state="sent", points=most, checks=checks,
                           grant=batch["grant"], confirmed=batch["confirmed"])
-        return None if batch_spent(machine, since)[1] >= used + most else ("unwritten", {})
+        # Its own line, and not the sum: another job that ended meanwhile lowers that.
+        return None if any(event.get("job") == job for event in gate.ledger_rows(root, (json.dumps(job),))) \
+            else ("unwritten", {})
 
 
 def batch_run(root, batch, checks, commit, first, top, run=None, item=None):
@@ -15410,7 +15504,8 @@ def batch_run(root, batch, checks, commit, first, top, run=None, item=None):
             why = "gone", {"why": ssh_failure(code, stderr, most)}
     # A job that never began costs nothing; one whose end is unknown counts as the most it may take.
     began = waited is not None or bool(answers)
-    points = entry["points"] * entry["hours"] if used is None else batch_points(entry, used) if used or began else 0
+    most = entry["points"] * entry["hours"]
+    points = most if used is None else batch_points(entry["points"], most, used) if used or began else 0
     gate.ledger_event(root, None, None, "batch", machine=machine, job=name, state="ended", points=points, seconds=used,
                       waited=waited, failed=why[0] if why else None, removed=removed, run=run, item=item, snapshot=commit,
                       ref=ref)
@@ -15442,19 +15537,38 @@ def batch_missed(reads, handed, before, top, known):
     nothing of this machine: a file that stands here, did not go, and was missing there or, though the check's newest
     pass has read it (`known`: the inputs that one recorded, None where nothing tells them), was not asked for (a check
     that goes through a folder never asks for a file it does not find); and a directory that holds something here that
-    did not go, unless its names are those `known` tells. A file the machine has too (a generated one) is none
-    (batch_reads)."""
+    did not go, unless its names are those the check saw there, where a build makes it too, or those `known` tells. A
+    file the machine has too (a generated one) is none (batch_reads)."""
     def missed(path, value):
         if path in handed or not counted_read(path):
             return False
         if not os.path.isdir(os.path.join(top, path)):
             return value is None and before[path] is not None
-        if known is not None and known.get(path) == before[path]:
-            return False  # it holds what it held when the check read what `known` tells
+        if before[path] in (value, (known or {}).get(path)):
+            return False  # it holds what it held there, or when the check read what `known` tells
         start = "" if path == "." else path + "/"
         went = {other[len(start):].split("/")[0] for other in handed if other.startswith(start)}
         return any(name not in went and counted_read(start + name) for name in os.listdir(os.path.join(top, path)))
     return sorted(path for path, value in {**dict.fromkeys(known or ()), **(reads or {})}.items() if missed(path, value))
+
+
+def batch_askers(parts, skipped, path):
+    """The tests that a path missing there concerns, by what each of a check's parts says it looked for ([test IDs, {path:
+    the tests that did}], in the order they ran): of a part that asked for it by name, the first test that did and those
+    after it, since a test can leave what it read to the next one in its process, but only those that did where they
+    skipped themselves (`skipped`), and all of the part where it was no one test; where no part asked, the same of each
+    that went through a folder it would lie in."""
+    above = {".", *(path[:at] for at, letter in enumerate(path) if letter == "/")}
+
+    def concerned(told):
+        for tests, sought in parts:
+            asked = [set(by) for at, by in sought.items() if at in told]
+            by = set().union(*asked)
+            if all(asked) and by <= skipped:
+                yield from by
+            elif asked:
+                yield from tests[min(map(tests.index, by)) if all(asked) and by <= set(tests) else 0:]
+    return set(concerned({path})) or set(concerned(above))
 
 
 # --- what a subcommand prints ------------------------------------------------------------------
@@ -15585,6 +15699,7 @@ VALIDATE_CACHES = frozenset(("__pycache__", ".pytest_cache", ".mypy_cache", ".ru
 # there: neither its coming nor its going is a change of what a check reads. TRACE spells the pair out too.
 HOST_FOLDER = (".claude", ".cc-writes")
 VALIDATE_NOT_RUN = 3  # the exit status when no check failed but one the call selected was not run
+VALIDATE_BLANK = re.compile(r"<\w[^<>]*\w>")  # a place a command leaves to fill in, such as `<folder>`
 # The expected value validate compares with a check's output: a backquoted text or a word of capitals, digits and `_`
 # (`OK`, `SOURCE_OK`) at the start of the value, alone or followed by a note in parentheses or a pass mark (`OK（…）`,
 # `` `DIST_OK` passed <date> ``). The output holds it when one of its lines, stripped, is that text alone or followed
@@ -15597,6 +15712,7 @@ VALIDATE_TEXT = {
            "changed": "  {}: {} changed", "first": "  {}: first run", "declared": "  {}: its scopes hold other files",
            "always": "  {}: no scope declares its inputs, so it runs every time",
            "again": "  {}: its inputs are as before; --all ran it again",
+           "retried": "  {}: failed before; run again, as what it lacked may be installed now",
            "entry": "  {}: its entry in the notebook is new or changed",
            "unchanged": "Unchanged {n}: {checks} (passed)", "unchanged failed": "Unchanged, failed {n}: {checks}",
            "not run": "Not run {n}: {checks}", "failed": "Failed {n}: {checks}", "none": "No check opened.",
@@ -15607,9 +15723,11 @@ VALIDATE_TEXT = {
            "disagree": "{} ({} now, {} before with the same inputs)", "passed": "passed", "failed now": "failed",
            "scopes": "Not in the Scopes table, so they declare no files: {}",
            "unkept": "The ledger did not take these results ({}); the next run checks them again.",
-           "block": "a multi-line block; run it yourself", "shell": "it needs a shell; run it yourself",
+           "its own": "{}; run it yourself", "block": "a multi-line block", "shell": "it needs a shell",
+           "blank": "it names a place to fill in",
            "itself": "it runs validate itself",
-           "exit": "`{}` is an exit; run it on its own", "other": "no build, test or check; run it yourself",
+           "exit": "`{}` is an exit", "other": "no build, test or check",
+           "left out": "Left unrun, as the question will say, {n}: {checks}",
            "seconds": "{:.1f} s", "minutes": "{} min {} s",
            "proven": "Proven: rules {} of {} in every case of the table. ",
            "waiting": "Waiting for their family, unproven: rules {}. ", "kinds": "Not proofs: {}",
@@ -15619,6 +15737,8 @@ VALIDATE_TEXT = {
            "here": "Not sent to {machine}, run here {n}: {checks}",
            "again here": "Tests {machine} skips, run here {n}: {checks}",
            "failed there": "Failed on {machine} {n}: {checks}",
+           "part here": "Tests that read what {machine} does not have, run here {n}: {checks}",
+           "no tree": "The work tree {} was removed while the job ran, so no result was recorded. From {}: {}. If its work is not in main yet, make the work tree again and send the same call.",
            "skips there": "Skipped tests on {machine} {n}: {checks}",
            "skips": "{skips} skipped; {here}; the output from {machine}: {path}",
            "lacked there": "Read what {machine} does not have {n}: {checks}",
@@ -15648,6 +15768,7 @@ VALIDATE_TEXT = {
            "changed": "  {}: {}に変更あり", "first": "  {}: 初回",
            "declared": "  {}: スコープのファイルに変更あり", "always": "  {}: 入力を宣言するスコープがないため、毎回実行",
            "again": "  {}: 入力は変更なし。--allで再実行",
+           "retried": "  {}: 前に落ちたので、もう一度実行（足りなかったものが、入ったかもしれないため）",
            "entry": "  {}: design.mdの項目が新規か、変更あり",
            "unchanged": "変更なし{n}件: {checks}（通過）", "unchanged failed": "変更なし、失敗のまま{n}件: {checks}",
            "not run": "未実行{n}件: {checks}", "failed": "失敗{n}件: {checks}", "none": "実行するチェックはありません。",
@@ -15658,10 +15779,12 @@ VALIDATE_TEXT = {
            "disagree": "{}（今回は{}、同じ入力の前回は{}）", "passed": "通過", "failed now": "失敗",
            "scopes": "Scopesの表になく、ファイルを宣言していないスコープ: {}",
            "unkept": "ゲートの記録に結果を保存できませんでした（{}）。次回、もう一度チェックします。",
-           "block": "複数行のブロック。個別に実行してください", "shell": "シェルが必要。個別に実行してください",
+           "its own": "{}。個別に実行してください", "block": "複数行のブロック", "shell": "シェルが必要",
+           "blank": "埋めてから使う所がある",
            "itself": "validate自身を実行するチェック",
-           "exit": "`{}`は外部への操作。単独で実行してください",
-           "other": "ビルド、テスト、チェックのどれでもない。個別に実行してください",
+           "exit": "`{}`は外部への操作",
+           "other": "ビルド、テスト、チェックのどれでもない",
+           "left out": "未実行のまま、質問で伝えるもの{n}件: {checks}",
            "seconds": "{:.1f}秒", "minutes": "{}分{}秒",
            "proven": "証明済み: ルール{}/{}（表のすべてのケース）。", "waiting": "グループが未対応で、証明していないルール{}件。",
            "kinds": "証明ではないチェック: {}",
@@ -15670,6 +15793,8 @@ VALIDATE_TEXT = {
            "here": "{machine}に送らず、このマシンで実行{n}件: {checks}",
            "again here": "{machine}がスキップしたテストをこのマシンで実行{n}件: {checks}",
            "failed there": "{machine}で失敗{n}件: {checks}",
+           "part here": "{machine}には無いものを読むテストだけをこのマシンで実行{n}件: {checks}",
+           "no tree": "ジョブのあいだに作業ツリー{}が無くなったため、結果を記録していません。{}での結果: {}。まだmainに入っていない仕事なら、作業ツリーを作り直して、同じ呼び出しをもう一度送ってください。",
            "skips there": "{machine}でスキップしたテストがあるチェック{n}件: {checks}",
            "skips": "{skips}件をスキップ。{here}。{machine}での出力: {path}",
            "lacked there": "{machine}には無いものを読むチェック{n}件: {checks}",
@@ -15706,18 +15831,47 @@ RULES_UNPROVEN = re.compile(r"Waiting for their family (\d+)|未チェックの�
 # again next time; None for a path that is not there), written to <record> as JSON {opened, listed} when the process ends as Python ends (never after os._exit or
 # a signal), then the script or module as `python3` would run it, with the same argv and the same first entry of the
 # import path. A module's cached bytecode, wherever this Python keeps it, is noted as the module's source: an import
-# opens the bytecode alone while the source is as it was. What it imports itself comes first, so that none of its own
-# imports lists a directory of the work tree.
-TRACE = """import atexit, hashlib, importlib.util, json, os, pkgutil, runpy, sys
+# opens the bytecode alone while the source is as it was. A name opened from a directory's descriptor (`dir_fd`, as the
+# removal of a whole folder opens each name below it) is noted where that directory lies, which the event does not tell:
+# taken from the working directory, a folder of a test's own project would count as this one's of the same name. What it
+# imports itself comes first, so that none of its own imports lists a directory of the work tree.
+TRACE = """import atexit, hashlib, importlib.util, json, os, pkgutil, runpy, sys, _thread
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 record, top, kind, target = sys.argv[1:5]
-opened, listed, busy = {}, {}, []
+opened, listed, real_open, real_top, at = {}, {}, os.open, os.path.realpath(top), _thread._local()
+def place(path, dir_fd):
+    path = os.fsdecode(path)
+    try:
+        if dir_fd is not None and not os.path.isabs(path):
+            path = os.path.join(os.readlink("/proc/self/fd/{}".format(dir_fd)) if sys.platform == "linux" else os.fsdecode(
+                fcntl.fcntl(dir_fd, fcntl.F_GETPATH, bytes(1024)).partition(bytes(1))[0]), path)
+            if path.startswith(real_top + os.sep):
+                path = top + path[len(real_top):]
+        return os.path.abspath(path)
+    except (OSError, ValueError, AttributeError):
+        return None  # no telling where: no path of this work tree
+def opening(path, flags, mode=0o777, *, dir_fd=None):
+    if dir_fd is None:
+        return real_open(path, flags, mode)
+    at.place = place(path, dir_fd) or os.sep
+    try:
+        return real_open(path, flags, mode, dir_fd=dir_fd)
+    finally:
+        del at.place
+opening.place = place
+if real_open in os.supports_dir_fd:
+    os.supports_dir_fd.add(opening)
+    os.open = opening
 def source(path):
     try:
         return importlib.util.source_from_cache(path) if path.endswith(".pyc") else path
     except (ValueError, NotImplementedError):
         return path  # bytecode that is no module's cache
 def seen(path):
-    busy.append(1)
+    outer, at.busy = getattr(at, "busy", False), True
     try:
         if os.path.isdir(path):
             names = [name for name in sorted(os.listdir(path)) if (os.path.basename(path), name) != (".claude", ".cc-writes")]
@@ -15731,14 +15885,14 @@ def seen(path):
     except OSError:
         return None
     finally:
-        busy.pop()
+        at.busy = outer
 def heard(event, args):
-    if busy:
+    if getattr(at, "busy", False):
         return
     try:
         if event == "open" and not isinstance(args[0], int) and (
                 (args[2] or 0) & getattr(os, "O_ACCMODE", 3) != os.O_WRONLY):
-            path, table = os.path.abspath(source(os.fsdecode(args[0]))), opened
+            path, table = getattr(at, "place", None) or os.path.abspath(source(os.fsdecode(args[0]))), opened
         elif event in ("os.listdir", "os.scandir") and not isinstance(args[0], int):
             path, table = os.path.abspath(os.fsdecode("." if args[0] is None else args[0])), listed
         else:
@@ -16102,6 +16256,11 @@ def batch_again(root, machine, check, answer, language, top, run=None, item=None
     return True
 
 
+def batch_why(text, entry, no_job):
+    """Why the machine gave no answer (batch_run), in words."""
+    return text["why"][no_job[0]].format(**dict(no_job[1], group="" if entry.get("group") else text["why"]["group"]))
+
+
 def batch_lines(text, batch, opened, no_job, spent, listed, lasted):
     """The lines of a `validate --on` that say where each check ran: those the machine's job answered, with its time and
     the week's points, those whose tests it skipped, by name or by number, those that did not pass there, with their
@@ -16128,21 +16287,23 @@ def batch_lines(text, batch, opened, no_job, spent, listed, lasted):
                         wait=lasted(spent.get("waited")), used=batch_spent(machine, batch_week())[1], week=entry["week"])
     lines += listed("again here", [check for check in done if not check.get("apart") and check["there"]["skipped"]],
                     lambda check: check["id"] + named(check["there"]["skipped"]), machine=machine)
+    lines += listed("part here", [check for check in done if check.get("own")], lambda check: check["id"] + text["paren"].format(
+        "{}/{}, {}".format(check["own"], sum(len(tests) for tests, _ in check["there"]["parts"]), shown(check["missed"]))),
+        machine=machine)
     lines += listed("skips there", [check for check in done if check.get("skips")], apart, machine=machine)
-    lines += listed("lacked there", [check for check in done if check.get("missed")], apart, machine=machine)
+    lines += listed("lacked there", [check for check in done if check.get("missed") and check.get("apart")], apart, machine=machine)
     lines += listed("failed there", [check for check in done if check.get("apart") and not check["skips"]
                                      and not check.get("missed")], apart, machine=machine)
     if no_job:
-        why = text["why"][no_job[0]].format(**dict(no_job[1], group="" if entry.get("group") else text["why"]["group"]))
         lines += listed("no job", [check for check in opened if check.get("goes") and check not in done],
-                        lambda check: check["id"], machine=machine, why=why)
+                        lambda check: check["id"], machine=machine, why=batch_why(text, entry, no_job))
     lines += listed("here", [check for check in opened if check.get("stays")],
                     lambda check: check["id"] + text["paren"].format(check["stays"]), machine=machine)
     left = spent.get("place") and {False: "left there", None: "unseen there"}.get(spent["removed"])
     return lines + ([text[left].format(machine=machine, path=spent["place"])] if left else [])
 
 
-def validate_command(argv):
+def validate_command(argv, left_out=None, turned=None, broken=None):
     """`validate`: (exit status, the lines to print, the digests of the checks that failed now); the status is 1 when
     a check failed or disagrees, else VALIDATE_NOT_RUN when a selected check was not run, else 0. Refused (exit 2)
     before anything ran: a usage error, a working directory outside a DDL project, a `--cwd` directory keep_directory
@@ -16151,7 +16312,13 @@ def validate_command(argv):
     (validating). `--cwd <dir>` runs it as from that directory: a Card's work tree, whose notebook and
     files the checks read. `--on <machine>` has the machine's queue run the checks that can run there (batch_stays) as
     one job (batch_run) while the others run here; one the job gives no answer for runs here too, as does one that did
-    not pass there, for the result that counts (batch_again), and the lines name each place and why. A machine batch_machine refuses is refused before anything ran."""
+    not pass there, for the result that counts (batch_again), and the lines name each place and why. A machine batch_machine refuses is refused before anything ran.
+    `left_out` (show's), a list, gets (ID, command, why) of each check that was not run: the person decides with them
+    named, so the lines ask nobody to run them. With it a check that failed runs again also where nothing it reads
+    changed: what it lacked may have been installed since, outside Git, where no input tells. One that passed stands.
+    `turned` (show's), a list, gets the ID of each check that passed, now or standing, and failed earlier on the same
+    inputs: a pass that nothing the check reads explains, which the person who decides is told. `broken` (show's), a list,
+    gets (ID, the file of its output) of each check that failed, now or standing, in the notebook's order."""
     import concurrent.futures
     import hashlib
     import shutil
@@ -16210,7 +16377,7 @@ def validate_command(argv):
                           - (programs - names))
         reason = None
         if words is None:
-            reason = text["block"] if "\n" in command else text["shell"]
+            reason = text["block" if "\n" in command else "blank" if VALIDATE_BLANK.search(command) else "shell"]
         elif gate.gate_at(words, lambda word: os.path.basename(word) in gate.GATE_FILES, ("validate",)) is not None \
                 and "--rules" not in words:
             reason = text["itself"]  # it would start this run again; the rule check runs no check, so it may run
@@ -16233,13 +16400,15 @@ def validate_command(argv):
     there, handed, no_job, spent = {}, set(), None, {}  # what goes to the machine, and what came of it
     try:
         results = validated(root)
-        for check in plan:  # the newest result of the same entry whose inputs hold the same content now
+        for check in plan:  # the results of the same entry whose inputs hold the same content now, the newest first
             if not check["reason"] and check["scopes"]:
-                check["same"] = next((result for result in reversed(
+                check["alike"] = [result for result in reversed(
                     results.get((check["id"], check["command"]), [])[-VALIDATE_LOOKED:])
                     if result["declared"] == check["digest"] and result.get("entry") == check["entry"] and all(
-                        before[path] == value for path, value in result["inputs"].items())), None)
-        opened = [check for check in plan if not check["reason"] and (options.get("--all") or not check["same"])]
+                        before[path] == value for path, value in result["inputs"].items())]
+                check["same"] = check["alike"][0] if check["alike"] else None
+        opened = [check for check in plan if not check["reason"] and (
+            options.get("--all") or not check["same"] or left_out is not None and not check["same"]["passed"])]
         for check in opened:  # what opened it, against its newest result
             newest, ident = (results.get((check["id"], check["command"])) or [None])[-1], check["id"]
             changed = [] if not newest else [
@@ -16256,7 +16425,8 @@ def validate_command(argv):
             elif not check["scopes"]:
                 check["why"] = text["always"].format(ident)
             else:
-                check["why"] = text["declared" if newest["declared"] != check["digest"] else "again"].format(ident)
+                check["why"] = text["declared" if newest["declared"] != check["digest"] else
+                                    "again" if options.get("--all") else "retried"].format(ident)
         for check in opened:  # what each check is given to read, as it is before any check runs
             check["given"] = {path: before[path] for path in sorted(set(check["declared"]) | set(check["named"]))}
         if batch and opened:
@@ -16296,25 +16466,69 @@ def validate_command(argv):
                 if place is not None:
                     check["running"].add_done_callback(lambda _: os.close(place))
 
-            def missed(number, answer, own=None):
-                """What the check did not see there as it is here (batch_missed), kept for its line. The tests that skipped
-                themselves there run here: a file no handover carries is theirs when they read it (`own`: what they
-                read here; None before they ran, when nothing tells yet)."""
-                check, known = there[number], there[number]["known"]
-                if known and answer["skipped"]:
-                    known = {path: value for path, value in known.items()
-                             if not (withheld(path) and (own is None or path in own))}
-                check["missed"] = batch_missed(answer["reads"], handed, before, top, known)
-                return check["missed"]
+            def settle(check):
+                """The check's line in the ledger and its entry among the results, once all of it has run."""
+                code, seconds = check["running"].result() if "running" in check else (0, 0)
+                answer = check.get("there") or {"exit": 0, "seconds": 0}
+                check["exit"], check["seconds"] = answer["exit"] or code, answer["seconds"] + seconds
+                os.close(check.pop("fd"))
+                answer = check.get("there")
+                try:
+                    check["digest text"] = kept_report(root, check["path"], check["exit"], check["seconds"], language,
+                                                       check["id"], top, run, item,
+                                                       machine=batch["machine"] if answer else None,
+                                                       cut=answer["cut"] if answer else None)
+                except Exception as exc:  # the check ran and its output is saved: its result still counts
+                    check["digest text"] = "exit {}. Full output: {} (no digest: {})\n".format(
+                        check["exit"], check["path"], type(exc).__name__).encode("utf-8")
+                # What the check saw: a traced read's content when it was read, else the content before the run. A change
+                # made while it ran differs from these, so the next run opens it again; a path that was not there stays
+                # recorded as None, so that its arrival opens it too.
+                reads = traced_reads(check["record"], top)
+                if answer:
+                    reads = None if answer["reads"] is None else {**batch_reads(answer["reads"], handed, before, top),
+                                                                  **(reads or {})}
+                inputs = dict(sorted({**check["given"], **(reads or {})}.items()))
+                # Exit 0 passes only with the expected value in the output, where validate reads that value.
+                mark = expected_mark(check["expected"])
+                lacks = check["exit"] == 0 and mark and not expected_seen(check["path"], mark)
+                check["passed"], shown = check["exit"] == 0 and not lacks, last_line(check["path"])
+                check["result"] = text["lacks"].format(mark) if lacks else shown \
+                    if check["passed"] and len(shown) <= VALIDATE_SHOWN else "exit {}".format(check["exit"])
+                return {"v": 1, "ts": gate.utc_stamp(), "check": check["id"], "command": check["command"],
+                        "exit": check["exit"], "passed": check["passed"], "seconds": round(check["seconds"], 1),
+                        "path": os.path.relpath(check["path"], root), "sha256": file_sha(check["path"]),
+                        "tree": top, "declared": check["digest"], "entry": check["entry"],
+                        "traced": reads is not None, "inputs": inputs,
+                        **({"machine": batch["machine"]} if answer else {})}
+
+            def recorded(checks):
+                """The results of `checks`, before their locks end, so that a validate waiting on one finds it. Why they
+                could not be written, else None."""
+                entries = [settle(check) for check in checks]
+                try:
+                    if entries:
+                        validated_append(root, entries)
+                except OSError as exc:
+                    return text["unkept"].format(exc)
             for check in opened:
                 if not check.get("goes"):
                     begin(check, check["words"])
             if there:  # the job, while those run here
                 answers, no_job, spent = batch_run(root, batch, there, commit, project_build(lines), top, run, item)
+                if not os.path.isdir(top):  # a work tree is put away once its Card is in, and a run in none has no result
+                    raise Refused(text["no tree"].format(top, batch["machine"], text["join"].join(
+                        "{} exit {}".format(check["id"], answers[number]["exit"])
+                        for number, check in there.items() if number in answers) or "-"))
+                stay = [check["id"] for number, check in there.items() if answers.get(number) is None]
+                if no_job and stay:  # at once: they keep this machine busy, and the lines below come only after them
+                    print(text["no job"].format(machine=batch["machine"], why=batch_why(text, batch["entry"], no_job),
+                                                n=len(stay), checks=text["join"].join(stay)), file=sys.stderr, flush=True)
+                here = []  # what runs here after all, once what passed there is recorded
                 for number, check in there.items():
                     answer = check["there"] = answers.get(number)
                     if answer is None:
-                        begin(check, check["words"])
+                        here.append((check, check["words"]))
                         continue
                     view = memoryview(answer["output"])
                     while view:
@@ -16322,72 +16536,42 @@ def validate_command(argv):
                     mark = expected_mark(check["expected"])
                     failed = answer["exit"] or mark and not expected_seen(check["path"], mark)
                     check["skips"] = 0 if failed or answer["skipped"] else skipped_count(answer["output"])
-                    if failed or check["skips"]:  # it did not pass there, or not with every test
+                    # What lies here and was not there as it is here: the tests it concerns run here, too. The parts of a
+                    # check tell all they looked for; of one that ran whole, what its last run here read tells more.
+                    parts = answer["parts"] if answer["reads"] is not None else []
+                    check["missed"] = [] if failed or check["skips"] else batch_missed(
+                        {**dict.fromkeys(path for _, sought in parts for path in sought), **(answer["reads"] or {})},
+                        handed, before, top, None if parts else check["known"])
+                    skipped = set(answer["skipped"])
+                    own = {test for path in check["missed"] for test in batch_askers(parts, skipped, path)}
+                    chosen = json.dumps(sorted(skipped | own))
+                    if failed or check["skips"] or check["missed"] and (
+                            not own or 2 * len(skipped | own) > sum(len(tests) for tests, _ in parts)
+                            or len(chosen) > BATCH_CHOSEN):
+                        # It did not pass there, or not with every test, or no few tests are those that lacked a file.
                         if batch_again(root, batch["machine"], check, answer, language, top, run, item):
                             check["there"] = None
-                            begin(check, check["words"])
-                    elif missed(number, answer):  # it passed there without what is here
-                        if batch_again(root, batch["machine"], check, answer, language, top, run, item):
-                            check["there"] = None
-                            begin(check, check["words"])
-                    elif answer["skipped"]:  # a test that does not run there runs here, and its report follows
+                            here.append((check, check["words"]))
+                    elif skipped or own:  # the tests that did not run there, or not as they do here; their report follows
+                        check["own"] = len(own - skipped)
                         part, at = os.path.join(scratch, "part.py"), batch_parted(check["words"], top)[0]
                         with open(part, "w", encoding="utf-8") as fh:
                             fh.write(BATCH_PART)
-                        begin(check, check["words"][:at] + [part, check["words"][at], json.dumps(answer["skipped"]), "-"])
-                for number, check in there.items():
-                    answer = check["there"]
-                    # A file the last pass read and the tests run here did not is another test's, which said nothing of
-                    # it there: the whole check runs here. Where those tests failed, the check has failed already.
-                    if answer and answer["skipped"] and "running" in check and not check["running"].result()[0] \
-                            and missed(number, answer, traced_reads(check["record"], top) or {}) \
-                            and batch_again(root, batch["machine"], check, answer, language, top, run, item):
-                        check["there"] = None
-                        begin(check, check["words"])
-        for check in opened:
-            code, seconds = check["running"].result() if "running" in check else (0, 0)
-            answer = check.get("there") or {"exit": 0, "seconds": 0}
-            check["exit"], check["seconds"] = answer["exit"] or code, answer["seconds"] + seconds
+                        here.append((check, check["words"][:at] + [part, check["words"][at], chosen, "-"]))
+                unkept = recorded([check for check in there.values() if check["there"] and not check["there"]["exit"]
+                                   and not any(check is other for other, _ in here)])
+                for check, words in here:
+                    begin(check, words)
+            for check in opened:
+                if "running" in check:
+                    check["running"].result()
         took = time.monotonic() - started
-        entries = []
         # The ledger's line of a check that failed comes after those of the checks that passed: the newest line is
         # where the work stands, which the handover and the line after a summary read.
-        for check in sorted(opened, key=lambda check: check["exit"] != 0):
-            os.close(check.pop("fd"))
-            answer = check.get("there")
-            try:
-                check["digest text"] = kept_report(root, check["path"], check["exit"], check["seconds"], language,
-                                                   check["id"], top, run, item,
-                                                   machine=batch["machine"] if answer else None,
-                                                   cut=answer["cut"] if answer else None)
-            except Exception as exc:  # the check ran and its output is saved: its result still counts
-                check["digest text"] = "exit {}. Full output: {} (no digest: {})\n".format(
-                    check["exit"], check["path"], type(exc).__name__).encode("utf-8")
-            # What the check saw: a traced read's content when it was read, else the content before the run. A change
-            # made while it ran differs from these, so the next run opens it again; a path that was not there stays
-            # recorded as None, so that its arrival opens it too.
-            reads = traced_reads(check["record"], top)
-            if answer:
-                reads = None if answer["reads"] is None else {**batch_reads(answer["reads"], handed, before, top),
-                                                              **(reads or {})}
-            inputs = dict(sorted({**check["given"], **(reads or {})}.items()))
-            # Exit 0 passes only with the expected value in the output, where validate reads that value.
-            mark = expected_mark(check["expected"])
-            lacks = check["exit"] == 0 and mark and not expected_seen(check["path"], mark)
-            check["passed"], shown = check["exit"] == 0 and not lacks, last_line(check["path"])
-            check["result"] = text["lacks"].format(mark) if lacks else shown \
-                if check["passed"] and len(shown) <= VALIDATE_SHOWN else "exit {}".format(check["exit"])
-            entries.append({"v": 1, "ts": gate.utc_stamp(), "check": check["id"], "command": check["command"],
-                            "exit": check["exit"], "passed": check["passed"], "seconds": round(check["seconds"], 1),
-                            "path": os.path.relpath(check["path"], root), "sha256": file_sha(check["path"]),
-                            "tree": top, "declared": check["digest"], "entry": check["entry"],
-                            "traced": reads is not None, "inputs": inputs,
-                            **({"machine": batch["machine"]} if answer else {})})
-        if entries:  # before the locks end, so that a validate waiting on one finds the result
-            try:
-                validated_append(root, entries)
-            except OSError as exc:
-                unkept = text["unkept"].format(exc)
+        def ended_badly(check):
+            answer = check.get("there") or {"exit": 0}
+            return bool(answer["exit"] or "running" in check and check["running"].result()[0])
+        unkept = recorded(sorted((check for check in opened if "passed" not in check), key=ended_badly)) or unkept
     finally:
         for check in opened:
             if "fd" in check:
@@ -16396,12 +16580,20 @@ def validate_command(argv):
             shutil.rmtree(scratch, True)
         for lock in locks:
             os.close(lock)
-    unchanged = [] if options.get("--all") else [check for check in plan if check["same"]]
+    unchanged = [] if options.get("--all") else [check for check in plan if check["same"] and check not in opened]
     passed = [check for check in unchanged if check["same"]["passed"]]
     failed_before = [check for check in unchanged if not check["same"]["passed"]]
     failed = [check for check in opened if not check["passed"]]
-    disagree = [check for check in opened if check["same"] and check["same"]["passed"] != check["passed"]]
+    disagree = [check for check in opened if check["same"] and check["same"]["passed"] != check["passed"]
+                and (options.get("--all") or check["same"]["passed"])]
     said = {True: text["passed"], False: text["failed now"]}
+    if turned is not None:
+        turned += [check["id"] for check in plan if (check["passed"] if check in opened else check in passed)
+                   and any(not result["passed"] for result in check.get("alike", ()))]
+
+    if broken is not None:
+        broken += [(check["id"], os.path.join(root, check["path"] if check in failed else check["same"]["path"]))
+                   for check in plan if check in failed or check in failed_before]
 
     def listed(key, chosen, shown, **more):
         """The line `key` naming the checks `chosen`, each as `shown` gives it; none when none is chosen."""
@@ -16422,7 +16614,12 @@ def validate_command(argv):
     out += listed("unchanged failed", failed_before, lambda check: check["id"] + text["paren"].format(
         check["same"]["path"]))
     not_run = [check for check in plan if check["reason"]]  # each one the call selected, by name or as all
-    out += listed("not run", not_run, lambda check: check["id"] + text["paren"].format(check["reason"]))
+    if left_out is None:
+        out += listed("not run", not_run, lambda check: check["id"] + text["paren"].format(
+            check["reason"] if check["reason"] == text["itself"] else text["its own"].format(check["reason"])))
+    else:
+        left_out += [(check["id"], check["command"], check["reason"]) for check in not_run]
+        out += listed("left out", not_run, lambda check: check["id"] + text["paren"].format(check["reason"]))
     # Each check decided by exit status alone, run now or standing, so that a result that stands still says so.
     out += listed("unread", [check for check in plan if not check["reason"] and check["expected"]
                              and not expected_mark(check["expected"])], lambda check: check["id"])
@@ -16622,6 +16819,7 @@ RULES_FINE = (
     ("push-call", "exit", ("card_push_call",), ("none", "card-push", "card-delete"),
      lambda module: {"here": "/push-call", "remote": "push-call", "branch": "card/1-push-call",
                      "hits": [rules_grant()]}),
+    ("approved-head", "exit", ("approved_push",), ("stands", "changes"), lambda module: "approved-head"),
     ("role", "exit", ("exit_role",), ("lead", "child-agent", "other-conversation"), lambda module: [rules_grant()]),
     ("notebook-changed", "exit", ("branch_change", "view_notebook"), ("yes", "no", "unreadable"),
      lambda module: {"tip": "notebook-changed", "why": "notebook-changed"}),
@@ -24591,7 +24789,7 @@ def watch_scan(watch, language, now):
             unread.append(dict(item, notRead=exc.strerror or str(exc)))
             continue
         seen[root] += item["modified"] >= window
-        found = own_findings(root, kinds.get((item["host"], session)) or gate.HOST_NAMES[item["host"]], reading)
+        found = own_findings(root, kinds.get((item["host"], session)) or gate.host_name(item["host"], session), reading)
         own += [entry for entry in found if entry["last"] >= window]
         occurrences += [(entry["key"], "own", root, entry["late"], None) for entry in found]
     versions = {}
@@ -25486,7 +25684,7 @@ def watch_live(watch, language, now):
                     reading = watch_reading(key[0], path, min(begins, now - DAY), WATCH_RUN_BYTES)
                 except OSError:
                     continue  # gone since: nothing more is told of it
-                grown += [entry for entry in own_findings(root, kinds.get(key) or gate.HOST_NAMES[key[0]], reading)
+                grown += [entry for entry in own_findings(root, kinds.get(key) or gate.host_name(*key), reading)
                           if entry["last"] >= begins]
             items = live_said(key[0], entries, floor, denied.setdefault(key, {}), worker,
                               gate.exec_turns(path)[0] if key[0] == "codex" and entries else ())
@@ -25955,7 +26153,7 @@ def watch_ask(options, language, now):
                 watch_carried(watch, place, said)
                 watch_message(place, (host, session), watch, said, "ask")
                 return [WATCH_WORDS[language]["ask"].format(made_up(watch, place, language), entry["kind"] or
-                                                            gate.HOST_NAMES.get(host, host), target, said)]
+                                                            gate.host_name(host, session), target, said)]
     raise ValueError(gate.for_host(
         "{} is no live conversation of a project this Watch reads (it did nothing in the last {} minutes); "
         "`ddl_gate.py watch scan` names the live ones.").format(target, gate.LIVE_SECONDS // 60))
@@ -26567,7 +26765,7 @@ def sign_in_heard(text, worked, root=None, wait=None, began=None):
         now, same = time.time(), lambda kept: wait and (kept["cwd"], kept["command"]) == (wait["cwd"], wait["command"])
 
         def change(state):
-            state["waits"] = [kept for kept in state["waits"] if not same(kept)]
+            state["waits"] = sign_in_newest([kept for kept in state["waits"] if not same(kept)], wait)
             if worked:
                 if (now if began is None else began) > state.get("refused", 0):
                     state["worked"] = now
@@ -26590,6 +26788,32 @@ def sign_in_heard(text, worked, root=None, wait=None, began=None):
             gate.for_host(SIGN_IN_WORDS["waits" if any(map(same, state["waits"])) else "full"])
     except Exception:
         return None
+
+
+def sign_in_newest(waits, other=None):
+    """`waits` without each review that another model gave in its place (sign_in_read) once a later version of the same Run
+    in the same work tree has a review that waits too, or is `other`, the check that waits or got through just now: of
+    each work tree the newest comes back alone, in whatever order the reviews ended."""
+    def review(wait):
+        found = re.match(r"ddl_gate\.py turn (\S+) review (\d+(?:\.\d+)*)(?= |$)", wait["command"])
+        return ((wait["cwd"], found[1]), tuple(map(int, found[2].split(".")))) if found else (None, ())
+    newest = {}
+    for place, version in map(review, [*waits, *([other] if other else [])]):
+        newest[place] = max(version, newest.get(place, ()))
+    return [wait for wait in waits if not wait.get("read") or newest[review(wait)[0]] == review(wait)[1]]
+
+
+def sign_in_read(wait):
+    """Mark the review `wait` {cwd, command}, which waits, as one that another model has given in its place."""
+    def change(state):
+        for kept in state["waits"]:
+            if (kept["cwd"], kept["command"]) == (wait["cwd"], wait["command"]):
+                kept["read"] = True
+        state["waits"] = sign_in_newest(state["waits"])
+    try:
+        sign_in_change(change)
+    except Exception:
+        pass  # it waits as before
 
 
 def sign_in_stopped(lines):
@@ -26741,11 +26965,10 @@ def sign_in_open():
     is looked for in fixed places alone, never on this process's PATH."""
     import shutil
     import subprocess
-    door = gate.door_module()
-    env = door.clean_env() if door else {}
+    env = gate.clean_env()
     for name, (words, _) in SIGN_IN_PAGES.items():
-        places = env and os.pathsep.join([env["PATH"], os.path.join(env["HOME"], "google-cloud-sdk", "bin")])
-        if env and shutil.which(name, path=env["PATH"]) and shutil.which(words[0], path=places):
+        places = os.pathsep.join([env["PATH"], os.path.join(env["HOME"], "google-cloud-sdk", "bin")])
+        if shutil.which(name, path=env["PATH"]) and shutil.which(words[0], path=places):
             env.update({key: os.environ[key] for key in ("CLOUDSDK_CONFIG", "DDL_GATE_GRANT_DIR", "DISPLAY", "WAYLAND_DISPLAY")
                         if key in os.environ}, PATH=places, **SIGN_IN_ENV)
             subprocess.Popen([sys.executable, "-I", "-B", "-c", SIGN_IN_RUNNER, os.path.dirname(os.path.realpath(__file__)), name],
@@ -27016,8 +27239,8 @@ ASK_NEXT = {"claude": "Give each `ask` entry to AskUserQuestion exactly as it st
                      "on the answers"}
 ASK_MORE = ", then run `ddl_gate.py brief --ask` again: {} more wait"
 ASK_REST = "Where one cannot be prepared now, say why in one line and go on with the rest"
-ASK_LEFT = ("The principal said at {} that they were leaving, and nothing since: ask nothing now, go on with every other work, "
-            "and end without asking. What waits is asked together at their next words")
+ASK_LEFT = ("The principal said at {} that they were leaving, and is not back yet: ask nothing now, go on with every other work, "
+            "and end without asking. What waits is asked together when they are back")
 BRIEF_DAYS = 14  # days a project stays listed
 BRIEF_MOST = "most.json"  # the principal's own number of asks a day, in the brief's user-level record; none by default
 BRIEF_WEEK = 7  # days the lines of what was said from use and of pull requests made side by side and stacked span
@@ -27027,7 +27250,7 @@ BRIEF_SECONDS = 40  # the second time gh is asked for a list: the brief is worth
 BRIEF_WAITED = [0.0]  # the seconds the second times of this command took so far
 BRIEF_FIELDS = {"open": "number,title,url,headRefName,headRefOid,baseRefName,isDraft,createdAt,files,body,"
                         "closingIssuesReferences",
-                "cards": "number,title,url,labels,stateReason,createdAt",
+                "cards": "number,title,url,labels,stateReason,createdAt,updatedAt,body",
                 "closed": "number,headRefName,headRefOid,baseRefName,createdAt,mergedAt,closingIssuesReferences,files,state"}
 BRIEF_TEXT = {
     "ja": {"head": "朝のブリーフ（待っているピッチ{}件 · {}のプロジェクト{}）", "limit": " · 今日判断するのは{}件まで",
@@ -27047,7 +27270,7 @@ BRIEF_TEXT = {
            "since": "昨日{}から、", "solved": "確認なしで解決した修正{}件", "raised": "作成したCard {}件", "split": ": {}",
            "each": "（{}）",
            "progress": "進行中: Stage {} · Turn {}", "held": "保留中の提案{}件",
-           "parked": " · 監視中か保留中のCard {}件",
+           "parked": " · 観察中のCard {}件",
            "merged": "回答の前にマージされた提案: {} #{}（Card #{}）。実装するコマンド: /realize #{}",
            "untaken": "「進める」と回答済みで、担当の会話がない提案: {0} #{1}。実装するコマンド: /realize #{1}",
            "drafts": "以前の版が残したドラフトPR: {} {}。提案はCardで聞くため、担当の会話がクローズできます（gh pr close）。回答とブランチは残ります",
@@ -27087,7 +27310,7 @@ BRIEF_TEXT = {
            "nothing": "Nothing waits for your decision", "since": "Since yesterday {}, ",
            "solved": "fixes solved without asking {}", "raised": "Cards raised {}", "split": ": {}", "each": " ({})",
            "progress": "In progress: Stage {} · Turn {}", "held": "proposals held {}",
-           "parked": " · Cards watched or parked {}",
+           "parked": " · Cards watched {}",
            "merged": "Proposal merged before its answer: {} #{} (Card #{}). /realize #{} builds it",
            "untaken": "Proposal answered Go that no conversation holds: {0} #{1}. /realize #{1} builds it",
            "drafts": "Draft pull requests an older version left: {} {}. A proposal is asked on its Card, so the "
@@ -28043,7 +28266,8 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
             found["held"] += aside["action"] == "wait"  # a proposal the gate refused a branch, asked on its Card alone
             continue
         if one["state"] == "building":  # no proposal: another decision, or one a build asks
-            group = "again" if again(issue) else "choose" if "Choose" in held(issue) else None
+            # One with the role Field waits for the record of its use, not for an answer, reopened or not.
+            group = "again" if again(issue) and "Field" not in held(issue) else "choose" if "Choose" in held(issue) else None
             if group:
                 found["items"].append(item(group, group, number, issue.get("title"), issue.get("createdAt"),
                                            issue.get("url")))
@@ -28059,7 +28283,7 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
                                        issue.get("title"), issue.get("createdAt"), issue.get("url"), one["head"],
                                        "proposal", note, below))
             found["items"][-1].update(places=holders({"headRefName": one["branch"]}), repo=github.casefold())
-    found["parked"] = sum("Field" in held(issue) for issue in issues) if share["home"] else 0
+    found["parked"] = sum("Field" in held(issue) and gate.watched_now(issue) for issue in issues) if share["home"] else 0
     building = set()  # the Cards a live conversation holds, in any clone: one is building them already
     for one in clones or [root]:
         try:
@@ -28180,22 +28404,25 @@ CLOCK_WAKE = {"en": "book the wake {} min after that: ", "ja": "起こす予約�
 CLOCK_UNKNOWN = "no time zone is named {} here; give an IANA name such as Europe/Paris, or machine for this machine's."
 
 
-ICE_USAGE = "usage: ddl_gate.py ice [--record <file> | --read <n> --by <who> | --feeds <npm,PyPI,Python>] [--language en|ja]"
+ICE_USAGE = "usage: ddl_gate.py ice [--record <file> | --read <n> --by <who> | --feeds <npm,PyPI,Python> | --app-log <file>] [--language en|ja]"
 
 
 def ice_command(argv):
     """`ice` (tools/ddl_ice.py): the lines on what would be taken, of which this host's settings and the records of the
     project at the current directory are read; `--record <file>` keeps one try of Black ICE, `--read <n> --by <who>` notes
     who read record `n`, and `--feeds <names>` fetches the public lists of flaws for the scan of `/realize`
-    (ddl_ice.fetched), in any project. Outside a DDL project there are no records. ValueError for a usage error or a
-    record that lacks a part."""
+    (ddl_ice.fetched), and `--app-log <file>` tells what an app's own record of attacks holds (ddl_ice.app_record), both in
+    any project. Outside a DDL project there are no records. ValueError for a usage error or a record that lacks a part."""
     import ddl_ice
     if argv[:1] == ["--feeds"] and len(argv) == 2:
         return ddl_ice.fetched(argv[1].split(","))
-    options = word_options(argv, ("--record", "--read", "--by", "--language"), (), ICE_USAGE)
+    options = word_options(argv, ("--record", "--read", "--by", "--app-log", "--language"), (), ICE_USAGE)
     language, host = options.get("--language", "en"), watch_caller()[0] or "claude"
-    if language not in ddl_ice.TEXT or ("--read" in options) != ("--by" in options) or {"--record", "--read"} <= set(options):
+    if language not in ddl_ice.TEXT or ("--read" in options) != ("--by" in options) or {"--record", "--read"} <= set(options) \
+            or "--app-log" in options and options.keys() - {"--app-log", "--language"}:
         raise ValueError(ICE_USAGE)
+    if "--app-log" in options:
+        return ddl_ice.app_record(gate, options["--app-log"], language)
     decision = gate.project_decision(os.getcwd())
     if not decision["ddl"]:
         if options.keys() - {"--language"}:
@@ -28228,7 +28455,7 @@ SETUP_SETTINGS = {"threads": "codex"}
 # What an install alone changes: it is copied or merged into the person's settings, and what does that. The skills and the
 # rest of the gate are links into the checkout; from DDL's private source, into the copy of GitHub's `main` that the
 # install makes in the gate's store (`follows`; bin/ddl_copy.py).
-SETUP_COPIED = ("tools/ddl_door.py", "hosts/claude/settings.json", "hosts/claude/ice.json", "hosts/codex/hooks.json",
+SETUP_COPIED = ("hosts/claude/settings.json", "hosts/claude/ice.json", "hosts/codex/hooks.json",
                 "hosts/codex/ice.toml", "hosts/codex/agents", "bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_copy.py",
                 "bin/ddl_opencode.py")
 SETUP_FOLDERS = ("bin", "hosts", "protocol", "skills", "tools")  # what an install reads of the commit
@@ -28248,7 +28475,7 @@ SETUP_TEXT = {
         "then": {"install": "どのプロジェクトの会話にもすぐ効く", "protect": "鍵に見える文字の入ったプッシュをGitHubが断る",
                  "key": "Macのふたを開けておき、聞かれたら指を置く",
                  "passphrase-key": "無作為に選んだ6語以上をパスフレーズに決め、開く窓で2回打つ"},
-        "report": ("このマシンとGitHubを変える確認案", "入れるコミット", "いまの窓口が入ったコミット。下はここからの差分", "わからない。下は全文",
+        "report": ("このマシンとGitHubを変える確認案", "入れるコミット", "前にこの確認で入れたコミット。下はここからの差分", "わからない。下は全文",
                    "入れたときに変わる、コピーと設定", "変わるファイルはない", "差分を確認する", "GitHubでオンにする設定", "作る鍵",
                    "コマンド、protocol、ゲートは、このコミットの全体に替わります。上の一覧は、コピーで入るものと設定です。",
                    "承認するのは、ここに書いた変更だけです。コミットが変わった場合は、改めて確認します。クリックのあとで何か言うと、取り消されます。",
@@ -28294,7 +28521,7 @@ SETUP_TEXT = {
                  "key": "keep the Mac's lid open and put your finger on when asked",
                  "passphrase-key": "choose six or more randomly drawn words as the passphrase and type them twice in the window "
                                    "that opens"},
-        "report": ("Review of a change to this machine and to GitHub", "Commit to install", "The door installed now came with commit",
+        "report": ("Review of a change to this machine and to GitHub", "Commit to install", "The commit such a click installed last, from which the files below differ",
                    "not known; the files below are whole", "Copies and settings this install changes", "No file changes", "Full diff",
                    "Turned on at GitHub", "Key to make",
                    "The commands, the protocol and the gate become those of this commit whole; the list above holds the copies and the "
@@ -28424,7 +28651,7 @@ def home_short(path):
 
 def setup_operation(steps):
     """(operation, patch) of `steps` in the checkout this gate runs from: its last commit and, for an install, the diff of
-    SETUP_COPIED from the commit whose door the hosts have now; or of the one setting they name (setting_operation). It
+    SETUP_COPIED from the commit such a click installed last (setup_base); or of the one setting they name (setting_operation). It
     reads Git and the installed copies and runs nothing of the checkout but, for a setting, the installer beside itself."""
     if steps[0] in SETUP_SETTINGS:
         return setting_operation(steps[0])
@@ -28463,22 +28690,15 @@ def setup_unbinds():
 
 
 def setup_base(top, commit):
-    """The earliest commit, up to `commit`, from which the door that both hosts have was installed: none is known when they
-    have two, or one that no commit has."""
-    found = set()
-    for host in ("claude", "codex"):
-        try:
-            with open(os.path.join(gate.host_home(host), "hooks", "ddl_door.py"), "rb") as fh:
-                found.add(fh.read().partition(b"\n")[2])
-        except OSError:
-            pass
-    if len(found) != 1:
+    """The commit a click installed last, when `commit` holds it; None when none is known: an install or uninstall made
+    otherwise since drops the note (bin/ddl_setup.py, forget_clicked)."""
+    try:
+        with open(setup_record("installed"), encoding="ascii") as fh:
+            old = fh.read().strip()
+    except (OSError, ValueError):
         return None
-    content = found.pop()
-    for old in gate.git_text(top, "log", "--format=%H", commit, "--", SETUP_COPIED[0]).split():
-        if gate.git_read(top, "show", "{}:{}".format(old, SETUP_COPIED[0]), optional=True) == content:
-            return old
-    return None
+    known = re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", old)
+    return old if known and gate.git_text(top, "merge-base", "--is-ancestor", old, commit, optional=True) is not None else None
 
 
 def setup_lines(op, ja):
@@ -28608,11 +28828,11 @@ def setup_start(ident, review):
         raise ValueError("the checkout or the installed version changed after it was shown")
     place = setup_record(ident)
     os.makedirs(os.path.dirname(place), mode=0o700, exist_ok=True)
-    if gate.WINDOWS:  # no door there, and its short list would name no folder of Windows's programs
+    if gate.WINDOWS:  # the short list of places names no folder of Windows's programs
         env = dict(os.environ)
     else:
-        env = dict(gate.door_module().clean_env(), **{name: os.environ[name] for name in ("CODEX_HOME", "DDL_GATE_GRANT_DIR")
-                                                      if name in os.environ})
+        env = dict(gate.clean_env(), **{name: os.environ[name] for name in ("CODEX_HOME", "DDL_GATE_GRANT_DIR")
+                                        if name in os.environ})
     if not mac and not gate.WINDOWS:  # where a window opens
         env.update({name: os.environ[name] for name in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", "SSH_ASKPASS",
                                                         "DBUS_SESSION_BUS_ADDRESS") if name in os.environ})
@@ -28711,9 +28931,8 @@ def commit_files(top, commit, folders):
 
 def set_up_install(op, text, place):
     """The install of the commit shown, from the gate's own copy of it beside the record, where nothing in a sandbox writes:
-    bin/ddl_setup.py runs. It leaves no sandbox of DDL's in force, and the gate uses its door (tools/ddl_door.py) in none
-    but that one, so the door's tries (tools/try_door.py) hold nothing back. The links lead to the checkout, or to the copy of
-    the `main` the operation follows."""
+    bin/ddl_setup.py runs. The links lead to the checkout, or to the copy of the `main` the operation follows. The commit is
+    kept as the one installed last (setup_base)."""
     top, copy = op["repo"], place + ".tree"
     try:
         files = commit_files(top, op["commit"], SETUP_FOLDERS)
@@ -28735,6 +28954,10 @@ def set_up_install(op, text, place):
     failed = [line for line in lines if line.startswith("not OK")]
     if code or failed:
         return False, text["not installed"].format("\n".join(failed)[-1500:] or said[-600:])
+    last = setup_record("installed")
+    with open(last + ".new", "w", encoding="ascii") as fh:
+        fh.write(op["commit"] + "\n")
+    os.replace(last + ".new", last)
     return True, "\n  ".join([text["installed"], *(line for line in lines if "updated)" in line or "hooks changed" in line)])
 
 

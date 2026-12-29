@@ -18,7 +18,7 @@ Three ways of working follow (with a `## Turn`, its operation comes first):
 
 → DDL-ARIA
 
-This folder is worked in Aria: a folder and its design, with no Git and no gate. In OpenCode a command brings its own steps. Without one, ask with the `question` tool too: what they say is wrong with what was built is corrected as above, `design.md` first, and then you ask `OK` or `Say more`; a new wish comes back as sentences, and you ask `Looks good` or `Revise` before you write.
+This folder is worked in Aria: a folder and its design, with no Git and no gate. In OpenCode a command brings its own steps. Without one, ask with the `question` tool too: what they say is wrong with what was built is corrected as above, `design.md` first; read what you changed for a security hole (another person's things in reach? what can a stranger send? is a test key or debug page left?) and close it, asking first, with the sentence before and after, when you cannot or it changes what they see or do; say of an installed library that nobody looked up its known holes; and then you ask `OK` or `Say more`; a new wish comes back as sentences, and you ask `Looks good` or `Revise` before you write.
 
 ## Notebook
 
