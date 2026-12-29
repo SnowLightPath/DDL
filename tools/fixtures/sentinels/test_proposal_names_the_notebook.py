@@ -11,7 +11,7 @@ class ProposalNamesTheNotebookTest(unittest.TestCase):
     def test_a_proposal_without_the_notebook_is_told_and_with_it_the_work_and_its_notes_commit_unasked(self):
         """A conversation asks the proposal of a kite shop on its Card, with a mandate to commit and open a pull request
         that leaves the notebook out. It is told so before the principal sees a question, with the paths to add. With them
-        the principal answers Go, and in the Card's work tree the commit of the work, and then the one of the notebook
+        the principal answers いいね, and in the Card's work tree the commit of the work, and then the one of the notebook
         with its history, pass without another question."""
         project = walk.Project()
         self.addCleanup(project.close)
@@ -24,7 +24,7 @@ class ProposalNamesTheNotebookTest(unittest.TestCase):
         added = json.loads("[" + re.search(r'add (".*") to grant\.paths', str(told.exception))[1] + "]")
         self.assertEqual(added, ["design.md", "design-history.md"])
         out = project.prepare(grant=walk.mandate(paths + added, classes), **pitch)
-        record = project.principal_answers(out, "進める")
+        record = project.principal_answers(out, "いいね")
         project.lead_run(out["reportId"], record)
 
         tree = project.root / ".ddl" / "trees" / "card-12"

@@ -57,13 +57,13 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-sub" x="8" y="229">its own work</text>
 <rect class="f-card" x="146" y="152" width="191" height="106" rx="12"/>
 <text class="f-t f-h" x="160" y="178">Draft</text>
-<text class="f-t f-sub" x="160" y="201">Writes the experience,</text>
-<text class="f-t f-sub" x="160" y="220">proposes it on a Card</text>
+<text class="f-t f-sub" x="160" y="201">Talks the experience</text>
+<text class="f-t f-sub" x="160" y="220">over, agrees on it</text>
 <rect class="f-card" x="345" y="152" width="191" height="106" rx="12" data-chains="4"/>
 <text class="f-t f-h" x="359" y="178">Stage</text>
-<text class="f-t f-sub" x="359" y="201">Builds a proposal</text>
-<text class="f-t f-sub" x="359" y="220">decided Go, with two</text>
-<text class="f-t f-sub" x="359" y="239">to four writers</text>
+<text class="f-t f-sub" x="359" y="201">Builds an agreed plan</text>
+<text class="f-t f-sub" x="359" y="220">with two to four</text>
+<text class="f-t f-sub" x="359" y="239">writers</text>
 <rect class="f-card" x="544" y="152" width="191" height="106" rx="12" data-chains="5"/>
 <text class="f-t f-h" x="558" y="178">Turn</text>
 <text class="f-t f-sub" x="558" y="201">Fixes what is said,</text>
@@ -94,7 +94,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-sub" x="8" y="585">private source</text>
 <rect class="f-card" x="146" y="543" width="118" height="52" rx="26"/>
 <text class="f-t f-mid" x="205" y="564.5">Card (Issue):</text>
-<text class="f-t f-mid" x="205" y="583.5">proposal</text>
+<text class="f-t f-mid" x="205" y="583.5">agreement</text>
 <path class="f-l" d="M265.5 569 H283.5" marker-end="url(#ah-system-en)"/>
 <rect class="f-card" x="286" y="543" width="92" height="52" rx="26"/>
 <text class="f-t f-mid" x="332" y="574">Branch</text>

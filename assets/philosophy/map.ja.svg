@@ -111,10 +111,10 @@ text{font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helveti
 <rect class="m-cell" x="593.1" y="431" width="94.3" height="148" rx="12"/>
 <rect class="m-cell" x="693.4" y="431" width="108.6" height="148" rx="12"/>
 <rect class="m-takes" x="808" y="431" width="160" height="148" rx="12"/>
-<text class="m-take" x="820" y="456" font-size="14">体験を先に書いて</text>
-<text class="m-take" x="820" y="475" font-size="14">Cardで提案し、でき</text>
-<text class="m-take" x="820" y="494" font-size="14">あがってからPRで承</text>
-<text class="m-take" x="820" y="513" font-size="14">認を求める</text>
+<text class="m-take" x="820" y="456" font-size="14">体験を先に書いて合</text>
+<text class="m-take" x="820" y="475" font-size="14">意してから実装し、</text>
+<text class="m-take" x="820" y="494" font-size="14">できあがってからPR</text>
+<text class="m-take" x="820" y="513" font-size="14">で承認を求める</text>
 <rect class="m-chip" x="130" y="435" width="92.3" height="26" rx="8"/>
 <text class="m-work" x="136" y="452" font-size="13">Knuth <tspan class="m-year">1984</tspan></text>
 <rect class="m-chip" x="236.3" y="435" width="81.7" height="44" rx="8"/>

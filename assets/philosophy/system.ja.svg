@@ -57,11 +57,11 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-sub" x="8" y="229">作業のリード</text>
 <rect class="f-card" x="146" y="152" width="191" height="106" rx="12"/>
 <text class="f-t f-h" x="160" y="178">Draft</text>
-<text class="f-t f-sub" x="160" y="201">体験を書いて、</text>
-<text class="f-t f-sub" x="160" y="220">Cardで提案する</text>
+<text class="f-t f-sub" x="160" y="201">体験を話し合い、</text>
+<text class="f-t f-sub" x="160" y="220">文にして合意する</text>
 <rect class="f-card" x="345" y="152" width="191" height="106" rx="12" data-chains="4"/>
 <text class="f-t f-h" x="359" y="178">Stage</text>
-<text class="f-t f-sub" x="359" y="201">承認された提案を</text>
+<text class="f-t f-sub" x="359" y="201">合意した計画を</text>
 <text class="f-t f-sub" x="359" y="220">実装する。担当の</text>
 <text class="f-t f-sub" x="359" y="239">ワーカーは2〜4</text>
 <rect class="f-card" x="544" y="152" width="191" height="106" rx="12" data-chains="5"/>
@@ -93,7 +93,7 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-sub" x="8" y="585">非公開ソース</text>
 <rect class="f-card" x="146" y="543" width="118" height="52" rx="26"/>
 <text class="f-t f-mid" x="205" y="564.5">Card（Issue）:</text>
-<text class="f-t f-mid" x="205" y="583.5">提案</text>
+<text class="f-t f-mid" x="205" y="583.5">合意した内容</text>
 <path class="f-l" d="M265.5 569 H283.5" marker-end="url(#ah-system-ja)"/>
 <rect class="f-card" x="286" y="543" width="92" height="52" rx="26"/>
 <text class="f-t f-mid" x="332" y="574">ブランチ</text>

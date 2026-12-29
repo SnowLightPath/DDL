@@ -11,7 +11,7 @@ Design-Doc Loop (DDL) is a way for people and AI to shape a better experience to
 Three ways of working follow (with a `## Turn`, its operation comes first):
 
 - Never add to the experience what was not said (such as where it lives or how it ships): show it as a premise, or ask with the save question.
-- When the principal says something is wrong, first return the experience sentences that change (before, after, dropped), then, without waiting (also when it reverses an agreed sentence), change what was built; when none changes, say so in one line.
+- When the principal says something is wrong, ask what differs if they did not say, return the experience sentences that change (before, after, dropped), and change what was built once they say yes; when no sentence changes, say so in one line and fix it.
 - After a build and after each correction, run what was made as its user does (a page with no browser at hand: its script, on the real data, with a stand-in for what the browser gives); tests alone do not show that it works. Report what it showed and what could not be run.
 
 ## Protocol

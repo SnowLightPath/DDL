@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 1032 332" width="1032" height="332" lang="ja" role="img" data-figure="speckit-steps">
-<title>上はSpec Kitのプロセス。constitution、specify、clarify、plan、checklist、tasks、analyze、implement、convergeの順に進み、clarifyは最大5問を質問し、implementはチェックリストに未完了の項目があれば質問する。下はDDLの流れ。Card、draft、提案、実装、別のモデルによるチェック、Close、実装のピッチ、mainの順に進み、人間は提案と実装のピッチで判断する。</title>
+<title>上はSpec Kitのプロセス。constitution、specify、clarify、plan、checklist、tasks、analyze、implement、convergeの順に進み、clarifyは最大5問を質問し、implementはチェックリストに未完了の項目があれば質問する。下はDDLの流れ。draft、体験の文、計画、実装、別のモデルによるチェック、Close、実装のピッチ、mainの順に進み、人間は体験の文、計画、実装のピッチで判断する。</title>
 <style>
 :root{--dd-layer-ddl-container:#9696fb;--dd-layer-field-container:#d4deea;--dd-layer-git-container:#b4d4fd;--dd-layer-you:#0055c4;--md-ref-typeface-plain:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans CJK JP", "Noto Sans JP", sans-serif;--md-sys-color-on-primary:#f4f1ff;--md-sys-color-on-surface:#292f36;--md-sys-color-on-surface-variant:#565c64;--md-sys-color-outline:#71777f;--md-sys-color-outline-variant:#a7aeb6;--md-sys-color-primary:#5050b0;--md-sys-color-surface:#f2f7ff;--md-sys-color-surface-container-lowest:#ffffff;--md-sys-color-tertiary:#0055c4;--md-sys-typescale-body-medium-size:0.875rem;--md-sys-typescale-body-medium-weight:400;--md-sys-typescale-display-medium-tracking:0rem;--md-sys-typescale-emphasized-label-large-weight:700;--md-sys-typescale-emphasized-title-medium-weight:700;--md-sys-typescale-title-medium-size:1rem;}
 @media (prefers-color-scheme: dark){:root{--dd-layer-field-container:#1d272f;--dd-layer-git-container:#28496a;--dd-layer-you:#6e9bff;--md-sys-color-on-primary:#211d80;--md-sys-color-on-surface:#e8eef7;--md-sys-color-on-surface-variant:#a5acb4;--md-sys-color-outline:#70767e;--md-sys-color-outline-variant:#424950;--md-sys-color-primary:#a5a5ff;--md-sys-color-surface:#080f15;--md-sys-color-surface-container-lowest:#000000;--md-sys-color-tertiary:#6e9bff;}}
@@ -82,14 +82,14 @@ fill: var(--md-sys-color-on-surface);
 <text class="f-t f-sub f-mid" x="936" y="100">コードを</text>
 <text class="f-t f-sub f-mid" x="936" y="118">仕様と照合</text>
 <text class="f-t f-h f-pri" x="12" y="172">DDL</text>
-<rect class="f-card" x="12" y="188" width="66" height="42" rx="21"/>
-<text class="f-t f-mid" x="45" y="214">Card</text>
-<path class="f-l" d="M80 209 H97" marker-end="url(#ah-speckit-steps-ja)"/>
-<rect class="f-card" x="100" y="188" width="106" height="42" rx="21"/>
-<text class="f-t f-mid" x="153" y="214">draft</text>
-<path class="f-l" d="M208 209 H225" marker-end="url(#ah-speckit-steps-ja)"/>
-<rect class="f-you" x="228" y="188" width="134" height="42" rx="21"/>
-<text class="f-t f-mid f-b" x="295" y="214">提案</text>
+<rect class="f-card" x="12" y="188" width="106" height="42" rx="21"/>
+<text class="f-t f-mid" x="65" y="214">draft</text>
+<path class="f-l" d="M120 209 H136" marker-end="url(#ah-speckit-steps-ja)"/>
+<rect class="f-you" x="139" y="188" width="110" height="42" rx="21"/>
+<text class="f-t f-mid f-b" x="194" y="214">体験の文</text>
+<path class="f-l" d="M251 209 H267" marker-end="url(#ah-speckit-steps-ja)"/>
+<rect class="f-you" x="270" y="188" width="92" height="42" rx="21"/>
+<text class="f-t f-mid f-b" x="316" y="214">計画</text>
 <path class="f-l" d="M364 209 H381" marker-end="url(#ah-speckit-steps-ja)"/>
 <rect class="f-card" x="384" y="188" width="74" height="42" rx="21"/>
 <text class="f-t f-mid" x="421" y="214">実装</text>
@@ -105,12 +105,14 @@ fill: var(--md-sys-color-on-surface);
 <path class="f-l" d="M912 209 H929" marker-end="url(#ah-speckit-steps-ja)"/>
 <rect class="f-solid" x="932" y="188" width="64" height="42" rx="21"/>
 <text class="f-t f-mid f-on f-b" x="964" y="214">main</text>
-<text class="f-t f-sub f-mid" x="153" y="250">体験、</text>
-<text class="f-t f-sub f-mid" x="153" y="268">確定事項、</text>
-<text class="f-t f-sub f-mid" x="153" y="286">完了条件</text>
-<text class="f-t f-ter f-mid" x="295" y="250">体験、計画、委任を</text>
-<text class="f-t f-ter f-mid" x="295" y="268">1回で判断し、</text>
-<text class="f-t f-ter f-mid" x="295" y="286">記録に残す</text>
+<text class="f-t f-sub f-mid" x="65" y="250">体験、</text>
+<text class="f-t f-sub f-mid" x="65" y="268">確定事項、</text>
+<text class="f-t f-sub f-mid" x="65" y="286">完了条件</text>
+<text class="f-t f-ter f-mid" x="194" y="250">「いいね」で</text>
+<text class="f-t f-ter f-mid" x="194" y="268">合意し、</text>
+<text class="f-t f-ter f-mid" x="194" y="286">Cardに残す</text>
+<text class="f-t f-ter f-mid" x="316" y="250">委任の承認も</text>
+<text class="f-t f-ter f-mid" x="316" y="268">兼ねる</text>
 <text class="f-t f-sub f-mid" x="566" y="250">実装の会話を見ない</text>
 <text class="f-t f-sub f-mid" x="722" y="250">デザインに反映</text>
 <text class="f-t f-sub f-mid" x="722" y="268">終わった分は履歴へ</text>

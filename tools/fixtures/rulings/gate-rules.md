@@ -43,7 +43,10 @@ Each rule is one section: `when` (every `axis=value`, `/` for any of several val
 | queue-call | none, allows, refuses | the gate's `queue` | composition |
 | mandate | none, allows, refuses | what the active mandates say of the call | composition |
 | draft-mandate | none, allows, refuses | what a typed `/draft` says of a call no mandate allows | composition |
-| own-reading | no, yes | the call is one call of the gate alone in its command, one that only reads also behind a `time` or `timeout <seconds>` or in a subshell of its own, run inside the project from the conversation itself, no child agent, by its path as the protocol writes it or written out, in literal words, asking for nothing more than to leave Codex's sandbox: `status`, `clock`, `cards`, `conversations`, `brief`, `report`, `resources`, `remarks`, `context`, `watch open` without `--projects`, one of these words or a `prepare-` one with `--help` alone, or `prepare-report` or `prepare-git-review` with its input in a quoted here-document; not one that keeps a setting or a record (`clock --morning <H:MM>`, which without its value only asks, `clock --zone`, `brief --most`, `context --observe`), nor a `prepare-git-review` that builds an edition (`project`) or asks to leave the sandbox | composition |
+| own-reading | no, yes | the call is one call of the gate alone in its command, one that only reads also behind a `time` or `timeout <seconds>` or in a subshell of its own, run inside the project from the conversation itself, no child agent, by its path as the protocol writes it or written out, in literal words, asking for nothing more than to leave Codex's sandbox: `status`, `clock`, `cards`, `conversations`, `brief`, `report`, `resources`, `remarks`, `context`, `watch open` without `--projects`, one of these words or a `prepare-` one with `--help` alone, or `prepare-report` or `prepare-git-review` with its input in a quoted here-document, or `agreed --words`, which keeps a yes the principal typed; not one that keeps a setting or a record (`clock --morning <H:MM>`, which without its value only asks, `clock --zone`, `brief --most`, `context --observe`), nor a `prepare-git-review` that builds an edition (`project`) or asks to leave the sandbox | composition |
+| pitch-card | none, refuses | the call writes a project file or the notebook on a Card's branch, commits on or pushes one, opens or changes its pull request, or edits, closes, opens again or comments on its issue, and that Card is not its conversation's own (named there by the principal or by its question, held, made or already pitched there; without any, a branch no other conversation holds is taken), while the work there is a pitch and no mandate the principal gave reaches it | composition |
+| agreed-sentences | none, refuses | a commit on a Card's branch, while the principal takes part, puts in, rewords or takes out a sentence of `## Experience` that nothing they said yes to shows whole | composition |
+| agreed-plan | none, refuses | an edit, or a shell write that can be placed, of a project file but the notebook and its history, while the principal takes part, in a conversation whose latest typed command is `/draft` or `/realize`, or which has a yes of theirs and no command, before they said yes to a plan there | composition |
 | sandbox-escape | no, yes | the call asks to run outside the host's sandbox or with more permissions | composition |
 | question-asked | none, plain, with-id, batch | the call asks no question, a question without an ID line, Claude's 2 to 4 questions under a queued report's ID, or another question with an ID line | stop |
 | prepared | unchanged, unknown, stale, changed, unprovable, superseded, settled | the asked question against its preparation: unchanged, nothing prepared under its ID, prepared before the session's last epoch, another question, a Git review whose commit or push would be refused after the answer for what the environment gives Git, a queued Git review no longer the current one, or one answered meanwhile | stop |
@@ -188,6 +191,24 @@ What the reading part promises about the values it gives. The table relies on th
 - ja: 読む所が Git の出口とした呼び出し（確認案が合う・合わない、Card のブランチの push、委任の内のコミット）は、書き込む呼び出しである。
 - never: review=matched/unmatched, writes=no | commit-mandate=allows, writes=no | card-push=allows/refuses, writes=no | draft-exit=allows, writes=no
 - source: is_mutating counts every Git write; git_review_guard, commit_allow, pull_push_allow read only commit and push forms
+
+### an-unagreed-sentence-is-a-commits
+- en: The reading finds a changed sentence nobody said yes to only in a `git commit`, a shell command that writes and that the Git review reads as an exit, never in a push of a Card's branch.
+- ja: 合意の無い体験の文を読む所が見つけるのは、`git commit`の中だけである。それは書き込むシェルのコマンドで、Gitの確認が出口と読むものであり、Cardのブランチのpushではない。
+- never: agreed-sentences=refuses, writes=no | agreed-sentences=refuses, shell=no | agreed-sentences=refuses, review=none | agreed-sentences=refuses, card-push=allows/refuses | agreed-sentences=refuses, push-call=card-push/card-delete | agreed-sentences=refuses, own-reading=yes
+- source: unagreed_sentences reads the one plain commit of mandate_git_command
+
+### another-cards-work-is-a-pitchs
+- en: The reading finds work on another Card only in a call that writes, never in a call of the gate's own.
+- ja: ほかのCardへの仕事を読む所が見つけるのは、書き込む呼び出しの中だけである。ゲート自身の呼び出しではない。
+- never: pitch-card=refuses, writes=no | pitch-card=refuses, own-reading=yes | pitch-card=refuses, preparation=yes
+- source: pitch_elsewhere asks for a write, a commit, a push or a gh call that changes a Card (cards_touched)
+
+### an-unplanned-edit-writes
+- en: An edit before its plan is a call that writes a project file, never a call of the gate's own or one that only reads.
+- ja: 段取りの前の編集は、プロジェクトのファイルに書き込む呼び出しである。ゲート自身の呼び出しでも、読むだけの呼び出しでもない。
+- never: agreed-plan=refuses, writes=no | agreed-plan=refuses, own-reading=yes | agreed-plan=refuses, preparation=yes
+- source: unplanned_edit asks write_places for a project file (built_file)
 
 ### the-gates-own-calls-are-no-exit
 - en: The gate's own preparation and the opening of pitched pages are no Git exit, no ledger write, no exit wrapped in keep.
@@ -576,10 +597,31 @@ Rules of the reading part. The table never sees them; examples of each host's re
 - then: allow
 - source: GrantAnswerTest.test_the_gates_own_readings_pass_without_a_mandate_on_both_hosts; GrantAnswerTest.test_what_is_no_reading_of_the_gates_own_alone_is_decided_as_before; own_reading
 
+### a-pitch-works-on-its-own-card-alone
+- en: While the principal takes no part, a conversation works on its own Card alone: writing, committing, pushing, a pull request or an issue call on another Card is refused, whatever its pitch or a typed /draft would let through; an exit whose Git review they approved passes.
+- ja: Principalが加わっていないあいだ、会話は自分のCardだけを進める。ほかのCardへの書き込み、コミット、push、PR、Issueの呼び出しは、ピッチや打たれた`/draft`が通すものでも断る。Gitの確認を承認した出口は通る。
+- when: event=pre-tool-use, project=ddl, record=open, pitch-card=refuses, review=none/unmatched, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none
+- then: deny
+- source: Card #711: 関われないあいだは、仕事は先へ進む; agreed-before-built.md
+
+### a-sentence-nobody-said-yes-to-is-not-committed
+- en: While the principal takes part, a commit on a Card's branch that changes a sentence of the experience they said no yes to is refused, whatever mandate, push or /draft would let it through; a commit whose Git review they approved passes.
+- ja: Principalが加わっているあいだ、体験の文を変えるCardのブランチのコミットは、その文に「よい」が無ければ、委任や`/draft`が通すものでも断る。Gitの確認を承認したコミットは通る。
+- when: event=pre-tool-use, project=ddl, record=open, review=unmatched, agreed-sentences=refuses
+- then: deny
+- source: Card #711: 合意の無いまま次の段へ進もうとすると、仕組みが止める; agreed-before-built.md
+
+### nothing-is-built-before-its-plan-is-agreed
+- en: While the principal takes part, an edit of what is built waits for their yes to a plan, where a typed command asks for one or they agreed to something, and no mandate or /draft answers the call.
+- ja: Principalが加わっているあいだ、作ったものの編集は、段取りへの「よい」を待つ。打たれたコマンドが段取りを求めるか、すでに何かに合意している会話で、委任も`/draft`も答えない呼び出しがこれに当たる。
+- when: event=pre-tool-use, project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, mandate=none, draft-mandate=none, own-reading=no, agreed-plan=refuses
+- then: deny
+- source: Card #711: よいと言うまで、何も作られない; agreed-before-built.md
+
 ### nothing-answers-then-the-host-decides
 - en: In every case where no question waits and no rule, answer, mandate, `/draft` or reading of the gate's own has anything to say, the host decides.
 - ja: 問いが待っておらず、どのルール、答え、委任、/draft、ゲート自身の読みも何も言わないときは、どの場合にもホストが決める。
-- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, mandate=none, draft-mandate=none, own-reading=no
+- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, agreed-plan=none, pitch-card=none, mandate=none, draft-mandate=none, own-reading=no
 - then: host
 - source: GrantAnswerTest.test_no_grant_and_an_expired_grant_allow_nothing_and_deny_nothing_new
 
@@ -734,7 +776,7 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 ### a-plain-commit-inside-the-mandate
 - en: In every case where a mandate with `commit` reaches the conversation and the call is a plain commit on a branch of this project whose staged paths all lie inside the mandate, with no hook but those Git LFS writes itself, the gate allows it without a review.
 - ja: commit を持つ委任が会話に届き、呼び出しがこのプロジェクトのブランチでの普通のコミットで、置いたパスがすべて委任の内にあり、Git LFSが自分で置くもののほかにhookが無いときは、どの場合にもゲートが確認案なしで許可する。
-- when: commit-form=plain, staged=inside, commit-hook=none, grant=reaches, shell-call=plain, project=ddl, record=open, review=unmatched, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none
+- when: commit-form=plain, staged=inside, commit-hook=none, grant=reaches, shell-call=plain, project=ddl, record=open, review=unmatched, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, agreed-sentences=none, pitch-card=none
 - except: host=codex, event=pre-tool-use | sandbox-escape=yes
 - then: allow
 - source: CommitGrantTest; protocol run.md (the commit class)
@@ -891,7 +933,7 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 ### no-mandate-no-answer
 - en: In every case where no recorded, unexpired mandate reaches the conversation, the mandate rules give no answer, and the host decides what nothing else decided.
 - ja: 記録された期限内の委任が会話に届かないときは、どの場合にも委任のルールは答えず、ほかが決めなかったものはホストが決める。
-- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, grant=none, typed-draft=none, own-reading=no
+- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, agreed-plan=none, pitch-card=none, grant=none, typed-draft=none, own-reading=no
 - then: host
 - source: GrantAnswerTest.test_no_grant_and_an_expired_grant_allow_nothing_and_deny_nothing_new; GrantMembershipTest
 
@@ -967,7 +1009,7 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 ### anything-else-is-the-hosts
 - en: In every case where a command is not a read, a class form, a gate subcommand or a reachable resource (an unlisted option, a path outside the project, a protected file named, a redirect to a file, a start outside the project), the gate gives no answer.
 - ja: コマンドが、読むこと、決まった形、ゲートのサブコマンド、届くリソースのどれでもないとき（載っていないオプション、プロジェクトの外のパス、守るファイルの名指し、ファイルへのリダイレクト、プロジェクトの外での開始）は、どの場合にもゲートは答えない。
-- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, shell=yes, grant=reaches, mandate-call=shell, keep-cwd=here/moved, turn-command=none, read-only=no, cwd=inside-root, validation-text=other, gh-refusal=none, command-form=literal/here-document, segment-form=plain, command-class=other, draft-mandate=none
+- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, agreed-plan=none, pitch-card=none, shell=yes, grant=reaches, mandate-call=shell, keep-cwd=here/moved, turn-command=none, read-only=no, cwd=inside-root, validation-text=other, gh-refusal=none, command-form=literal/here-document, segment-form=plain, command-class=other, draft-mandate=none
 - then: host
 - source: GrantAnswerTest.test_everything_else_is_the_hosts
 
@@ -990,7 +1032,7 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 ### a-draft-leaves-a-read-of-another-repository-to-the-host
 - en: In every case where a typed `/draft` is in force, no mandate answers the call, and the call only reads issues, labels or pull requests of another repository than the /draft mandate's and writes no file but in a temporary place of no project, the /draft mandate says nothing and the host decides, as under a Turn's or a plan's mandate.
 - ja: 打った /draft が有効で、どの委任も呼び出しに答えず、呼び出しが /draft の委任とは別のリポジトリの Issue、ラベル、PR を読むだけで、どのプロジェクトのものでもない一時的な場所のほかにファイルを書かないときは、どの場合にも /draft の委任は何も言わず、Turn や計画の委任の下と同じくホストが決める。
-- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, mandate=none, own-reading=no, shell=yes, draft-request=card/pr, typed-draft=in-force, draft-answer=allows, draft-elsewhere=yes
+- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, agreed-plan=none, pitch-card=none, mandate=none, own-reading=no, shell=yes, draft-request=card/pr, typed-draft=in-force, draft-answer=allows, draft-elsewhere=yes
 - then: host
 - source: TurnPullRequestTest.test_a_draft_leaves_a_read_of_another_repository_to_the_host; TurnPullRequestTest.test_a_read_of_another_repository_that_writes_a_file_is_refused_under_every_mandate
 
@@ -1185,14 +1227,14 @@ Each case of this family is built as it is in a project (the Run, the ledger, th
 ### a-resource-that-asks-each-run-is-never-covered
 - en: In every case where ssh or the gate's remote, measure or service reaches a resource that asks each run, or shares its reach with one, or the table cannot be read, or a service has no table, and names no exit, no mandate covers it and the host decides.
 - ja: ssh かゲートの remote、measure、service が、毎回の確認を求めるリソース、それと届き方を共にするもの、読めない表、表の無いサービスに届き、出口を名指さないときは、どの場合にもどの委任も覆わず、ホストが決める。
-- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, shell=yes, grant=reaches, mandate-call=shell, keep-cwd=here/moved, turn-command=none, read-only=no, cwd=inside-root, validation-text=other, gh-refusal=none, command-form=literal/here-document, segment-form=plain, command-class=ssh/resource, resource=each-run/unreadable/no-table, exit-behind=no, draft-mandate=none
+- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, agreed-plan=none, pitch-card=none, shell=yes, grant=reaches, mandate-call=shell, keep-cwd=here/moved, turn-command=none, read-only=no, cwd=inside-root, validation-text=other, gh-refusal=none, command-form=literal/here-document, segment-form=plain, command-class=ssh/resource, resource=each-run/unreadable/no-table, exit-behind=no, draft-mandate=none
 - then: host
 - source: ResourceAnswerTest.test_two_resources_on_one_alias_are_the_hosts_when_one_asks_each_run; protocol run.md Operation step 1
 
 ### the-gates-remote-outside-the-mandate-is-the-hosts
 - en: In every case where the gate's remote, measure or service names a resource no reaching mandate covers with remote-run as the table allows, takes input or hands over a file outside the project, and names no exit, the gate gives no answer and the host decides; one whose mandate belongs to another conversation is refused before any mandate answers, and one that passes `--confirmed` is a call in another form, the host's.
 - ja: ゲートの remote、measure、service が、remote-run を持つ届いた委任が表の許す形では覆わないリソースを名指すか、入力を受けるか、プロジェクトの外のファイルを渡し、出口を名指さないときは、どの場合にもゲートは答えず、ホストが決める。委任がほかの会話のものは、委任が答える前に拒否し、--confirmed を渡すものはほかの形の呼び出しで、ホストが決める。
-- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, shell=yes, grant=reaches, mandate-call=shell, keep-cwd=here/moved, turn-command=none, read-only=no, cwd=inside-root, validation-text=other, gh-refusal=none, command-form=literal/here-document, segment-form=plain, command-class=resource, exit-behind=no, draft-mandate=none
+- when: project=ddl, record=open, peer-rule=none, restart-lead=none, resource-rule=none, provisional-hold=none, question=none, keep-exit=no, watch-scan=none, review=none, push-form=none, ledger-write=none, queued-hold=none, pin-step=none, holder=none, unfinished=none, merge-answer=none, main-intake=none, queue-call=none, agreed-plan=none, pitch-card=none, shell=yes, grant=reaches, mandate-call=shell, keep-cwd=here/moved, turn-command=none, read-only=no, cwd=inside-root, validation-text=other, gh-refusal=none, command-form=literal/here-document, segment-form=plain, command-class=resource, exit-behind=no, draft-mandate=none
 - except: remote-grant=names, remote-input=none, resource=covered, handed=inside
 - then: host
 - source: ResourceAnswerTest.test_a_resource_call_goes_under_a_mandate_that_reaches_its_caller_however_old_the_others_are
@@ -1284,11 +1326,11 @@ A Run's items, a Card's role and a Watch are states the ledger, the Run's record
 - source: take_over
 
 ### a-queued-card-is-taken-unasked
-- en: In every case where a Card's role is Queued, it is the lead's move, and a Turn's lead does not end its turn while one no one holds is left: it takes it unasked.
-- ja: Card の役割が Queued なら、どの場合にも lead の番であり、Turn の lead は、誰も持たないものが残るあいだはターンを終えず、聞かずにそれを取る。
+- en: In every case where a Card's role is Queued, it is the lead's move, and a Turn's lead does not end its turn while one no one holds is left: it takes it unasked. One that only holds a recorded draft holds no turn: it waits for the principal's "build it".
+- ja: Card の役割が Queued なら、どの場合にも lead の番であり、Turn の lead は、誰も持たないものが残るあいだはターンを終えず、聞かずにそれを取る。書き留めた案だけのCardは、人の「作って」を待つので、ターンを引き留めない。
 - when: card-role=queued
 - then: takes
-- source: cards_left; project_cards; TurnGoesOnTest
+- source: cards_left; only_drafted; project_cards; TurnGoesOnTest; agreed-before-built.md
 
 ### the-lead-moves-a-building-or-away-card
 - en: In every case where a Card's role is Building or Away, it is the lead's move, and one left keeps no Turn's lead from ending its turn.

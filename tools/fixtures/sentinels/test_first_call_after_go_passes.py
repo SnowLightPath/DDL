@@ -10,7 +10,7 @@ EDIT = "gh pr edit card/12-lantern --repo owner/repo --title 'The lantern board 
 class FirstCallAfterGoPassesTest(unittest.TestCase):
 
     def test_after_go_the_first_pull_request_call_passes_before_the_run_starts(self):
-        """The principal answers 進める to a proposal that asks a mandate with `pr`. The call right after the answer
+        """The principal answers いいね to a proposal that asks a mandate with `pr`. The call right after the answer
         tells the conversation to start that report's Run, and its first pull request call on its Card's branch,
         made before any Run starts, passes, so no refusal shows on the principal's screen; once it starts the Run as
         told, its next such call makes it the Run's lead."""
@@ -23,7 +23,7 @@ class FirstCallAfterGoPassesTest(unittest.TestCase):
         asking = project.transcript(before, walk.prepared(out))
         self.assertEqual(project.hook("pre-tool-use", out["nativeRequest"], asking, tool="AskUserQuestion",
                                       tool_use_id=walk.QUESTION_ID), (None, None))
-        record = project.transcript(before, walk.prepared(out), walk.asked(out), walk.answered(out, "進める"))
+        record = project.transcript(before, walk.prepared(out), walk.asked(out), walk.answered(out, "いいね"))
         code, told, err = project.gate("pre-tool-use", "--runtime", "claude",
                                        stdin=project.payload("pre-tool-use", "git status", record))
         self.assertEqual((code, err), (0, ""))

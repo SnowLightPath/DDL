@@ -25,14 +25,13 @@ Read once per Claude session, after the entry and before the first command step,
 |---|---|---|
 | Summary at 369,338 tokens, `autoCompactWindow` 400,000 (default): mid-turn, same session | Claude Code 2.1.358 | 2026-12-25 |
 | An `@` import of a missing file was skipped silently | Claude Code 2.1.302 | 2026-10-18 |
-| A `claude -p` session quoted the head line, the tail line and line 1,100 of a 61,640 B file without a tool: the `@../.ddl/outline/design.md` import loaded it whole from an ignored dot-directory, unasked | Claude Code 2.1.332 | 2026-11-29 |
-| That head line was the one a project SessionStart hook replaced in that run: the import was read before the hook's rewrite | Claude Code 2.1.332 | 2026-11-29 |
-| A first `claude -p` start, no outline file yet: no outline in context; the hook's one line named the file it wrote (46,128 B). The second start: the import loaded the outline (first line, a scene heading and last line quoted; no scene body); no hook text | Claude Code 2.1.332 | 2026-11-30 |
-| A protocol file named `claude.md` beside the implementations was injected as a nested `CLAUDE.md` when a neighbouring file was read (case-insensitive filesystem) | Claude Code 2.1.316 | 2026-11-02 |
-| Invoking `ddl-protocol` by name through the `Skill` tool in a `-p` session loaded the user-level copy although the project had its own; only reading its path reached that | Claude Code 2.1.316 | 2026-11-02 |
-| Shell output of 50,000 characters: on exit 1 the model got 10,040 (lines 1–50 and 251–300 around a truncation mark, the last 200 nowhere; no file, no PostToolUse); on exit 0, a 2 KB preview and a saved file's path | Claude Code 2.1.332 | 2026-11-29 |
+| The `@../.ddl/outline/design.md` import loaded a 61,640 B file whole from an ignored dot-directory, unasked, before a SessionStart hook rewrote it | Claude Code 2.1.332 | 2026-11-29 |
+| A first start, no outline file yet: none in context, the hook's line naming the file it wrote; the second loaded the outline, no hook text | Claude Code 2.1.332 | 2026-11-30 |
+| A protocol file named `claude.md` was injected as a nested `CLAUDE.md` when a neighbour was read | Claude Code 2.1.316 | 2026-11-02 |
+| `ddl-protocol` by name through the `Skill` tool loaded the user-level copy although the project had its own | Claude Code 2.1.316 | 2026-11-02 |
+| Shell output of 50,000 characters: on exit 1 the model got 10,040 around a truncation mark, the last 200 lines nowhere, no file, no PostToolUse; on exit 0, a 2 KB preview and a file's path | Claude Code 2.1.332 | 2026-11-29 |
 | `CronCreate` and `PushNotification` were offered, in the deferred tool list | Claude Code 2.1.352 | 2026-12-20 |
-| One-shot `CronCreate` prompts booked at 7:00 fired at 06:59:54, 06:59:31 and 06:59:16 (December 22, 24, 25) | Claude Code 2.1.352, 2.1.357 | 2026-12-25 |
+| One-shot `CronCreate` prompts booked at 7:00 fired up to 44 s early | Claude Code 2.1.352, 2.1.357 | 2026-12-25 |
 
 ## Coverage
 

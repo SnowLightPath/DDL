@@ -88,7 +88,7 @@ REPORT = "+++DDL_REPORT\n\n## Realize report\n\nAwaiting approval."
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
 # Beside them: the VERSION, the list of field notes and, when this checkout has a release tag, the newest one (a build
 # writes no RELEASE without one).
-HOOK_FILES = GATE_FILES + ("ddl_ice.py", "VERSION", "field_notes.json") + (
+HOOK_FILES = GATE_FILES + ("ddl_ice.py", "ddl_usage.py", "VERSION", "field_notes.json") + (
     ("RELEASE",) if ddl_setup.build_module().newest_release(ROOT) else ())
 # The line doctor prints before its last when it ends not OK: a link to a new public issue with what it found.
 FIELD_NOTE_LINK = "issues/new?template=field-note.yml"
@@ -324,7 +324,7 @@ class SetupTest(unittest.TestCase):
         (project / "AGENTS.md").write_text(says.replace("SONATA", "SYMPHONY"), encoding="utf-8")
         for command in ("realize", "draft"):  # its work is Cards: one page for each command, and no design with it
             page = "card.md" if command == "realize" else "card-draft.md"  # what it says is decided there too
-            self.assertEqual(printed(command), (folder / "ddl/pages" / page).read_text(encoding="utf-8"))
+            self.assertTrue(printed(command).startswith((folder / "ddl/pages" / page).read_text(encoding="utf-8") + "\nWhen "))
         # A command alone shows no language: the page says this computer's, on every kind of page.
         speak = "\nUntil they type words of their own, speak the language of this computer: ja_JP\n"
         self.assertEqual(printed("draft", "ja_JP.UTF-8"), printed("draft") + speak)
@@ -400,7 +400,7 @@ class SetupTest(unittest.TestCase):
         self.assertTrue((project / ".git").is_dir())
         says = (project / "AGENTS.md").read_text(encoding="utf-8").replace("\u2192 DDL-SONATA\n", "").replace("\u2192 DDL-PROTOCOL", "  \u2192 DDL-PROTOCOL")
         (project / "AGENTS.md").write_text(says, encoding="utf-8")
-        self.assertEqual(run("page.sh", "realize", inner).stdout, "card\n")
+        self.assertEqual(run("page.sh", "realize", inner).stdout.splitlines()[0], "card")
         self.assertIn("this computer: ja_JP\n\n## This folder\n", run("page.sh", "ddl", inner, LC_ALL="", LC_MESSAGES="", LANG="ja_JP.UTF-8").stdout)
         (inner / "AGENTS.md").write_text("\u2192 DDL-ARIA\n", encoding="utf-8")
         self.assertEqual(run("page.sh", "realize", inner).stdout.splitlines()[0], "aria-realize")
@@ -426,6 +426,54 @@ class SetupTest(unittest.TestCase):
             self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "Started as Aria.\n", ""))
             self.assertEqual({path.name: path.read_text(encoding="utf-8") for path in folder.iterdir()},
                              {"AGENTS.md": mine + then, "AGENTS.md.ddl": "mine"})
+
+    def test_opencode_says_how_a_defense_goes_into_what_calls_a_model(self):
+        """Every page names the program that puts the defense in, from the person's own table; when the table names none, or
+        one that does not work here, the plan says that none goes in. A program that opened OpenCode with a configuration
+        folder of its own counts by its table when it has one, else by the person's."""
+        pages, project, other, seen = (self.base / name for name in ("pages", "app", "opened by another", "seen"))
+        shutil.copytree(ROOT / "hosts/opencode", pages)
+        for folder in (pages / "pages", project, other / "ddl", self.home / ".config/ddl", self.home / "tools"):
+            folder.mkdir(parents=True, exist_ok=True)
+        for name in ("aria-ddl", "aria-draft", "aria-realize", "sonata-realize", "card", "card-draft"):
+            (pages / "pages" / (name + ".md")).write_text(name + "\n", encoding="utf-8")
+        for name, ends in (("shield", "echo said; echo \"$1\" >> '{}'".format(seen)), ("broken", "exit 5"), ("other", "exit 0")):
+            program = self.home / "tools" / (name + ".sh")
+            program.write_text("#!/bin/sh\n" + ends + "\n", encoding="utf-8")
+            program.chmod(0o755)
+
+        def page(word="realize", says="", **env):
+            (project / "AGENTS.md").write_text(says, encoding="utf-8")
+            return subprocess.run(["/bin/sh", str(pages / "page.sh"), word], cwd=project, env={**self.env, "LC_ALL": "C", **env},
+                                  check=True, capture_output=True, text=True).stdout
+        none, put = "no defense goes in: this computer has none that works.", "run `{} <the app folder> <js|python>`"
+        host = '[here]\nroles = ["host", "compute"]\nhostname = "mac"\n\n'
+        shield = '[app-shield]  # a comment\nput = "~/tools/shield.sh"\nroles = [ "defense" ]\nnote = "x"\n\n'
+        table = self.home / ".config/ddl/resources.toml"
+        for text in (None, "", host, host + '[a]\nroles = ["defense"]\n\n[b]\nput = "~/tools/shield.sh"\n', shield.replace("~/", "tools/"),
+                     shield.replace("shield.sh", "moved.sh"), shield.replace("shield.sh", "broken.sh")):
+            with self.subTest(text=text):
+                if text is not None:
+                    table.write_text(text, encoding="utf-8")
+                self.assertIn(none, page())
+        for text in (shield, host + shield, shield + host, shield.rstrip(), shield.replace('"defense" ]', '"defense", ]'),
+                     shield.replace('"', "'")):
+            with self.subTest(text=text):
+                table.write_text(text, encoding="utf-8")
+                for word, says in (("ddl", ""), ("draft", ""), ("realize", ""), ("realize", "\u2192 DDL-SONATA\n"),
+                                   ("realize", "\u2192 DDL-PROTOCOL\n"), ("draft", "\u2192 DDL-PROTOCOL\n")):
+                    said = page(word, says)
+                    self.assertIn(put.format("~/tools/shield.sh"), said)
+                    self.assertNotIn(none, said)
+                    self.assertNotIn("said\n", said)
+        tried = seen.read_text(encoding="utf-8").splitlines()
+        self.assertFalse([folder for folder in tried if folder == str(project) or os.path.exists(folder)])
+        for own in (str(other), "relative"):
+            self.assertIn(put.format("~/tools/shield.sh"), page(XDG_CONFIG_HOME=own))
+        (other / "ddl/resources.toml").write_text(host, encoding="utf-8")
+        self.assertIn(none, page(XDG_CONFIG_HOME=str(other)))
+        (other / "ddl/resources.toml").write_text(shield.replace("shield.sh", "other.sh"), encoding="utf-8")
+        self.assertIn(put.format("~/tools/other.sh"), page(XDG_CONFIG_HOME=str(other)))
 
     def test_opencode_alone_takes_signed_updates_only(self):
         """Without another host the install still keeps this clone to signed updates, notes that it ended, and an update
@@ -549,7 +597,7 @@ class SetupTest(unittest.TestCase):
         for name in ("bin", "hosts", "protocol", "skills"):
             shutil.copytree(ROOT / name, clone / name, ignore=shutil.ignore_patterns("__pycache__"))
         (clone / "tools").mkdir()
-        for name in ("build.py", "field_notes.json", *GATE_FILES, "ddl_ice.py"):
+        for name in ("build.py", "field_notes.json", *GATE_FILES, "ddl_ice.py", "ddl_usage.py"):
             shutil.copyfile(ROOT / "tools" / name, clone / "tools" / name)
         (clone / ".public-edition").mkdir()  # what makes it the private source
         for name in (".claude", ".codex", ".config/opencode/commands"):
@@ -713,6 +761,141 @@ class SetupTest(unittest.TestCase):
         for runtime, rt in RUNTIMES.items():
             self.assertEqual(self.read_settings(runtime), original[runtime])
             self.assertEqual((self.home / rt["home"] / "skills/custom/SKILL.md").read_text(), "unrelated skill\n")
+
+    def usage_prefix(self):
+        """What the installed hook commands begin with, naming ddl_usage.py in the gate's place."""
+        command = self.read_settings("claude")["hooks"]["Stop"][-1]["hooks"][0]["command"]
+        before, gate, _ = command.partition("ddl_gate.py")
+        self.assertTrue(gate, command)
+        return before + "ddl_usage.py"
+
+    def status_entry(self):
+        """Which of merged_state's three lists holds the status line."""
+        found = ddl_setup.merged_state(self.read_settings("claude"),
+                                       ddl_setup.fragment_for(ddl_setup.RUNTIMES["claude"]))
+        return [name for name, entries in zip(("present", "missing", "differing"), found)
+                if "statusLine (ddl_usage.py)" in entries]
+
+    def installed_status(self):
+        code, out = self.run_main("install", "--claude")
+        self.assertEqual(code, 0, out)
+        return self.read_settings("claude").get("statusLine")
+
+    def test_ddls_prefix_stands_before_the_persons_status_line_and_goes_byte_for_byte(self):
+        theirs = """  ~/bin/line.sh "$(date)" | awk '{print $1 ")"}' ; echo  """
+        own = {"type": "command", "command": theirs, "padding": 0}
+        self.write_settings("claude", {"statusLine": own})
+        status = self.installed_status()
+        prefix = self.usage_prefix()
+        self.assertEqual(status, dict(own, command=f"{{ {prefix} || cat; }} | ( {theirs} )"))
+        self.assertEqual(self.status_entry(), ["present"])
+        installed = self.settings_path("claude").read_bytes()
+        self.installed_status()
+        self.assertEqual(self.settings_path("claude").read_bytes(), installed, "never wrapped twice")
+        for older in ('python3 "/old place/hooks/ddl_usage.py"', "'/old python/python3' \"$HOME\"/x/hooks/ddl_usage.py"):
+            with self.subTest(older=older):
+                settings = self.read_settings("claude")
+                settings["statusLine"] = dict(own, command=f"{{ {older} || cat; }} | ( {theirs} )")
+                self.write_settings("claude", settings)
+                self.assertEqual(self.installed_status(), status)
+        settings = self.read_settings("claude")
+        settings["statusLine"] = dict(own, command=f'{{ python3 "/old place/hooks/ddl_usage.py" || cat; }} | ( {theirs} )')
+        self.write_settings("claude", settings)
+        self.assertEqual(self.status_entry(), ["missing"])
+        for new in ("echo new", "echo new # mine", "cat <<E\nnew\nE", "python3 tools/ddl_usage.py | ( head )"):
+            with self.subTest(new=new):
+                settings["statusLine"] = {"type": "command", "command": new}
+                self.write_settings("claude", settings)
+                self.assertEqual(self.status_entry(), ["missing"])
+                wrapped = self.installed_status()["command"]
+                self.assertTrue(wrapped.startswith(f"{{ {prefix} || cat; }} | ( {new}"), wrapped)
+                self.assertEqual(self.installed_status()["command"], wrapped)
+                code, out = self.run_main("uninstall", "--claude")
+                self.assertEqual((code, self.read_settings("claude")["statusLine"]), (0, settings["statusLine"]), out)
+        self.write_settings("claude", {"statusLine": own})
+        self.installed_status()
+        self.run_main("uninstall", "--claude")
+        self.assertEqual(self.read_settings("claude"), {"statusLine": own})
+
+    def test_a_status_line_ddl_adds_shows_nothing_and_goes_with_ddl(self):
+        self.write_settings("claude", {"theme": "dark"})
+        code, out = self.run_main("install", "--claude")
+        self.assertEqual(code, 0, out)
+        self.assertIn("statusLine (also keeps the plan's weekly usage and still shows what it showed)", out)
+        self.assertNotIn("…", next(line for line in out.splitlines() if "reach every project" in line))
+        added = {"type": "command", "command": f"{self.usage_prefix()} > /dev/null"}
+        self.assertEqual(self.read_settings("claude")["statusLine"], added)
+        self.assertEqual((self.installed_status(), self.status_entry()), (added, ["present"]))
+        settings = self.read_settings("claude")
+        settings["statusLine"] = dict(added, command='python3 "/old/hooks/ddl_usage.py" > /dev/null')
+        self.write_settings("claude", settings)
+        self.assertEqual(self.installed_status(), added)
+        self.run_main("uninstall", "--claude")
+        self.assertEqual(self.read_settings("claude"), {"theme": "dark"})
+
+    def test_a_status_line_of_another_shape_is_kept_and_named(self):
+        for value in ({"type": "other", "command": "echo mine"}, {"type": "command"}, {"type": "command", "command": " "},
+                      {"type": "command", "command": ["echo"]}, {"command": "echo mine"}, "echo mine", None):
+            with self.subTest(value=value):
+                self.write_settings("claude", {"statusLine": value})
+                code, out = self.run_main("install", "--claude")
+                self.assertEqual(code, 0, out)
+                self.assertIn("info      statusLine runs no command DDL can stand before (kept)", out)
+                self.assertNotIn("still shows what it showed", out)
+                self.assertEqual(self.read_settings("claude")["statusLine"], value)
+                self.assertEqual(self.status_entry(), ["differing"])
+                self.run_main("uninstall", "--claude")
+                self.assertEqual(self.read_settings("claude"), {"statusLine": value})
+
+    def test_uninstall_takes_the_prefix_out_without_hooks_and_nothing_where_ddl_is_not(self):
+        mine = {"statusLine": {"type": "command", "command": "( echo mine )"}}
+        self.write_settings("claude", mine)
+        held = self.settings_path("claude").read_bytes()
+        self.run_main("uninstall", "--claude")
+        self.assertEqual(self.settings_path("claude").read_bytes(), held)
+        self.installed_status()
+        settings = self.read_settings("claude")
+        del settings["hooks"]
+        self.write_settings("claude", settings)
+        self.run_main("uninstall", "--claude")
+        self.assertEqual(self.read_settings("claude")["statusLine"], mine["statusLine"])
+
+    def test_no_project_copy_and_no_codex_settings_get_a_status_line(self):
+        project, _ = self.used_project()
+        path = project / RUNTIMES["claude"]["project_settings"]
+        for before in (None, {"theme": "dark"}, {"statusLine": {"type": "command", "command": "echo mine"}}):
+            with self.subTest(before=before):
+                if before:
+                    path.write_text(json.dumps(before))
+                code, out = self.run_main("install", "--project", str(project))
+                self.assertEqual(code, 0, out)
+                self.assertEqual(json.loads(path.read_text()).get("statusLine"), (before or {}).get("statusLine"))
+                self.assertNotIn("statusLine", (project / RUNTIMES["codex"]["project_settings"]).read_text())
+                self.run_main("uninstall", "--project", str(project))
+        self.run_main("install", "--codex")
+        self.assertNotIn("statusLine", self.read_settings("codex"))
+
+    @unittest.skipUnless(shutil.which("sh"), "needs sh")
+    def test_the_wrapped_status_line_shows_what_the_persons_own_showed(self):
+        given = json.dumps({"session_id": "one", "cwd": "/a", "rate_limits": {
+            "seven_day": {"used_percentage": 12, "resets_at": int(time.time()) + 86400}}}, indent=1) + "\n"
+
+        def shown(command):
+            proc = subprocess.run(["sh", "-c", command], input=given, env=self.env, cwd=self.base,
+                                  capture_output=True, text=True, timeout=60)
+            return proc.returncode, proc.stdout, proc.stderr
+
+        for theirs in ('sed "s/a/b/"; echo x', "cat # as it comes", "printf '%s' \"$HOME\"\n", "cat; exit 3"):
+            with self.subTest(theirs=theirs):
+                self.write_settings("claude", {"statusLine": {"type": "command", "command": theirs}})
+                shutil.rmtree(self.grants, ignore_errors=True)
+                command = self.installed_status()["command"]
+                self.assertEqual(shown(command), shown(theirs))
+                self.assertIn("one", json.loads((self.grants / "usage.json").read_text())["sessions"])
+                gone = command.replace("ddl_usage.py", "gone.py")  # DDL's folder was moved or deleted
+                self.assertEqual(shown(gone)[:2], shown(theirs)[:2])
+        self.write_settings("claude", {})
+        self.assertEqual(shown(self.installed_status()["command"]), (0, "", ""))
 
     def earlier_sandbox(self):
         """The two hosts as an install of versions 13 to 15 left them: its sandbox settings and the files beside them."""
@@ -1444,7 +1627,7 @@ class SetupTest(unittest.TestCase):
         for name in ("hosts", "protocol", "skills"):
             shutil.copytree(ROOT / name, checkout / name)
         for name in ("bin/ddl_setup.py", "bin/ddl_permissions.py", "bin/ddl_update.py", "bin/ddl_copy.py", "bin/ddl_opencode.py", "tools/build.py", "tools/field_notes.json",
-                     *(f"tools/{name}" for name in (*GATE_FILES, "ddl_ice.py"))):
+                     *(f"tools/{name}" for name in (*GATE_FILES, "ddl_ice.py", "ddl_usage.py"))):
             (checkout / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, checkout / name)
         proc = subprocess.run([sys.executable, "-I", str(checkout / "bin/ddl_setup.py"), "uninstall", "--claude", "--codex"],
@@ -2365,13 +2548,14 @@ class SetupTest(unittest.TestCase):
         attribution = ["attribution.commit (commits carry no attribution line)",
                        "attribution.pr (pull requests carry none)", "attribution.sessionUrl (no link to the session)"]
         depth = "env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH (a worker starts no workers of its own)"
+        status = "statusLine (also keeps the plan's weekly usage and still shows what it showed)"
         _, out = self.run_main("install", "--claude")
-        self.assertIn(head + ", ".join([depth, *attribution]) + "\n", out)
+        self.assertIn(head + ", ".join([depth, *attribution, status]) + "\n", out)
         # A value of the person's own is kept, so it is not named as DDL's.
         self.run_main("uninstall", "--claude")
         self.write_settings("claude", {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "3"}, "attribution": {"pr": "by me"}})
         _, out = self.run_main("install", "--claude")
-        self.assertIn(head + ", ".join([attribution[0], attribution[2]]) + "\n", out)
+        self.assertIn(head + ", ".join([attribution[0], attribution[2], status]) + "\n", out)
         # This list covers the Claude Code fragment at home. A project's copy reaches that project alone.
         project, _ = self.used_project()
         for options in (["--codex"], ["--project", str(project)]):
@@ -2379,7 +2563,7 @@ class SetupTest(unittest.TestCase):
         # Every setting the adapter brings has its words.
         fragment = json.loads((ROOT / "hosts/claude/settings.json").read_text())
         self.assertEqual(set(ddl_setup.EVERY_PROJECT), {f"{part}.{name}" for part in ("env", "attribution")
-                                                        for name in fragment[part]})
+                                                        for name in fragment[part]} | {"statusLine"})
 
     def test_uninstall_at_home_says_what_stays_in_the_projects(self):
         self.install()
@@ -3020,9 +3204,28 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(self.read_settings("claude"), {"env": ["not", "an", "object"],
                                                         "hooks": {"Notification": "not a list", "Stop": ["not a group"]}})
 
+    def test_an_install_over_an_older_matcher_leaves_each_hook_once(self):
+        """The settings an older DDL wrote named fewer tools for a hook: the new matcher takes that hook's place, a hook of the
+        person's own beside it stays, and a second install changes nothing."""
+        wanted = ddl_setup.fragment_for(ddl_setup.RUNTIMES["claude"])["hooks"]["PostToolUse"][0]["matcher"]
+        self.assertIn("AskUserQuestion", wanted.split("|"))
+        code, out = self.run_main("install", "--claude")
+        self.assertEqual(code, 0, out)
+        older = self.read_settings("claude")
+        older["hooks"]["PostToolUse"][0]["matcher"] = "Bash"
+        own = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo mine"}]}
+        older["hooks"]["PostToolUse"].append(own)
+        self.write_settings("claude", older)
+        for _ in range(2):
+            code, out = self.run_main("install", "--claude")
+            self.assertEqual(code, 0, out)
+            groups = self.read_settings("claude")["hooks"]["PostToolUse"]
+            self.assertEqual([group["matcher"] for group in groups if ddl_setup.is_ddl_group(group)], [wanted])
+            self.assertEqual([group for group in groups if not ddl_setup.is_ddl_group(group)], [own])
+
     def test_the_readers_of_settings_take_any_shape(self):
         frag = ddl_setup.fragment_for(ddl_setup.RUNTIMES["claude"])
-        entries = len(frag["hooks"]) + len(frag["env"]) + len(frag["attribution"])
+        entries = len(frag["hooks"]) + len(frag["env"]) + len(frag["attribution"]) + 1  # the status line
         odd_groups = ["x", 3, None, [], {"hooks": "y"}, {"hooks": [1, None, {"command": 5}, {}]}, {"matcher": 1}]
         for settings in ({"hooks": []}, {"hooks": "x"}, {"hooks": {"PreToolUse": {}}}, {"hooks": {"PreToolUse": odd_groups}},
                          {"env": []}, {"env": None}, {"attribution": 1}, {"permissions": []}, {"permissions": {"ask": {}}}):

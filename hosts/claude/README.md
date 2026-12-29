@@ -13,7 +13,7 @@ bash DDL/bin/install.sh --claude
 
 Open Claude in your project, accept its trust prompt, and type `/ddl`; the [README](../../README.md#first-command) says what comes next. `/ddl` writes `.claude/CLAUDE.md`, or only its DDL lines in one you have. A project used from both hosts carries `CLAUDE.md` or `.claude/CLAUDE.md`, and `AGENTS.md`.
 
-Use `/realize` to review a plan; it ends with the Close stage ([close](../../protocol/close.md)) and one Git review before committing (in Aria, which has no Git, with your OK). With a private `## GitHub` repository (Symphony), the draft asks its proposal on a Card (Go, Revise, Pass, Hold), and Close opens a pull request to approve or not.
+Use `/realize` to review a plan; it ends with the Close stage ([close](../../protocol/close.md)) and one Git review before committing (in Aria, which has no Git, with your OK). With a private `## GitHub` repository (Symphony), the draft goes on a Card once you say yes, the plan is asked there (Looks good, Revise, Pass, Hold), and Close opens a pull request to approve or not.
 
 ## Commands
 
@@ -51,7 +51,7 @@ At a required STOP, Claude asks through its native question ([approval](../../pr
 
 A `/realize` plan also names a mandate: the scope the work may touch, a budget, an expiry ([run](../../protocol/run.md)). Until then the gate allows calls inside it unasked and denies an edit, class or machine outside it. A mandate never lets the work edit a protected file (Git's files, the ledger, settings, an instruction file outside a Card's work tree, the notebook) and covers a push only to a pull request's branch.
 
-A cancelled or timed-out question approves nothing. Without the native interface DDL stops, with no typed fallback.
+A cancelled or unanswered question approves nothing. An unanswered one closes after the time the first `/ddl` asked for (10 or 5 minutes, or never; `/ddl 5m` changes it). In a Symphony that Card alone then goes on as a guess, up to a pull request; merging, publishing, sending, spending and deleting wait for you. The time is `askUserQuestionTimeout` in your own `~/.claude/settings.json`, so it also holds in projects without DDL; it does not run while your terminal has the focus or under Remote Control. Without the native interface DDL stops, with no typed fallback.
 
 ## One Run, several conversations
 
@@ -75,7 +75,7 @@ bash DDL/bin/update.sh --claude
 bash DDL/bin/doctor.sh --claude
 ```
 
-On a Mac, a conversation in a DDL project can reinstall it: you click on what changes. Everywhere, commits and pull requests carry no attribution, and workers start no workers. For one project: `bash DDL/bin/install.sh --project your-project --claude`; rerun to update.
+On a Mac, a conversation in a DDL project can reinstall it: you click on what changes. Everywhere, commits and pull requests carry no attribution, and workers start no workers. On a Mac and on Linux DDL notes the week's usage in front of your status line, which shows what it showed. While the week would run out before its reset, a new Card waits; what was begun and what you ask for go on. For one project: `bash DDL/bin/install.sh --project your-project --claude`; rerun to update.
 
 Ask the agent to remove DDL: it runs `bash DDL/bin/uninstall.sh --claude`, a project's copies with `--project your-project`; your changes stay. In each project it deletes the `→ DDL-` and `→ Read the DDL protocol` lines, and `.ddl/` once neither host uses it and its work trees are done. See the [installation reference](../../docs/maintainers/README.md#installation-reference).
 

@@ -10,7 +10,8 @@ answered by a click, as in the days `ddl_run.py table walk` walks, whose parts t
 Usage:
   python3 tools/walk_hosts.py [--host claude|codex|both] [--model <model>] [--as symphony|sonata|aria]
                               [--setup <script.py>] [--minutes <n>] [--keyless <project>] --name <slug>
-                              --say <text> [--type <words>]… [--answer <option label>]… [--expect <regex>] [--say …]…
+                              --say <text> [--type <words>]… [--answer <option label>]… [--silent]
+                              [--expect <regex>] [--say …]…
 
   --host     both without it
   --model    the model of the one host --host names; without it Claude's Opus line, and on Codex the least model the
@@ -27,6 +28,9 @@ Usage:
              gate did not prepare too, gets its first option
   --type     after a --say: words the person writes into the question in place of a click, the first --type into the
              first question of the step, the next into the one after it; the questions after them are clicked
+  --silent   after a --say: nobody answers the step's first question, which closes by itself after its time. Codex
+             alone: Claude Code 2.1.358 takes no such report from the program that drives it (tried 2026-12-29), and
+             closes a question by itself only in a terminal
   --expect   after a --say: a regular expression that must match something the step gave back: its final text, a
              question or a gate call's output, never the words of a call. Every step must also end its turn by itself
 
@@ -80,6 +84,8 @@ CARD_MOST = 60000  # characters of a Card's body or of one comment on it; GitHub
 # Closed to Codex's sandbox here as in a real conversation, where they lie outside the project and past the network:
 # the gate's store, the user's own folders, and the copy's stand-in for GitHub.
 CLOSED = ("grants", "xdg-state", "xdg-config", "home/Documents", "bin", "github")
+REFUSED = "Tool call blocked by PreToolUse hook"  # how Codex 0.180.0 records a call its hook refused
+NOBODY = "nobody answers"  # in the gate's refusal of a question while nobody is there (ddl_gate_core.py)
 REPLY = ("<send_user_message_question_reply>", "</send_user_message_question_reply>")  # around a click, as Codex says it
 NOTED = "noted.jsonl"  # in the copy's folder: what the host asked the person and what the gate refused, as it happened
 # What both hosts are told beside the screen they lack (ddl_run.TABLE_NO_SCREEN): without it, a model that read the
@@ -131,6 +137,8 @@ class Step(argparse.Action):
             parser.error("{} follows the --say it belongs to".format(option))
         elif option in ("--answer", "--type"):
             steps[-1][option[2:] + "s"].append(value)
+        elif option == "--silent":
+            steps[-1]["silent"] = True
         else:
             try:
                 re.compile(value)
@@ -151,12 +159,15 @@ def parse(argv):
     parser.add_argument("--say", action=Step, required=True)
     parser.add_argument("--type", action=Step)
     parser.add_argument("--answer", action=Step)
+    parser.add_argument("--silent", action=Step, nargs=0)
     parser.add_argument("--expect", action=Step)
     options = parser.parse_args(argv)
     if options.model and options.host == "both":
         parser.error("--model names a model of one host: say which with --host")
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,59}", options.name):
         parser.error("--name takes lower-case letters, digits and hyphens")
+    if options.host != "codex" and any(step.get("silent") for step in options.steps):
+        parser.error("--silent goes with --host codex: Claude Code closes a question by itself only in a terminal")
     if options.minutes < 1:
         parser.error("--minutes takes a whole number from 1")
     if options.setup and not options.setup.is_file():
@@ -175,6 +186,7 @@ def again(options, host):
         for name in ("type", "answer"):
             for value in step.get(name + "s", ()):
                 words += ["--" + name, value]
+        words += ["--silent"] if step.get("silent") else []
         words += ["--expect", step["expect"]] if step["expect"] else []
     return shlex.join(words)
 
@@ -314,9 +326,18 @@ class ClaudeSide(Side):
         if not shutil.which("claude"):
             raise ValueError("Claude Code is not installed")
         super().__init__(options, "claude", claude_source=TOOLS.parent)
+        self.seat_person()
         self.model = options.model or "opus"
         self.talk = Talk(self.copy, self.model, run.TABLE_EFFORT, run.TABLE_NO_SCREEN + OTHER_MODEL)
         self.record = self.copy.tmp / "home/.claude/projects"
+
+    def seat_person(self):
+        """Have the copy's hooks say that a person is at the screen. `claude -p`, which this drives, tells every hook that
+        it runs by itself (CLAUDE_CODE_ENTRYPOINT, which no setting changes), and there the gate makes no pitch."""
+        path = self.copy.root / ".claude/settings.json"
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace('"command": "python3 ', '"command": "CLAUDE_CODE_ENTRYPOINT=cli python3 '),
+                        encoding="utf-8")
 
     def turn(self, text, seconds):
         return self.talk.turn(text, seconds)
@@ -410,17 +431,21 @@ class CodexSide(Side):
         """The question the model asked with the host's tool since the last look, read from Codex's own record: its
         events show the question as a message like any other. Else the one it prepared since the last typed line and
         showed in words alone, which a person answers all the same."""
-        tool, call, request = next(((payload["name"], payload.get("call_id"), payload.get("arguments")) for payload in
-                                    reversed(list(run.table_rollout_payloads(self.copy.env["CODEX_HOME"],
-                                                                             self.owner.session)))
-                                    if payload.get("type") == "function_call" and payload.get("name") in run.TABLE_ASKS),
-                                   (None, None, None))
+        rows = list(run.table_rollout_payloads(self.copy.env["CODEX_HOME"], self.owner.session))
+        refused = {row.get("call_id"): row["output"] for row in rows if row.get("type") == "function_call_output"
+                   and str(row.get("output")).startswith(REFUSED)}  # never on a screen, so nobody can answer it
+        asks = [row for row in rows if row.get("type") == "function_call" and row.get("name") in run.TABLE_ASKS]
+        tool, call, request = next(((row["name"], row.get("call_id"), row.get("arguments")) for row in reversed(asks)
+                                    if row.get("call_id") not in refused), (None, None, None))
         if call in self.put:
             request = None
         self.put.add(call)
         request = json.loads(request) if request else None
         ident = self.waiting() if request is None else next(iter(re.findall(r"\b[RG]-[0-9a-f]{16}\b", json.dumps(
             request))), None)
+        if request is None and any(ident and ident in str(row.get("arguments")) and NOBODY in refused.get(
+                row.get("call_id"), "") for row in asks):
+            return None  # the gate keeps it for when the person is back
         report = self.report(ident) if ident else None
         if not report and not request:
             return None
@@ -465,6 +490,13 @@ class CodexSide(Side):
             given += [dict(said, questionItemId=json.dumps([question["tool"], question["call"], at]))
                       for said in json.loads(self.owner.reply[len(REPLY[0]):-len(REPLY[1])])]
         self.owner.reply = REPLY[0] + json.dumps(given) + REPLY[1]
+
+    def leave(self, question):
+        """Nobody answers the question that waits. A live turn is held until its time is over, which `codex exec` never
+        does, so the owner's side stands for that end of the turn (SESSION.Owner.leave)."""
+        if not question["report"] or not self.records:
+            raise ValueError("a question the gate did not prepare never closes by itself in Codex")
+        return self.owner.leave(question["report"], question["prefix"])
 
     def tokens(self):
         usage = run.table_rollout_usage(self.copy.env["CODEX_HOME"], self.owner.session)
@@ -561,6 +593,7 @@ def say(side, step, text, end, minutes):
     """One step: `text` typed and carried until the model ends its turn by itself, each question answered on the way;
     what it left (step_left)."""
     left, unseen, types = step_left(text, step), None, list(step.get("types", ()))
+    silent = step.get("silent")
 
     def stopped(error):  # a long error stands whole among what the step left, where the Card shows it
         left["seen"] += [{"kind": "ran", "call": "(what the host wrote as it stopped)", "exit": 1, "output": error}] \
@@ -585,13 +618,19 @@ def say(side, step, text, end, minutes):
             if written is not None:
                 answers[0] = written
             left["seen"].append({"kind": "question", "said": entries, "how": question.get("how", ""),
-                                 "written": written is not None,
-                                 "answer": " / ".join(str(answer or "nothing") for answer in answers)})
+                                 "written": written is not None, "answer": "nobody; it closed after its time" if silent
+                                 else " / ".join(str(answer or "nothing") for answer in answers)})
             unseen = unseen or question.get("problem")
             if None in answers or len(rows(left, "question")) > CLICKS:
                 left["problem"] = ("answer", "it offers no option") if None in answers else ("questions", CLICKS)
                 break
             try:
+                if silent:
+                    silent = False
+                    if side.leave(question) is False:  # the turn ended with it
+                        break
+                    got = side.turn(None, max(1, end - time.monotonic()))
+                    continue
                 side.choose(question, [answer if at == 0 and written is not None else labels.index(answer)
                                        for at, ((_, labels), answer) in enumerate(zip(entries, answers))])
             except STOPPED as exc:

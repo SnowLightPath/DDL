@@ -474,6 +474,7 @@ def write_adapters(repo):
     write(repo / "tools/ddl_gate_core.py", "# fixture gate core\n")
     write(repo / "tools/ddl_run.py", "# fixture run\n")
     write(repo / "tools/ddl_ice.py", "# fixture ice\n")
+    write(repo / "tools/ddl_usage.py", "# fixture usage\n")
     write(repo / "tools/field_notes.json", '{"fixed": [], "declined": []}\n')
 
 
@@ -502,8 +503,8 @@ def reference_text(path, title, syntax, operands, operation, formats, example, e
         "Example": example,
         "Exceptions": pinned_table(("Situation", "Behavior"), [(s, "Behavior.") for s in exceptions],
                                    rules["Exceptions"]),
-        "Implementation": "\n".join([implementation] + ([""] if rules["Implementation"] else [])
-                                    + [f"- {rule}" for rule in rules["Implementation"]]),
+        "Implementation": "\n".join([implementation] + (["", pinned_formats((), rules["Implementation"])]
+                                                        if rules["Implementation"] else [])),
     }
     out = [f"# {title}"]
     for section, body in bodies.items():
@@ -728,6 +729,7 @@ PINNED_RULES = {
                        "| Preparation unavailable or failing | ", "| The gate, sandbox or host stops a step | ",
                        "| Advance approval named in the answer | ",
                        "| A `provisional` question | ", "| An interrupted STOP "),
+        "Implementation": ("**Going on as a pitch** ", "Never merge, publish, ", "Their next line there ends it: "),
     },
     "protocol/close.md": {
         "Operation": ("Run Close after the last implementation stage's gates ",
@@ -796,7 +798,7 @@ PINNED_RULES = {
         "Operation": ("A Turn answers findings with one small version, ",
                       "**Open:** At `/turn` with no active Turn mandate, ",
                       "**Take:** Within minutes, a Card per symptom said ", "**Fix:** Record, not reproduce: ", "Lead's call: decide build, ",
-                      "Choose: stop before building only ",
+                      "A fix changing the experience: ", "Else stop before building only ",
                       "**Deliver:** ICE per Card (Close step 2; a hole left makes it Choose), then the Turn gate ", "Impact review, Delivery not waiting: ",
                       "**Solved:** Past the Turn gate and its Impact review, ",
                       "A threshold, a value whose either side breaks something: ",
@@ -884,7 +886,7 @@ PINNED_ADAPTER_LINES = {
     },
     "hosts/codex/guidance.md": {
         "Protocol": ("In Aria and Sonata these lines win over a skill's words, ", "- **What they lack:** ",
-                     "- **Questions:** only the save, the plan, "),
+                     "- **Questions:** only the save (after their yes to the sentences), the plan, "),
         "Behavior": ("4. In a project whose notebook has a `## Turn` section, ",),
         "Constraints": ("+++NEVER: Auto-proceed past a +++STOP", "+++NEVER: Hand the principal an edit or a command to type",
                         "+++NEVER: Add AI attribution to commits or generated code"),
@@ -1263,6 +1265,51 @@ class ProtocolTest(unittest.TestCase):
             heard = [json.loads(line) for line in (top / "heard").read_text(encoding="utf-8").splitlines()]
             self.assertEqual([(one["tool_name"], one["tool_input"]) for one in heard if one["hook_event_name"] == "PreToolUse" and one["tool_name"] != "Bash"],
                              [("apply_patch", {"patch": patch.format(path)}) for path in ("a.txt", place / "a.txt")])
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_the_plugin_lets_nothing_but_a_question_through_at_a_standstill(self):
+        """The gate says at a summary that nothing moves: the model reads it with the summary, and every other tool is refused
+        with it until the person chose or typed. While the question waits, reading goes on as with any question."""
+        still = "Nothing moved. Next: ask them."
+        gate = ("import json, pathlib, sys\ngiven = json.load(sys.stdin)\nsaid = {}\n"
+                "if sys.argv[1] == 'pre-compact':\n"
+                "    said = {'mark': 'm1', 'hookSpecificOutput': {'additionalContext': " + repr(still) + "}}\n"
+                "print(json.dumps(said))\n")
+        walk = """import { pathToFileURL } from "node:url"
+            const hooks = {}, hook = async (name, run) => { hooks[name] = run }, out = []
+            const { default: plugin } = await import(pathToFileURL(process.argv[2]))
+            await plugin.setup({ location: { directory: process.cwd() }, session: { hook, synthetic: async () => {}, get: async () => ({}) }, tool: { hook }, shell: { hook } })
+            for (const [name, event] of JSON.parse(process.argv[3])) {
+              const refused = await Promise.resolve().then(() => hooks[name](Object.assign(event, { sessionID: "s" }))).then(() => null, (why) => why.message)
+              if (name === "context") out.push(event.messages.map((one) => typeof one.content === "string" ? [one.content] : one.content.map((part) => part.text)))
+              if (name === "execute.before") out.push(refused)
+            }
+            console.log(JSON.stringify(out))"""
+        summary = "<conversation-checkpoint>\n<summary>Read a lot.</summary>"
+        request = ["context", {"messages": [{"role": "user", "content": summary}]}]
+        read = ["execute.before", {"id": "1", "tool": "read", "input": {"path": "a.txt"}}]
+        ask = {"id": "2", "tool": "question", "input": {"questions": [{"question": "Go on?", "header": "Next", "options": [{"label": "Go on"}, {"label": "Stop here"}]}]}}
+        said = lambda words: ["prompt", {"prompt": {"text": words}}]  # noqa: E731
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder).resolve() / "project"
+            for path, words in ((place / "AGENTS.md", "\u2192 DDL-PROTOCOL\n\u2192 DDL-SYMPHONY\n"), (place.parent / "config/ddl/hooks/ddl_gate.py", gate),
+                                (place.parent / "walk.mjs", walk)):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(words, encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(place)], check=True)
+            (place.parent / "plugin.mjs").write_bytes((ROOT / "hosts/opencode/plugin.js").read_bytes())
+            env = dict(os.environ, OPENCODE_CONFIG_DIR=str(place.parent / "config"), XDG_STATE_HOME=str(place.parent / "state"))
+            done = subprocess.run(["node", str(place.parent / "walk.mjs"), str(place.parent / "plugin.mjs"), json.dumps([
+                said("Look into it."), read, ["compaction", {}], request, read, ["execute.before", ask], read,
+                ["execute.after", {**ask, "status": "completed", "result": {"output": {"answers": [["Go on"]]}, "content": []}}], read, request,
+                ["compaction", {}], read, said("Do the small part."), read])], cwd=place, env=env, capture_output=True, encoding="utf-8")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            before, told, refused, asked, waits, chosen, after, again, typed = json.loads(done.stdout)
+            self.assertEqual((before, refused, asked, waits, chosen, again, typed), (None, still, None, None, None, still, None))
+            self.assertEqual(told[0][-1], "<ddl>\nBefore anything else: " + still + "\n</ddl>")
+            self.assertNotIn(still, json.dumps(after))
+            kept = [json.loads(line) for file in (place.parent / "state").rglob("s.jsonl") for line in file.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([line["kept"]["mark"] for line in kept if line.get("isCompactSummary")], ["m1", "m1"])
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_the_plugin_carries_the_page_and_the_work_over_a_summary(self):
@@ -1731,7 +1778,10 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual(approval.encode("utf-8"), files[f"{check_ddl.DIST_PROTOCOL[host]}/approval.md"])
                 self.assertTrue(approval.startswith(check_ddl.render((self.repo / "protocol/approval.md").read_text(), host)
                                                     .replace("(../hosts#approval)", "(#implementation)").rstrip("\n")))
-                self.assertIn("\n## Implementation\n\nRead [" + check_ddl.HOST_TITLES[host] + "](#implementation) next.\n\n### Mapping\n", approval)
+                own = approval[approval.index("\n## Implementation\n"):]  # the operation's own part, then the host's below it
+                self.assertTrue(own.startswith("\n## Implementation\n\nRead [" + check_ddl.HOST_TITLES[host] + "](#implementation) next.\n"))
+                self.assertEqual(approval.count("\n### Mapping\n"), own.count("\n### Mapping\n"))
+                self.assertEqual(own.count("\n### Mapping\n"), 1)
                 self.assertIn("| Choice tool | The host tool. |", approval)
                 self.assertFalse((bundle / "hosts").exists())
                 for name in REALIZE_SCRIPTS:
@@ -2201,6 +2251,30 @@ class ProtocolTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(any(re.search(p, text, re.IGNORECASE) for p in patterns))
 
+    def test_private_patterns_find_what_github_would_stop_at_the_push(self):
+        """GitHub refuses a push that holds a key's form, a name of that form too, and a release would be asked for again:
+        each form is found by this repository's own patterns, and names and codes near to one are not."""
+        listed = check_ddl.ROOT / check_ddl.PRIVATE_PATTERNS
+        if not listed.is_file():
+            self.skipTest("an export of the edition holds no patterns")
+        patterns = [line for line in listed.read_text(encoding="utf-8").splitlines()
+                    if line.strip() and not line.startswith("#")]
+        code, small = "a1B2" * 40, "0a1b" * 20
+        for first, rest in (("h", "f_hubdownloadwithretryandalongername(x)"), ("gh", "s_" + code[:36]), ("gl", "pat-" + code[:20]),
+                            ("np", "m_" + code[:36]), ("py", "pi-" + code[:60]), ("dckr", "_pat_" + code[:27]), ("AK", "IA" + "AB12" * 4),
+                            ("Account", "Key=" + code[:86] + "=="), ("GOC", "SPX-" + code[:28]), ("ya", "29." + code[:40]), ("1/", "/0" + code[:50]),
+                            ("xo", "xb-" + "1234-" * 4), ("xa", "pp-1-" + code[:20]), ("rk", "_live_" + code[:24]), ("S", "G." + code[:22] + "." + code[:43]),
+                            ("S", "K" + small[:32]), ("do", "p_v1_" + small[:64]), ("sh", "pat_" + small[:32]), ("da", "pi" + small[:32]),
+                            ("gl", "sa_" + code[:41]), ("hv", "s." + code[:24]), ("AT", "ATT3" + code[:60]), ("li", "n_api_" + code[:40]),
+                            ("fi", "gd_" + code[:43]), ("gs", "k_" + code[:52]), ("https://hooks", ".slack.com/services/T" + "AB12" * 2 + "/B" + "AB12" * 2 + "/" + code[:24])):
+            for text in (first + rest, f'KEY = "{first}{rest}"'):
+                with self.subTest(text=text):
+                    self.assertTrue(any(re.search(p, text, re.IGNORECASE) for p in patterns))
+        for text in ("hf_hub_download_with_retry_and_a_longer_name", "npm_config_registry", "sk_live_", "risk_test_abcdefghijklmnopqrstuvwxyz",
+                     "a" * 40, small[:64], "monkey-" + small[:32], "MASK" + small[:32], "pull-" + small[:40], "https://github.com/acme/app/pull/7", "SG.a.b"):
+            with self.subTest(text=text):
+                self.assertFalse(any(re.search(p, text, re.IGNORECASE) for p in patterns))
+
     def test_docs_rejects_bold_that_github_shows_as_asterisks(self):
         shown = check_ddl.open_bold_errors
         for line in ("**Intent:**ユーザー側の体験を書く。", "- **直します。**まず1本。", "これは**「体験」**です。", "**`x`。**次"):
@@ -2431,7 +2505,7 @@ class ProtocolTest(unittest.TestCase):
         ways = self.template_opening(1)
         never, correction, run = [f"- {way}" for way in ways.split("\n- ")[1:]]
         for guide in (*(f"hosts/{host}/guidance.md" for host in HOST_NAMES), check_ddl.PAGE_GUIDE):
-            for old, new in ((", without waiting (", " ("), (never + "\n", ""), (correction + "\n" + run, run + "\n" + correction),
+            for old, new in ((" once they say yes", ""), (never + "\n", ""), (correction + "\n" + run, run + "\n" + correction),
                              (ways, "The principal says it.\n\n" + ways)):
                 with self.subTest(guide, new=new[:40]):
                     error, = self.same_errors((guide, old, new))
@@ -2447,7 +2521,7 @@ class ProtocolTest(unittest.TestCase):
     def test_both_layouts_say_the_same_three_ways_of_working_once(self):
         """The generated instruction file of each host, and the copy its ddl command writes from, holds the gate's ways of
         working once, and none of them again in the host's own words; what the realize command says of a correction in
-        Sonata and in Aria puts the sentences and the notebook before the fix, and its report names what running it
+        Sonata and in Aria puts the sentences, their yes and the notebook before the fix, and its report names what running it
         showed. No command, sheet or template asks before a correction that turns an agreed sentence round."""
         files = generated_files(build_module("generate"), ROOT)
         gate = (ROOT / check_ddl.WAYS_TEXT[0]).read_text(encoding="utf-8")
@@ -2464,7 +2538,8 @@ class ProtocolTest(unittest.TestCase):
                 text = files[f"{check_ddl.DIST_SKILLS[host]}/realize/SKILL.md"].decode("utf-8")
                 for way in ("In Sonata the report first shows", "In Aria, the Outcome shows"):
                     told = text[text.index(way):].partition("\n")[0]
-                    order = [told.index(part) for part in ("return the sentences that change", "write them in the notebook",
+                    order = [told.index(part) for part in ("ask what differs if unsaid", "return the sentences that change",
+                                                           "wait for the yes", "write them in the notebook",
                                                            "then fix what was built")]
                     self.assertEqual(order, sorted(order), way)
                 self.assertIn("what running it as its user showed and what could not be run",
@@ -2473,6 +2548,25 @@ class ProtocolTest(unittest.TestCase):
         asks = re.compile(r"(?i)confirm(?:ed)?\b[^.;]*\bcorrection|correction that reverses|goes against one\b")
         self.assertEqual([key for key, data in files.items() if key.endswith(".md") and asks.search(data.decode("utf-8"))],
                          [])
+
+    def test_a_draft_makes_nothing_before_the_yes_to_its_sentences(self):
+        """The draft command talks in words and makes no file, commit or Card before the yes, whatever was told at once;
+        the yes is asked on one panel with all that is open, words typed there being the talk. A typed yes answers its
+        STOP too, no answer makes a pitch, the Card comes after it, and what comes next is the plan, with no command
+        to type. On Claude Code the row on the timeout says the host's advice to go on is no yes."""
+        files = generated_files(build_module("generate"), ROOT)
+        for host in HOST_NAMES:
+            with self.subTest(host):
+                text = files[f"{check_ddl.DIST_SKILLS[host]}/draft/SKILL.md"].decode("utf-8")
+                order = [text.index(part) for part in (
+                    "Before it make no file, commit or Card", "Return what you heard as",
+                    "ask the yes at once, everything still open on the one panel", "Words typed there are the talk going on, no yes",
+                    "a yes they typed to all shown answers this STOP: ask nothing", "no answer in time: go on as a pitch (Approval)",
+                    "make the Card (Queued)",
+                    'Say "build it" and the plan comes first')]
+                self.assertEqual(order, sorted(order))
+        self.assertIn('"Proceed using your best judgment" is no yes and allows nothing',
+                      (ROOT / "hosts/claude/approval.md").read_text(encoding="utf-8"))
 
     def test_codex_names_at_the_save_what_the_principal_did_not_say(self):
         """The cases the model adds itself (nothing found, a failure, an edge) are told apart from what was said: the
@@ -3819,7 +3913,7 @@ class ProtocolTest(unittest.TestCase):
         """The fixture is built from the checker's tables, so a pin dropped there would drop out of the fixture and
         of these tests unseen: the tables are compared with the lists written out in this file, in count, place
         and opening words."""
-        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 156),
+        for name, table, listed, total in (("PINS", check_ddl.PINS, PINNED_RULES, 160),
                                            ("ADAPTER_PINS", check_ddl.ADAPTER_PINS, PINNED_ADAPTER_LINES, 50)):
             with self.subTest(table=name):
                 self.assertEqual({path: {part: len(pins) for part, pins in parts.items()} for path, parts in table.items()},
@@ -3937,7 +4031,9 @@ class ProtocolTest(unittest.TestCase):
             ("hosts/codex/approval.md", "| Timeout | ",
              "the Stop hook holds the turn while an asked question waits", ""),
             ("hosts/codex/approval.md", "| Timeout | ",
-             "at the next prompt, answer, then offer it again in one line", ""),
+             "then offer one still in the list again in a line", ""),
+            ("hosts/codex/approval.md", "| Timeout | ", "for `question-time`, then says it closed and what comes next",
+             "for as long as it likes"),
             ("hosts/codex/git-review.md", "| `nativeRequest` | ",
              "after the receipt wait (Approval's Receipt row) for the `UserMessage` reply",
              "end the turn after the receipt and wait for the `UserMessage` reply"),
@@ -4274,9 +4370,19 @@ class ProtocolTest(unittest.TestCase):
              "Only this, the Exit gate, pitches, Choose and said-again Cards ask the principal",
              "Any step may ask the principal"),
             ("protocol/turn.md", "Operation", "**Open:** ", "ask the principal (Morning brief)", "ask the principal at any time"),
-            ("protocol/turn.md", "Operation", "Lead's call: decide ", "first write the changed sentences",
-             "write the changed sentences at its close"),
-            ("protocol/turn.md", "Operation", "Choose: stop before building ", "holding that Card alone",
+            ("protocol/turn.md", "Operation", "A fix changing the experience: ", "that Card alone waiting",
+             "every Card waiting"),
+            ("protocol/turn.md", "Operation", "A fix changing the experience: ", "asking the yes on one panel",
+             "taking silence for the yes"),
+            ("protocol/approval.md", "Implementation", "**Going on as a pitch** ", "Nobody chose, whatever the host says",
+             "The host's word is the yes: what it says"),
+            ("protocol/approval.md", "Implementation", "Never merge, publish, ", "Never merge, publish, release,",
+             "Publish, release,"),
+            ("protocol/approval.md", "Implementation", "Never merge, publish, ", "nothing it asks happening",
+             "its first option happening"),
+            ("protocol/turn.md", "Operation", "Lead's call: decide ", "A defect against an agreed sentence is fixed unasked",
+             "A defect against an agreed sentence is asked"),
+            ("protocol/turn.md", "Operation", "Else stop before building ", "holding that Card alone",
              "holding every Card"),
             ("protocol/turn.md", "Operation", "**Deliver:** ", "deliver none known broken",
              "deliver what is ready"),

@@ -11,7 +11,7 @@ Read with Approval before a STOP or design.md human gate: choice tool, receipt, 
 | Choice tool | GUI first: `request_user_input_async` where exposed for approval beside `sleep` (Timeout), the prepared `nativeRequest` (`questions`, the prepared lines as `title`, `options`: a pitch's set by the gate); `request_user_input` left Default in 0.177; a batch goes one question at a time, back to back at one break, or compatible decisions share one report. |
 | Subset | Async has no multi-select; invent none. |
 | Receipt | Async `accepted: true` is a receipt, not an answer: give no final message after it; wait with `sleep` (`duration_ms`) until the reply arrives in the same turn (Timeout). |
-| Timeout | Turn completion clears the question (Observed): the Stop hook holds the turn while an asked question waits, for a set time, then says it closed; at the next prompt, answer, then offer it again in one line. |
+| Timeout | Turn completion clears the question (Observed): the Stop hook holds the turn while an asked question waits, for `question-time`, then says it closed and what comes next; at the next prompt, answer, then offer one still in the list again in a line. |
 | Mutating tools | `apply_patch`, writing shell commands, starting, messaging or resuming an agent (MCP: entry's Pending STOP). |
 | Human input boundary | An `item_completed` `UserMessage`: the reply, in the held turn or recognized by `UserPromptSubmit` after a turn's end, or a mid-turn message. Not one, so the wait stays: a prompt whose payload names a child agent (`agent_id`; ledger rule `agent`), a Card comment `gh` returns, an `automation_…` start (rule `scheduled`), and a turn `codex exec` or its `resume` started (trigger and rule `exec`), whose reply ends saying a question waits. An unknown trigger is the principal's. |
 | Prepare | `python3 "$HOME/.codex/hooks/ddl_gate.py" prepare-report --runtime codex <<'EOF'`, input JSON (Formats), `EOF`; or project copy (start: Adapter paths). |
@@ -21,19 +21,18 @@ Read with Approval before a STOP or design.md human gate: choice tool, receipt, 
 
 | Fact | Version | Date |
 |---|---|---|
-| `codex exec`: same-turn `apply_patch` and `echo hi > file` denied with a visible reason; `git status --short` passed | codex-cli 0.163.0 | 2026-10-18 |
-| Default's async question and receipt were real; its selector cleared at turn completion before any answer | Codex CLI 0.166.0 | 2026-11-01 |
-| GUI click replies arrived after turn completion as `send_user_message_question_reply` (question ID, question, answer) and a `UserMessage` boundary | Codex GUI | 2026-11-01 |
-| Async reached `PreToolUse`: an ID-less question was denied; the exact prepared question passed. The principal saw all five lines; the reply's `question` equaled the prepared `title`, including LF; `apply_patch` and `echo hi > file` were denied under the pending report, then passed after the native answer | Codex Desktop 0.167.0-alpha.3.2 | 2026-11-07 |
-| Local rollouts from 2026-11-01 held mid-turn messages as further `UserMessage`s of their turn: 86 plain, 43 question replies, 17 wrapping human input (`<realtime_delegation>`, a voice transcript; `<in-app-browser-context>`, then the request) | codex-cli 0.166.0 to 0.171.0 | 2026-11-25 |
+| Default's async selector cleared at turn completion before any answer | Codex CLI 0.166.0 | 2026-11-01 |
+| GUI clicks after turn completion arrived as `send_user_message_question_reply` and a `UserMessage` boundary | Codex GUI | 2026-11-01 |
+| Async reached `PreToolUse`: an ID-less question was denied, the prepared one passed, all five lines seen; the reply's `question` equaled the `title`, LF included; writes were denied while pending, passed after the answer | Codex Desktop 0.167.0-alpha.3.2 | 2026-11-07 |
+| Mid-turn messages were further `UserMessage`s of their turn: 86 plain, 43 question replies, 17 wrapping human input (`<realtime_delegation>`, `<in-app-browser-context>`) | codex-cli 0.166.0 to 0.171.0 | 2026-11-25 |
 | `task_started` rows carry `turn_attribution.turn_trigger`: `exec` for `codex exec` and its `resume`; `composer`, `realtime`, `edit_user_message` for human input; `automation_heartbeat_scheduled` for the app's schedule (no `UserMessage`) | Codex Desktop 0.171.0-alpha.13.2, 0.173.0-alpha.4.1; codex exec 0.172.0, 0.173.0 | 2026-12-05 |
-| Of 19 async report questions in Default mode, 13 ended the turn first and were never answered, 3 were answered in the same turn (2.1 to 21.2 s after the call, before the final message) and 3 were refused re-asks | Codex Desktop 0.171.0-alpha.13.2, 0.173.0-alpha.4.1 | 2026-12-05 |
-| The tool definitions describe `sleep` as "Pause execution for a specified duration. The sleep ends early when new input arrives for the active turn. Returns the elapsed wall-clock time.", its one argument `duration_ms` as "Must be between 1 and 43200000" | Codex Desktop 0.173.0-alpha.4.1 | 2026-12-05 |
-| In two `codex exec` sessions the model's tools were `functions.wait`, `clock.sleep` and, under `collaboration.`, `spawn_agent`, `wait_agent`, `list_agents`, `interrupt_agent`; PreToolUse got a namespaced tool by its flattened name, namespace and name joined without a separator (`clocksleep`, `collaborationlist_agents`), a default-namespace tool by its bare name; the turn's `task_started` row (trigger `exec`) was stamped 1.25 s before the UserPromptSubmit hook ran, the prompt's own row written after it | codex exec 0.171.0 | 2026-12-05 |
+| Of 19 async report questions 13 ended the turn first and were never answered, 3 were answered in the same turn, 3 were refused re-asks | Codex Desktop 0.171.0-alpha.13.2, 0.173.0-alpha.4.1 | 2026-12-05 |
+| `sleep` "ends early when new input arrives for the active turn"; `duration_ms` is 1 to 43200000 (tool definition) | Codex Desktop 0.173.0-alpha.4.1 | 2026-12-05 |
+| PreToolUse got a namespaced tool by its flattened name (`clocksleep`, `collaborationlist_agents`), a default-namespace tool by its bare name; the turn's `task_started` row (trigger `exec`) was stamped 1.25 s before UserPromptSubmit ran, the prompt's own row after it | codex exec 0.171.0 | 2026-12-05 |
 
 ## Coverage
 
 - Untested: independent host-cwd behavior; live, the hold and the offer again (Timeout).
-- Stamping the `task_started` row before UserPromptSubmit runs (Observed, `codex exec`) is unverified on Codex Desktop and for a hook running before the row is flushed; without the row the prompt counts as the principal's.
-- Where the host flattens namespaced names (Observed), `sleep`, `wait_agent` and `list_agents` pass under both names (`clocksleep`, `collaborationwait_agent`, `collaborationlist_agents`); any other namespaced name is held while pending.
-- Outside DDL projects (a working-directory-to-repository-root instruction file, below `$HOME`, carries `→ DDL-PROTOCOL`), each hook event returns at once.
+- That stamping order (Observed) is unverified on Codex Desktop; without the row the prompt counts as the principal's.
+- `sleep`, `wait_agent` and `list_agents` pass under their flattened names too (Observed); any other namespaced name is held while pending.
+- Outside a DDL project (no `→ DDL-PROTOCOL` in an instruction file up to the repository root, below `$HOME`) each hook event returns at once.

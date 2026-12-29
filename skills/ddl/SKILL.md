@@ -15,6 +15,7 @@ Start a project as Aria, Sonata or Symphony, then ask what experience is wanted.
 
 - `/ddl` — Ask which of the three to start with, set it up and ask what experience is wanted; in a project, say what it runs as and offer the same three
 - `/ddl <name>` — Same with `aria`, `sonata` or `symphony`, without the question
+- `/ddl <time>` — Change how long a question stays open on this machine: `5m`, `10m` or `never`, said in any words
 
 ## Phases
 
@@ -32,8 +33,9 @@ When a STOP needs a decision, read the Approval operation and its implementation
 
 ### Phase 1: CHOOSE
 
-1. A name typed after `/ddl` is the answer: enter Phase 3 with it and ask nothing.
-2. Otherwise prepare one question, `Which do we start with?`, in the principal's language, with three choices:
+1. Run the gate's `question-time`. When it says this machine was never asked, say in one line that on Claude Code the time holds in projects without DDL too, ask with the host's choice tool how long a question stays open, `10 minutes (Recommended)` `5 minutes` `Never closes` (`10分（推奨）` `5分` `閉じない`), and run `question-time 10m|5m|never` by the answer. It is asked once per machine. A time typed after `/ddl`: run that, say it in one line and end.
+2. A name typed after `/ddl` is the answer: enter Phase 3 with it and ask nothing more.
+3. Otherwise prepare one question, `Which do we start with?`, in the principal's language, with three choices:
    - Aria: a folder and its design, no Git and no gate. Write, build, and say what to fix
    - Sonata: Git. One lead takes one draft to one commit
    - Symphony: GitHub, Turn and Watch. Conversations side by side, better every day
@@ -43,7 +45,7 @@ When a STOP needs a decision, read the Approval operation and its implementation
 +++DETECT:
   D1: Down With Open Work — the choice is below what the project runs as (Aria, then Sonata, then Symphony) and a Card or pull request is open
   D2: Unasked Change — the instruction file's line changes with neither a name typed after `/ddl` nor an answer to the question
-  D3: Built Before Approval — anything but what Phase 3 sets up is made before the draft's save question is answered
+  D3: Built Before Approval — anything but what Phase 3 sets up is made before the yes `/draft` waits for
 
 ### Phase 2: REPORT
 
@@ -71,7 +73,7 @@ Choices: the three, in one question.
    - Sonata or Symphony in a folder that is no Git repository: make one
    - Symphony: the gate's `turn contract` adds the usual `## GitHub` and `## Turn` to a notebook without them. At `needs`, ask its `reason` (Approval), run it with `--repository <owner>/<repo>` (`--internal` if chosen; if they chose to make it private, first `gh repo edit <owner>/<repo> --visibility private --accept-visibility-change-consequences`)
    - Sonata or Symphony: show what was set up, in a repository made here the whole folder, as one commit in a Git review
-4. Say it in one line and ask for the experience (`Started as Aria. What experience do you want?`; Symphony: `/turn and /watch open now`). What the principal says next is drafted as `/draft` does, from its Phase 1 with the protocol the instruction file now names, shown and saved only through draft's save question. Name no next command.
+4. Say it in one line and ask for the experience (`Started as Aria. What experience do you want?`; Symphony: `/turn and /watch open now`). What the principal says next is drafted as `/draft` does, from its Phase 1 with the protocol the instruction file now names, the sentences returned first, saved only after the yes `/draft` waits for. Name no next command.
 
 ## Constraints
 

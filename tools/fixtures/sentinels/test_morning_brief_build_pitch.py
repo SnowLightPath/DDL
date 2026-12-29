@@ -27,7 +27,7 @@ class MorningBriefBuildPitchTest(unittest.TestCase):
         self.assertEqual((code, err), (0, ""), out)
         self.assertRegex(out, r"実装 project #13 The idea +\[承認する / 承認しない\]")
         self.assertIn("{}（コミット{}、{}）".format(url, head, project.root), out)
-        self.assertIn("提案 project #15 A later idea  [進める / 修正 / 見送り / 保留]", out)
+        self.assertIn("提案 project #15 A later idea  [いいね / 修正 / 見送り / 保留]", out)
         self.assertIn("{}（コミット{}、{}）".format(card, proposal["head"], project.root), out)
         self.assertNotIn("今日判断するのは", out)  # no number of the principal's own: every pitch is asked
         out = project.prepare(pr={"number": 13, "head": head, "pitch": "build"})

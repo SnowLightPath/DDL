@@ -152,11 +152,14 @@ GATE_SOURCE = "tools/ddl_gate.py"
 # launcher the settings name), the code it loads from beside itself, and the Run subcommands that code imports.
 FIELD_NOTES = "tools/field_notes.json"
 ICE_SOURCE = "tools/ddl_ice.py"
-GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py", ICE_SOURCE, FIELD_NOTES)
+USAGE_SOURCE = "tools/ddl_usage.py"
+GATE_SOURCES = (GATE_SOURCE, "tools/ddl_gate_core.py", "tools/ddl_run.py", ICE_SOURCE, USAGE_SOURCE, FIELD_NOTES)
 PAST_SOURCES = ("tools/ddl_door.py",)  # what the gate of an earlier delivery starts, built where --back restores one that has it
 # What goes beside the gate for a source tree older than the list of field notes (a delivery --back restores):
 # nothing fixed, nothing declined.
 NO_FIELD_NOTES = b'{"fixed": [], "declined": []}\n'
+# The person's status line stands behind this file since an install put it there: without the usage it only passes on.
+NO_USAGE = b"import sys\nsys.stdout.buffer.write(sys.stdin.buffer.read())\n"
 # Beside the gate's files: the commit the build comes from, which the gate reads as the version it runs.
 VERSION = "VERSION"
 # And the newest release tag (`v<n>`) reachable from the commit, which the gate tells people in its closing reply;
@@ -278,11 +281,14 @@ def require(repo, rel):
 
 def gate_source(repo, rel):
     """The bytes of one of the gate's files (require), except that a tree without the list of field notes, one
-    older than it, carries an empty list (NO_FIELD_NOTES), and one older than `/ice` an empty file."""
+    older than it, carries an empty list (NO_FIELD_NOTES), one older than `/ice` an empty file, and one older than the
+    week's usage a program that hands the person's status line what it is given (NO_USAGE)."""
     if rel == FIELD_NOTES and not os.path.lexists(repo / rel):
         return NO_FIELD_NOTES
     if rel == ICE_SOURCE and not os.path.lexists(repo / rel):
         return b""
+    if rel == USAGE_SOURCE and not os.path.lexists(repo / rel):
+        return NO_USAGE
     return require(repo, rel)
 
 

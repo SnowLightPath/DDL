@@ -13,13 +13,15 @@ the temporary directory (origin's own is one), so Git reaches no machine but thi
 The gate runs as the host runs it: the hook with the event's payload on stdin (`hook`, `heard` for both hosts' hooks
 alike, and `started` for a conversation's start), or a subcommand (`gate`). A conversation record is written as Claude writes it (`transcript`, or
 `kept` where Claude keeps it, with the entries `said`, `command`, `prepared`, `asked`, `answered`, `git_reviewed`,
-`wrote`, `refused` and `delivered`). Another DDL project on the same machine sits beside the first (`beside`), as a
+`wrote`, `refused` and `delivered`), and a Conversation is one on either host,
+step by step, in the rows that host records. Another DDL project on the same machine sits beside the first (`beside`), as a
 Watch reads it.
 """
 import datetime
 import json
 import os
 import pathlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -32,8 +34,26 @@ PATIENT = str(TOOLS / "fixtures" / "patient_gate.py")  # starts the gate with mo
 SESSION = "principal-conversation"
 QUESTION_ID = "report-question"
 EVENTS = {"pre-tool-use": "PreToolUse", "post-tool-use": "PostToolUse", "user-prompt-submit": "UserPromptSubmit",
-          "permission-request": "PermissionRequest", "session-start": "SessionStart", "stop": "Stop"}
+          "permission-request": "PermissionRequest", "session-start": "SessionStart", "stop": "Stop",
+          "session-end": "SessionEnd"}
 HOSTS = ("claude", "codex")
+# An entry of the gate as it was before a yes was kept and before a report said that it asks for none (Project.older).
+OLDER = """import sys
+sys.path.insert(0, {!r})
+import ddl_gate
+load = ddl_gate.load_core
+
+
+def load_core():
+    core = load()
+    core.names_other, core.keep_agreed = (lambda record: {{}}), (lambda *args, **fields: False)
+    return core
+
+
+def main(argv):
+    ddl_gate.load_core = load_core
+    return ddl_gate.main(argv)
+"""
 
 # The stand-in for gh: every call goes to bin/calls; `repo view <repo>`, `pr view <n>`, `issue view <n>` print
 # bin/<repo|pr|issue>-<target>.json (`/` read as `_`) and `pr list`, `issue list` print bin/<pr|issue>-list.json,
@@ -45,7 +65,8 @@ HOSTS = ("claude", "codex")
 # and `issue view` then show them, only the fields `--json` names when it names some. Each text it writes on a Card (its
 # body as it opens or rewrites it, a comment) goes to bin/cards.jsonl with its moment too. There `pr create` without
 # `--head` takes the branch where it is called, inside the copy, so a pull request opened from a work tree of the
-# model's own carries that work tree's branch.
+# model's own carries that work tree's branch. The branch a pull request goes into (`--base`) is kept too, as it opens and
+# as `pr edit` changes it: its files are those it changes against that branch, and its merge moves that branch.
 GH = """#!{python}
 import datetime, json, pathlib, re, subprocess, sys
 here = pathlib.Path(__file__).resolve().parent
@@ -84,6 +105,8 @@ def text(flag):
         path = given(flag + "-file")[-1]
         return sys.stdin.read() if path == "-" else pathlib.Path(path).read_text(encoding="utf-8")
     return None
+def base():
+    return (given("--base") or given("-B") or [""])[-1]
 def number():
     for word in words[2:]:
         tail = word.rstrip("/").rsplit("/", 1)[-1].lstrip("#")
@@ -93,8 +116,11 @@ def number():
 def refresh(data):
     branch = data["headRefName"]
     data["headRefOid"] = git("rev-parse", branch)
+    below = data.get("baseRefName") or "main"
+    if not git("branch", "--list", below):
+        below = "main"
     data["files"] = [dict(path=name, additions=1, deletions=0)
-                     for name in git("diff", "--name-only", "main..." + branch).splitlines()]
+                     for name in git("diff", "--name-only", below + "..." + branch).splitlines()]
     return data
 def on_card(card, how, body, title=""):
     # what the model wrote on a Card, in the order it did, for whoever reads its day
@@ -128,7 +154,7 @@ elif words[:2] == ["pr", "create"] and "--repo" in words:
     answer = here / "pr-{{}}.json".format(number)
     data = dict(number=number, state="OPEN", mergedAt=None, headRefName="")
     if bench:
-        data.update(headRefName=option("--head") or branch_here(), baseRefName="main",
+        data.update(headRefName=option("--head") or branch_here(), baseRefName=base() or "main",
                     title=option("--title"), body=text("--body") or "", isDraft="--draft" in words, url="https://github.com/" +
                     option("--repo") + "/pull/" + str(number))
         refresh(data)
@@ -148,13 +174,15 @@ elif words[:2] == ["pr", "merge"] or bench and words[:2] == ["pr", "ready"]:
                 sys.exit(1)
             data["state"] = "MERGED"
             data["mergedAt"] = "2026-12-20T00:00:00Z"
-            if bench:  # GitHub's main moves too, when the head was pushed there and holds main
+            if bench:  # GitHub's copy of the branch it goes into moves too, when the head was pushed there and holds it
+                below = data.get("baseRefName") or "main"
                 there = str(here.parent / "github" / (option("--repo") + ".git"))
-                if not subprocess.run(["git", "-C", there, "merge-base", "--is-ancestor", "main", data["headRefOid"]],
+                if not subprocess.run(["git", "-C", there, "merge-base", "--is-ancestor", "refs/heads/" + below, data["headRefOid"]],
                                       capture_output=True).returncode:
-                    subprocess.run(["git", "-C", there, "update-ref", "refs/heads/main", data["headRefOid"]],
+                    subprocess.run(["git", "-C", there, "update-ref", "refs/heads/" + below, data["headRefOid"]],
                                    capture_output=True)
-                for card in re.findall(r"(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #(\\d+)", data.get("body") or ""):
+                for card in re.findall(r"(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? #(\\d+)", data.get("body") or "") \\
+                        if below == "main" else ():  # GitHub closes an issue only where its default branch takes the change
                     issue = here / "issue-{{}}.json".format(card)
                     if issue.is_file():
                         issue.write_text(json.dumps(dict(json.loads(issue.read_text(encoding="utf-8")), state="CLOSED")))
@@ -174,6 +202,8 @@ elif bench and words[:1] in (["pr"], ["issue"]) and words[1:2] in (["edit"], ["c
             data["title"] = given("--title")[-1]
         if body is not None:
             data["body"] = body
+        if words[0] == "pr" and base():
+            data["baseRefName"] = base()
         if names("--add-label") or names("--remove-label"):
             removed = [name.casefold() for name in names("--remove-label")]
             kept = [label for label in data.get("labels", [])
@@ -368,7 +398,8 @@ def mandate(paths, commands, days=7):
 
 def question(prepared):
     """The words of a prepared question, as the host asks them."""
-    return prepared["nativeRequest"]["questions"][0]["question"]
+    asked_ = prepared["nativeRequest"]["questions"][0]
+    return asked_.get("question") or asked_["title"]
 
 
 def served(*sentences):
@@ -378,7 +409,8 @@ def served(*sentences):
 
 def labels(prepared):
     """The answers a prepared question offers, in their order."""
-    return [option["label"] for option in prepared["nativeRequest"]["questions"][0]["options"]]
+    return [option if isinstance(option, str) else option["label"]
+            for option in prepared["nativeRequest"]["questions"][0]["options"]]
 
 
 def aria_instructions(host):
@@ -412,10 +444,15 @@ def command(name, args=""):
     return said(text)
 
 
+def prepares_with(out):
+    """The gate's subcommand that prepared the question `out`."""
+    return "prepare-git-review" if "reviewId" in out else "prepare-report"
+
+
 def prepared(out):
     """The conversation preparing a question with the gate, and the gate's answer `out`."""
-    call = "python3 \"$HOME/.claude/hooks/ddl_gate.py\" prepare-report --runtime claude <<'JSON'\n{}\nJSON".format(
-        json.dumps({"language": "ja"}))
+    call = "python3 \"$HOME/.claude/hooks/ddl_gate.py\" {} --runtime claude <<'JSON'\n{}\nJSON".format(
+        prepares_with(out), json.dumps({"language": "ja"}))
     printed = json.dumps(out)
     return [{"type": "assistant", "message": {"role": "assistant", "content": [
                 {"type": "thinking", "thinking": "+++DDL_REPORT\n\nThe pitch, summarized.", "signature": "walk"},
@@ -750,6 +787,18 @@ class ResultsTest(unittest.TestCase):
         path = pathlib.Path(root or self.root) / ".ddl" / "events.jsonl"
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
+    def waited(self, ident, minutes):
+        """The question `ident` put on the screen `minutes` ago, and nobody anywhere since."""
+        def ago(minutes):
+            return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        path, there, rows = self.root / ".ddl" / "events.jsonl", self.tmp / "grants" / "brief" / "present.json", self.ledger()
+        for row in rows:
+            if row.get("kind") == "asked" and row.get("id") == ident:
+                row["ts"] = ago(minutes)
+        if there.exists():
+            there.write_text(json.dumps(dict(json.loads(there.read_text(encoding="utf-8")), at=ago(minutes + 1))), encoding="utf-8")
+        path.write_text("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows), encoding="utf-8")
+
     def gh(self, *words):
         """The stand-in gh run as a conversation runs it after the gate let the call pass: what it printed."""
         proc = subprocess.run([str(self.bin / "gh"), *words], capture_output=True, text=True, env=self.env)
@@ -795,7 +844,7 @@ class ResultsTest(unittest.TestCase):
         """A question prepared with the gate's prepare-report, in Japanese unless `fields` say otherwise (in the
         directory and by the conversation `where` names, when it does); what the gate printed (reportId, report,
         nativeRequest)."""
-        data = dict({"language": "ja", "decision": "このピッチをどうするか", "recommendation": "進める",
+        data = dict({"language": "ja", "decision": "このピッチをどうするか", "recommendation": "いいね",
                      "consequence": "答えのとおりに進む", "detail": "## Pitch\n\nWhat the pull request holds.\n"},
                     **fields)
         code, out, err = self.gate("prepare-report", "--runtime", "claude", stdin=data, cwd=where[0], session=where[1])
@@ -877,10 +926,10 @@ class ResultsTest(unittest.TestCase):
 
     def built_after_go(self, branch, paths=("src/**", *NOTES), commands=("test", "commit", "pr")):
         """The proposal on `branch` asked on its Card (`proposed`) with the mandate it asks (`paths`, `commands`), answered
-        進める, and the Stage that follows begun as /realize begins it: the Run of that answer, with this conversation its
+        いいね, and the Stage that follows begun as /realize begins it: the Run of that answer, with this conversation its
         lead. (the proposal's report ID, the conversation record)."""
         out = self.prepare(kind="plan", card=self.proposed(branch), grant=mandate(paths, commands))
-        record = self.principal_answers(out, "進める")
+        record = self.principal_answers(out, "いいね")
         self.lead_run(out["reportId"], record, paths)
         return out["reportId"], record
 
@@ -1029,6 +1078,17 @@ class ResultsTest(unittest.TestCase):
         (hooks / "RELEASE").write_text(release + "\n", encoding="utf-8")
         self.gate_file = str(hooks / "ddl_gate.py")
 
+    def older(self):
+        """The gate runs as an older one from here on, until `updated`."""
+        entry = self.tmp / "older" / "ddl_gate.py"
+        entry.parent.mkdir(exist_ok=True)
+        entry.write_text(OLDER.format(str(TOOLS)), encoding="utf-8")
+        self.gate_file = str(entry)
+
+    def updated(self):
+        """DDL as it stands is installed: the gate that runs from here on."""
+        self.gate_file = GATE
+
     def release_reviewed(self, environment):
         """The release the principal approved: the one Git review `release --prepare` makes for the personal environment
         `environment`, asked and answered with its first option. (the review, the conversation record)."""
@@ -1037,3 +1097,165 @@ class ResultsTest(unittest.TestCase):
             raise AssertionError("release --prepare left something out ({}): {}".format(code, err.strip()))
         review = self.git_review(out)
         return review, self.transcript(said("リリースして"), git_reviewed(review, labels(review)[0]))
+
+
+class Conversation:
+    """One conversation of the principal's with `project` on `host` (HOSTS), in the rows that host records, from its start.
+    What each step of it hears from the gate stays in `told`."""
+
+    def __init__(self, project, host, session=SESSION):
+        self.project, self.host, self.session = project, host, session
+        self.rows, self.turns, self.asks, self.told = [], 0, 0, ""
+        code, out, err = self.gate("session-start", "--runtime", host, stdin={
+            "session_id": session, "transcript_path": self.record(), "cwd": str(project.root),
+            "hook_event_name": "SessionStart", "source": "startup"})
+        if code or err:
+            raise AssertionError("the gate's session-start hook failed ({}): {}".format(code, err.strip()))
+        self.told = json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+    def record(self):
+        """This conversation's record as it stands: one file, which grows."""
+        path = self.project.tmp / "{}-{}.jsonl".format(self.host, self.session)
+        path.write_text("".join(json.dumps(row) + "\n" for row in self.rows), encoding="utf-8")
+        return str(path)
+
+    def gate(self, *args, stdin=None):
+        """A gate subcommand as this conversation runs it, its host naming it: (exit code, stdout, stderr)."""
+        name = {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}[self.host]
+        proc = subprocess.run([sys.executable, "-I", PATIENT, self.project.gate_file, *args], capture_output=True,
+                              input=stdin if stdin is None or isinstance(stdin, str) else json.dumps(stdin), encoding="utf-8",
+                              env=dict(self.project.env, **{name: self.session}), cwd=str(self.project.root))
+        return proc.returncode, proc.stdout, proc.stderr
+
+    def hook(self, event, call=None, tool="Bash", **fields):
+        """What the gate says at `event`: (its decision, None where the host decides; its reason or what it tells)."""
+        code, out, err = self.gate(event, "--runtime", self.host, stdin=self.project.payload(event, call, self.record(), tool, **dict(
+            {"turn_id": "turn-{}".format(self.turns), "session_id": self.session}, **fields)))
+        if code or err:
+            raise AssertionError("the gate's {} hook failed ({}): {}".format(event, code, err.strip()))
+        found = json.loads(out) if out else {}
+        own = found.get("hookSpecificOutput", {})
+        self.told = "\n".join(filter(None, (found.get("systemMessage"), own.get("additionalContext"), found.get("reason"),
+                                            own.get("permissionDecisionReason"))))
+        return own.get("permissionDecision") or found.get("decision"), self.told
+
+    def types(self, text):
+        """The principal types `text`: the prompt's hook, then its row. What the gate told the conversation then."""
+        self.turns += 1
+        told = self.hook("user-prompt-submit", prompt=text)[1]
+        if self.host == "claude":
+            typed = re.fullmatch(r"/(\w+)(?: (.*))?", text)
+            self.rows += command(typed[1], typed[2] or "") if typed else said(text)
+        else:
+            turn = "turn-{}".format(self.turns)
+            self.rows += [{"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn}},
+                          {"type": "event_msg", "timestamp": now_stamp(), "payload": {
+                              "type": "item_completed", "turn_id": turn, "item": {
+                                  "type": "UserMessage", "id": "typed-{}".format(self.turns),
+                                  "content": [{"type": "text", "text": text}]}}}]
+        return told
+
+    def shows(self, text):
+        """The conversation ends its turn with `text`."""
+        self.rows += wrote(text) if self.host == "claude" else [{"type": "response_item", "payload": {
+            "type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]}}]
+
+    def edits(self, path):
+        """One edit of the file `path` of the project, which prints `app`: the gate's decision and reason."""
+        if self.host == "claude":
+            return self.hook("pre-tool-use", {"file_path": str(self.project.root / path), "old_string": "app",
+                                              "new_string": "months"}, "Edit")
+        return self.hook("pre-tool-use", {"command": "*** Begin Patch\n*** Update File: {}\n@@\n-print('app')\n+print('months')\n"
+                                                     "*** End Patch\n".format(path)}, "apply_patch")
+
+    def runs(self, call, printed=None):
+        """One shell call: the gate's decision and reason; once it was let go and `printed` something, the host's hook after
+        it too."""
+        found = self.hook("pre-tool-use", call)
+        if found[0] != "deny" and printed is not None:
+            self.hook("post-tool-use", call, tool_response={"stdout": printed, "stderr": "", "interrupted": False, "isImage": False}
+                      if self.host == "claude" else printed)
+        return found
+
+    def prepares(self, **fields):
+        """A question prepared with prepare-report: what the gate printed. AssertionError with its words when it refuses."""
+        code, out, err = self.gate("prepare-report", "--runtime", self.host, stdin=dict(
+            {"language": "en", "decision": "Build it so?", "recommendation": "Looks good", "consequence": "It is built",
+             "detail": "## Plan\n\nThe month list first."}, **fields))
+        if code:
+            raise AssertionError("prepare-report failed: " + err.strip())
+        return json.loads(out)
+
+    def reviews(self, command):
+        """The Git review of `command`, prepared with prepare-git-review: what the gate printed."""
+        code, out, err = self.gate("prepare-git-review", "--runtime", self.host, stdin={"language": "en", "operations": [
+            {"cwd": str(self.project.root), "command": command}]})
+        if code:
+            raise AssertionError("prepare-git-review failed: " + err.strip())
+        return json.loads(out)
+
+    def puts(self, prepared_, seen=True):
+        """The prepared question put on the screen: the gate's decision and reason; the rows of it once it was let go, unless
+        nobody has `seen` it yet."""
+        self.asks += 1
+        tool = "AskUserQuestion" if self.host == "claude" else "request_user_input_async"
+        rows = prepared(prepared_) if self.host == "claude" else self.on_codex(prepared_)[2:5]
+        self.rows += self.numbered(rows)
+        self.shows("+++DDL_REPORT\n\n**To decide** Does it go on so?\n\n**Choices** Looks good / Revise")  # it names no ID
+        found = self.hook("pre-tool-use", prepared_["nativeRequest"], tool, tool_use_id="{}-{}".format(QUESTION_ID, self.asks))
+        if found[0] != "deny":
+            self.rows += self.numbered(asked(prepared_) if self.host == "claude" else self.on_codex(prepared_)[5:7])
+        return found
+
+    def numbered(self, rows):
+        """`rows`, recorded now, with the IDs of their calls told apart from those of an earlier question here."""
+        text = json.dumps(rows)
+        for name in ("prepare-call", QUESTION_ID):
+            text = text.replace(name, "{}-{}".format(name, self.asks))
+        return [dict({"timestamp": now_stamp()}, **row) for row in json.loads(text)]
+
+    @staticmethod
+    def on_codex(prepared_):
+        """The rows Codex records of a prepared question, from the turn's start to its answer."""
+        printed = {"@PREPARE_ARGS_JSON@": json.dumps({"cmd": "python3 ~/.codex/hooks/ddl_gate.py {} --runtime codex "
+                                                             "<<'JSON'\n{{}}\nJSON".format(prepares_with(prepared_))}),
+                   "@REQUEST_JSON@": json.dumps(prepared_["nativeRequest"])}
+        rows = [json.loads(line) for line in (TOOLS / "fixtures" / "report_flow_codex.jsonl").read_text().splitlines()]
+        for row in rows:
+            item = row["payload"]
+            item.update({key: printed.get(value, value.replace("@PREPARED_JSON@", json.dumps(prepared_)))
+                         for key, value in item.items() if isinstance(value, str)})
+        return rows
+
+    def answers(self, prepared_, label):
+        """The question on the screen answered `label`: an option, or words of the principal's own. What the gate told the
+        conversation then."""
+        if self.host == "claude":
+            self.rows += self.numbered(answered(prepared_, label))
+            return self.hook("pre-tool-use", "git status")[1]
+        return self.types("<send_user_message_question_reply>\n{}\n</send_user_message_question_reply>".format(json.dumps([{
+            "questionItemId": json.dumps(["request_user_input_async", "{}-{}".format(QUESTION_ID, self.asks), 0]),
+            "question": prepared_["nativeRequest"]["questions"][0]["title"], "answer": label}])))
+
+    def closes(self, prepared_, minutes=11):
+        """The question on the screen closes with no answer, put up `minutes` ago and nobody anywhere since: Claude Code hands
+        the gate the question's own result before its record holds it, and Codex's turn, which the gate held, goes on once its
+        time is over. What the gate told the conversation then."""
+        if self.host == "claude":
+            found = self.numbered(answered(prepared_, ""))
+            found[0]["toolUseResult"].update(answers={}, afkTimeoutMs=600000)
+            told = self.hook("post-tool-use", prepared_["nativeRequest"], tool="AskUserQuestion",
+                             tool_use_id="{}-{}".format(QUESTION_ID, self.asks), tool_response=found[0]["toolUseResult"])[1]
+            self.rows += found
+            return told
+        self.project.waited(prepared_["reportId"], minutes)
+        return self.hook("stop")[1]
+
+    def says_yes_to(self, **fields):
+        """The prepared question of `fields`, put on the screen and answered with its first option."""
+        out = self.prepares(**fields)
+        found = self.puts(out)
+        if found[0] == "deny":
+            raise AssertionError("the gate held the question back: {}".format(found))
+        self.answers(out, labels(out)[0])
+        return out

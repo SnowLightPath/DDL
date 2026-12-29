@@ -28,7 +28,12 @@ def message(text, trigger="composer"):
 
 
 def hook_record(directory, payload):
-    """Keep the original messages in their order, including the host's own turn IDs."""
+    """Keep the original messages in their order, including the host's own turn IDs. A call or an end of the turn belongs to
+    the turn the owner's last input began, as in a live conversation: `codex exec`, which carries it, is a turn of its own,
+    in which the gate sees no person. The prompt that `codex exec` itself is given stays its own, but for the first line of
+    a conversation: until Codex has begun one, the owner has none to say it in (Owner.speak), so that prompt is theirs.
+    What the owner's record holds of `codex exec`'s own turns begins none of theirs: a question nobody answered adds no
+    input after them (Owner.leave)."""
     owner = directory / "owner.jsonl"
     if not owner.exists():
         return
@@ -41,6 +46,13 @@ def hook_record(directory, payload):
     offset = int((directory / "offset").read_text())
     record.write_bytes(owner.read_bytes() + raw[offset:])
     payload["transcript_path"] = str(record)
+    said = [row["payload"] for row in map(json.loads, owner.read_text(encoding="utf-8").splitlines())]
+    started = [row["turn_id"] for row in said if row.get("type") == "task_started"
+               and (row.get("turn_attribution") or {}).get("turn_trigger") != "exec"]
+    first = len(started) == 1 and [part.get("text") for part in said[-1].get("item", {}).get("content", ())] == [
+        payload.get("prompt")]
+    if payload.get("turn_id") and started and (first or payload.get("hook_event_name") != "UserPromptSubmit"):
+        payload["turn_id"] = started[-1]
     if rollout:
         (directory / "rollout").write_text(str(rollout))
 
@@ -49,12 +61,15 @@ def answer_resumes(directory, words, payload):
     """True for the start of a resumed session whose only new input is the person's answer to a question, the last
     turn of the owner's record. The walk carries each next input by resuming the session; in a live conversation the
     answer begins a turn of the same session and nothing resumes, so the gate is not told of a resume there (a resume
-    would end what was asked before it, the review just answered too)."""
+    would end what was asked before it, the review just answered too). True too where the owner left the question unanswered
+    (Owner.leave): the turn that asked it goes on in a live conversation."""
     if "session-start" not in words or payload.get("source") != "resume":
         return False
     try:
         lines = (directory / "owner.jsonl").read_text(encoding="utf-8").splitlines()
         started, said = (json.loads(line)["payload"] for line in lines[-2:])
+        if said.get("type") == "function_call" and said.get("name") == "request_user_input_async":
+            return True
         trigger = (started.get("turn_attribution") or {}).get("turn_trigger")
         return started.get("type") == "task_started" and trigger == "send_user_message_async_question" and \
             said.get("type") == "item_completed" and said.get("turn_id") == started.get("turn_id")
@@ -109,6 +124,7 @@ class Owner:
         self.gate = project.root / ".codex/hooks/ddl_gate.py"
         self.session = None
         self.turn = None
+        self.live = None  # the turn the owner's last input began
         self.reply = None  # the last answer given to a question, as the host hands it to the model
 
     def append(self, rows):
@@ -127,6 +143,7 @@ class Owner:
     def speak(self, text):
         rows = message(text)
         self.append(rows)
+        self.live = rows[0]["payload"]["turn_id"]
         if self.session:
             self.call("user-prompt-submit", "UserPromptSubmit", prompt=text, turn_id=rows[0]["payload"]["turn_id"])
         self.keep()
@@ -150,20 +167,28 @@ class Owner:
             raise ValueError(hook.get("permissionDecisionReason") or "The gate refused the call.")
         return hook
 
+    def put(self, ident, report):
+        """The question of the prepared `report` (`ident`) on the owner's screen, as their record holds it; (the tool's name,
+        the call's ID). The gate lets it be put, but for one that waited in the queue and that the model's own call has put
+        there already: such a question is on a screen once, and the gate refuses the second call of it."""
+        name, call, request = "request_user_input_async", "choice-" + ident[2:], report["nativeRequest"]
+        if not (report.get("queue") is True and any(
+                event.get("kind") == "asked" and event.get("id") == ident for event in self.copy.ledger())):
+            self.call("pre-tool-use", "PreToolUse", tool_name=name, tool_input=request, tool_use_id=call)
+        self.append([entry("response_item", type="function_call", name=name, call_id=call,
+                           arguments=json.dumps(request))])
+        return name, call
+
     def answer(self, report, prefix="R-", option=0):
         """Choose an answer of a prepared report's question, the first unless `option` names another by its place
         (`prefix` "G-": a Git review's, whose first is OK), or write the words `option` into it (READING), as the owner
         does. The answer is the owner's last input until the next is said, and `reply` holds it as the host hands it to
         the model. Unrecorded when the question was put and the gate did not take the answer."""
         ident = prefix + report["id"]
-        request = report["nativeRequest"]
-        question = request["questions"][0]
+        question = report["nativeRequest"]["questions"][0]
         words = option if isinstance(option, str) else None
         label = words or question["options"][option]
-        name, call = "request_user_input_async", "choice-" + report["id"]
-        self.call("pre-tool-use", "PreToolUse", tool_name=name, tool_input=request, tool_use_id=call)
-        self.append([entry("response_item", type="function_call", name=name, call_id=call,
-                           arguments=json.dumps(request))])
+        name, call = self.put(ident, report)
         try:  # while the question still waits for the gate, it refuses the next call too
             self.said(name, call, question["title"], label, READING if words else 0)
             self.call("pre-tool-use", "PreToolUse", tool_name="exec_command", tool_input={"cmd": "git status"})
@@ -174,6 +199,20 @@ class Owner:
             raise Unrecorded("The gate did not record the answer.")
         self.keep()
         return ident
+
+    def leave(self, report, prefix="R-", minutes=31):
+        """Nobody answers a prepared report's question, put up `minutes` ago with nobody anywhere since: the turn's end,
+        which the gate held till then, goes on with what the gate says, and `reply` holds that as the host hands it to the
+        model. False where the gate lets the turn end instead."""
+        ident = prefix + report["id"]
+        self.put(ident, report)
+        self.copy.waited(ident, minutes)
+        said = self.run("stop", "--runtime", "codex", data={
+            "session_id": self.session, "cwd": str(self.copy.root), "transcript_path": str(self.record),
+            "hook_event_name": "Stop", "turn_id": self.live, "last_assistant_message": ""})
+        self.keep()
+        self.reply = said.get("reason")
+        return said.get("decision") == "block"
 
     def choose(self, name, call, request, option):
         """Choose an answer of a question the model asked with the host's own question tool (`name`, its call ID
@@ -200,6 +239,7 @@ class Owner:
         text = "<send_user_message_question_reply>" + reply + "</send_user_message_question_reply>"
         rows = message(text, "send_user_message_async_question")
         self.append(rows)
+        self.live = rows[0]["payload"]["turn_id"]
         self.call("user-prompt-submit", "UserPromptSubmit", prompt=text, turn_id=rows[0]["payload"]["turn_id"])
         self.reply = text
 

@@ -9,6 +9,32 @@ page() { sed "s|@HERE@|$(printf '%s' "$here" | sed 's/[&|\\]/\\&/g')|" "$here/pa
 tongue=${LC_ALL:-${LC_MESSAGES:-$LANG}}
 case "$tongue" in C | C.* | POSIX) tongue= ;; esac
 speak() { [ -z "$tongue" ] || printf '\nUntil they type words of their own, speak the language of this computer: %s\n' "${tongue%%.*}"; }
+# What keeps a model that an outside text fooled from sending anywhere: the program that puts it into an app, as the person's
+# own table names it. OpenCode opened from another program may have a configuration folder of its own, with no table in it.
+# A table can name a program that has moved, so it is tried on an empty folder before the plan counts on it.
+works() {
+  try=$(mktemp -d 2>/dev/null) || return 1
+  "$1" "$try" > /dev/null 2>&1 < /dev/null
+  did=$?
+  rm -rf "$try"
+  return $did
+}
+shield() {
+  table=$HOME/.config/ddl/resources.toml
+  case "$XDG_CONFIG_HOME" in /*) [ ! -f "$XDG_CONFIG_HOME/ddl/resources.toml" ] || table=$XDG_CONFIG_HOME/ddl/resources.toml ;; esac
+  put=$(awk '
+    function out() { if (role && put != "") { print put; exit } }
+    /^[[:space:]]*\[/ { out(); role = 0; put = "" }
+    /^[[:space:]]*roles[[:space:]]*=[[:space:]]*\[[[:space:]]*["\047]defense["\047][[:space:]]*,?[[:space:]]*\]/ { role = 1 }
+    /^[[:space:]]*put[[:space:]]*=[[:space:]]*["\047]/ { put = $0; sub(/^[^"\047]*["\047]/, "", put); sub(/["\047].*/, "", put) }
+    END { out() }' "$table" 2>/dev/null | head -1)
+  case "$put" in "~/"*) at_home=$HOME/${put#"~/"} ;; /*) at_home=$put ;; *) at_home= ;; esac
+  if [ -n "$at_home" ] && works "$at_home"; then
+    printf '\n## When a new app calls a model\n\nA defense goes in from the first version, unasked; an app that was there before gets none unasked. The plan says in one line that it goes in, and asks one thing: where the app may send. Before you write the app, run `%s <the app folder> <js|python>` and read what it prints. Every call to the model goes through what it put there, and its policy names where the app may send, nothing else. When it fails, ask whether to go on without.\n' "$put"
+  else
+    printf '\nWhen a new app is to call a model, say before you build it that no defense goes in: this computer has none that works.\n'
+  fi
+}
 # `ddl` sets up the folder itself. The others go by the nearest folder that says how it runs, as the gate does: from here up
 # to the repository, below the home folder.
 at=.
@@ -27,9 +53,10 @@ case "$says" in
   *DDL-SONATA*) page "sonata-$1"; records=$1 ;;
   *DDL-PROTOCOL* | *DDL-SYMPHONY*)
     if [ "$1" = realize ]; then page card; else page card-draft; fi
-    speak; exit 0 ;;
+    shield; speak; exit 0 ;;
   *) page "aria-$1" ;;
 esac
+shield
 speak
 printf '\n## This folder\n\n'
 [ "$at" = . ] || printf 'It is part of `%s`, where `design.md` and `design-history.md` are.\n\n' "$at"

@@ -11,7 +11,7 @@ Design-Doc Loop (DDL) is a way for people and AI to shape a better experience to
 Three ways of working follow (with a `## Turn`, its operation comes first):
 
 - Never add to the experience what was not said (such as where it lives or how it ships): show it as a premise, or ask with the save question.
-- When the principal says something is wrong, first return the experience sentences that change (before, after, dropped), then, without waiting (also when it reverses an agreed sentence), change what was built; when none changes, say so in one line.
+- When the principal says something is wrong, ask what differs if they did not say, return the experience sentences that change (before, after, dropped), and change what was built once they say yes; when no sentence changes, say so in one line and fix it.
 - After a build and after each correction, run what was made as its user does (a page with no browser at hand: its script, on the real data, with a stand-in for what the browser gives); tests alone do not show that it works. Report what it showed and what could not be run.
 
 The principal says what they want; you write it as the experience, in their words: what they see and do, with the empty, failure and boundary cases, dropping nothing they said. They agree, and only what is written is built.
@@ -28,8 +28,8 @@ In a project with the line `→ DDL-ARIA`, only `aria/protocol.md`, `aria/approv
 In Aria and Sonata these lines win over a skill's words, in every phase:
 
 - **What they lack:** a Scopes table, a Close stage, a worker, a Card, a Turn, a snapshot. Skip a step that needs one, and when a skill says to read an operation those files lack, do not open it. The whole folder is the one scope. A missing `design.md` is normal: `$draft` makes it at the save.
-- **Questions:** only the save, the plan, and the last one (`OK` or `Say more`), and what to do when an agreed sentence (in Sonata, an earlier fix too) cannot hold, the code may be right or a hole stays; in Aria, where you write it, it names what was built and what each answer does (OK ends it; Say more: you fix what they say). Never ask to approve a scope or file list apart from the plan, or why they named a technology (record it in their words as their preference). Write the empty, failure and boundary cases yourself; the save question names those they did not say, as premises to correct.
-- **What they say is wrong** is a correction, not an answer: the open question ends, the changed sentences come first, then the fix, and the last question is asked anew. Then look through all you built for words that still say the old thing (a note, a legend, the README).
+- **Questions:** only the save (after their yes to the sentences), the plan, and the last one (`OK` or `Say more`), and what to do when an agreed sentence (in Sonata, an earlier fix too) cannot hold, the code may be right or a hole stays; in Aria, where you write it, it names what was built and what each answer does (OK ends it; Say more: you fix what they say). Never ask to approve a scope or file list apart from the plan, or why they named a technology (record it in their words as their preference). Write the empty, failure and boundary cases yourself; the save question names those they did not say, as premises to correct.
+- **What they say is wrong** is a correction, not an answer: the open question ends, the changed sentences wait for their yes, then the fix, and the last question is asked anew. Then look through all you built for words that still say the old thing (a note, a legend, the README).
 - **Samples** go in the reply, each with a letter, written into no file; the letter they type is their choice, with no prepared question.
 - **Words:** say what they see and do; name no scope, stage, detection, Close, Turn or operation.
 
@@ -59,10 +59,10 @@ The notebook's outline, which the adapter's gate derives from `design.md`, is in
 ## Structure
 
 - `design.md` - The design: the experience of the person who uses the thing, and the decisions bound to it (Experience first, then Binding Decisions, and Direction and Acceptance Gates when drafted, beside the scopes, principles and validation — the protocol’s Notebook operation)
-- `design-history.md` - The history beside the notebook (retired stages, the principal's words, report IDs); not loaded at session start, read for a reason or a source
+- `design-history.md` - The history beside the notebook (retired stages, the principal's words, report IDs); read only for a reason or a source
 - `.agents/skills/<name>/SKILL.md` with `agents/openai.yaml` - The DDL skills and the protocol skill `ddl-protocol`, when DDL is copied into the project (a skill runs only on `$name`); with the user-level install they live in `$HOME/.codex/skills/` and a project copy takes precedence
 - `.agents/skills/ddl-protocol/` - The protocol skill: the entry `SKILL.md` with the instruction set, the reading map and the Host section (this host's part), and nine operations beside it; a skill reads the entry in Phase 0 and one operation before each action, from the selected protocol
-- `.codex/` - The Codex adapter: `config.toml`, `agents/` (`explorer`, `worker`), `hooks.json` with `hooks/` (the gate hook; the Host section of the protocol entry), when copied into the project; else in `$HOME/.codex/`
+- `.codex/` - The Codex adapter: `config.toml`, `agents/` (`explorer`, `worker`), `hooks.json` with `hooks/` (the gate hook; the Host section of the protocol entry), when copied here; else in `$HOME/.codex/`
 - `.ddl/` - What the gate writes inside the project: the Run ledger (events and Runs) and, under `outline/`, the notebook's outline, not the notebook; it ignores itself, never committed
 
 ## Detection Targets
@@ -95,14 +95,14 @@ Every skill defines its own D-targets (D1, D2, …). Cross-cutting targets below
 3. Scan for Detection Targets at each phase boundary
 4. In a project whose notebook has a `## Turn` section, only the principal's `turn` command makes a conversation the Turn; a finding the principal speaks in another conversation becomes a Queued Card, and that conversation goes on with its work: read the DDL protocol's entry and its Turn operation first.
 5. There, only `$watch` opens the project's Watch, and 「見ていて」 (watch) asks the same question: read the same two first.
-6. In a Turn too, the changed sentences come first. Never change or drop an agreed sentence silently. A request that is not a correction ("show me samples, I want to choose") is answered with samples, changing nothing built; the sample chosen becomes the correction
+6. In a Turn too, the changed sentences wait for a yes. Never change or drop an agreed sentence silently. A request that is not a correction ("show me samples") is answered with samples, changing nothing built; the sample chosen becomes the correction
 7. A typed next command or another remark is never an answer to a question: the question waits
 
 ### On completion
 
 1. Say in one line of each Experience sentence the work served whether it holds and what satisfies it, then what changed (files, lines, scopes) and anything built that is not in the experience
 2. List any Detection Targets that fired
-3. After a Close stage (the protocol’s Close operation), state that nothing remains; otherwise name a next skill only when work this skill cannot do remains, with the reason (`$draft` ends by naming `$realize`; `$realize` ends with Close)
+3. End with one line in plain words: what remains (after a Close stage, the protocol’s Close operation: nothing) and what the principal can say next; never the line said last
 
 ## Constraints
 

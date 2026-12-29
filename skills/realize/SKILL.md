@@ -57,15 +57,15 @@ Before planning and when dependencies change, run `python3 -I -B <this skill>/sc
 
 +++STOP: always
 
-Ask once to implement, revise or hold (Approval). Lead with what people get, how, why and what is authorized. If the request lacks Experience sentences, write them from the principal's words, marked outside the design, first in report and question: approval adopts them. Give the sentences served, files by lane (one owner each, resolve D7 first), each changed contract's shape and example, principles, how each Binding Decision holds, first stage, deviations, gates and mandate (Run). Give each delegated `Unbound:` choice and why. Offer pending lines or leave pending. A technology argument changing a Binding Decision needs D6's options and approval naming it.
-A proposal's Go approves plan and mandate: write plan, holder and `Builds:` on its Card (Turn), start the Run with its report ID (Run step 2), ask only about choices or a mandate omitted there. Ask a wanted sample first (Approval step 2). Once agreed, show all screens by look in stage one, marking what cannot yet work (unless mechanism first was agreed). Say which work and which wait in the consequence.
+Return the plan first: what works in which order, what is shown when, what you may decide unasked (a small job's in a line or two, never left out). Under it ask its one prepared question (Approval), then ask nothing until something the plan named. Sentences the design lacks come first, from the principal's words: approval adopts them. Report the sentences served, files by lane (one owner each, resolve D7 first), each changed contract's shape and example, principles, how each Binding Decision holds, deviations, gates and mandate (Run). Give each delegated `Unbound:` choice and why. Offer pending lines or leave pending. A technology argument changing a Binding Decision needs D6's options and approval naming it.
+On a Card its question is `card`, the mandate its `grant`; agreed, or going on as a pitch (Approval), write plan, holder and `Builds:` there (Turn). Ask a wanted sample first (Approval step 2). Once agreed, show all screens by look in stage one, marking what cannot yet work (unless mechanism first was agreed); the consequence says which work and which wait.
 End with Close, adding it to Direction if missing. Name the commit and any requested `remote` push covered by Git review. With a private `## GitHub` repository name instead the Card (Queued then Building), branch and pull request Close opens (step 6). Request `commit`, `pr`, and `card` to make or label a Card (Run Formats).
 
-In Aria the plan is a few lines outside the notebook: what changes, the one run that checks the Experience; once approved, build, reflect it in the notebook, look for a hole (`closing.md` beside `/ice`'s file), make that run, then Phase 7. In Sonata it names no Card, pull request or Turn, its mandate no `commit`, whatever the notebook holds.
+In Aria the plan stays outside the notebook: what changes, the one run that checks the Experience; once approved, build, reflect it in the notebook, look for a hole (`closing.md` beside `/ice`'s file), make that run, then Phase 7. In Sonata it names no Card, pull request or Turn, its mandate no `commit`, whatever the notebook holds.
 
 ### Phase 2: IMPLEMENT
 
-**Pre-condition.** Enter this phase only after the principal's explicit approval at the STOP that preceded it: the Phase 1 plan (or its proposal's Go) on first entry, later a stage's human gate, a D1, D3, D6 or D8 STOP, or a D12 STOP from Phase 3 (per Approval). If the actual answer does not authorize the scope, return to the phase whose STOP is pending and re-present its decision.
+**Pre-condition.** Enter this phase only after the principal's explicit approval at the STOP that preceded it: the Phase 1 plan on first entry, later a stage's human gate, a D1, D3, D6 or D8 STOP, or a D12 STOP from Phase 3 (per Approval). If the actual answer does not authorize the scope, return to the phase whose STOP is pending and re-present its decision.
 
 On first entry, write the plan's new sentences into `## Experience`, the principal's words into the history; move into `## Binding Decisions` only the delegated `Unbound:` lines whose choice the approved plan stated and the lines the principal picked; write the plan's durable parts under `## Direction` as `Approved plan (<date>)` (Notebook), including the Close stage when the plan added it. Then start the Run (Run) with the plan's lanes and stages cut into items of 10–30 minutes (Parallel work), each with the Experience sentences it serves, word for word; at each item boundary read the Run's mail and take an amendment in as Run says; read the Flow operation before that, a runner or a resource. Before lanes start, write the plan's contracts into the Run's notes (`.ddl/runs/<N-id>/notes/`).
 
@@ -88,7 +88,7 @@ On first entry, write the plan's new sentences into `## Experience`, the princip
 
 In Sonata, after the last stage, one verifier on another model (Parallel work step 3) checks the whole diff against the Experience alone, and for a hole (Close step 2).
 
-Work through the Direction stages in order unless the approved plan says otherwise. After each stage, run Phase 3 for its mechanical gates, then review all compatible human gates ready at that boundary in one STOP batch (Approval) and return here for the next; after the last, Phase 3 leads into Phase 4 CLOSE, which ends with one Git review or pitch (a human gate written into the approved Close stage and a detection STOP still apply). Mark each gate that passes (Notebook).
+Work through the Direction stages in order unless the approved plan says otherwise. After each stage, run Phase 3 for its mechanical gates, then review all compatible human gates ready at that boundary in one STOP batch (Approval) and return here for the next; after the last, Phase 3 leads into Phase 4 CLOSE, which ends with one Git review or pitch (an approved human gate there and a detection STOP still apply).
 
 For each change, verify against the Experience sentences it serves, principles and Binding Decisions:
 - Comment non-obvious reasons (Reader's words)
@@ -109,7 +109,7 @@ For each change, verify against the Experience sentences it serves, principles a
   D10: Cross-Lane Edit — A worker changed a file its lane does not own
   D11: Reader Leak — a screen, message, document, comment, code or test name, or commit message carries notebook reasons, technologies, labels or instruction words the Experience does not show its reader (Reader's words)
 
-For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or restaff that lane only; for D10, the change goes back to the owning lane. Before a STOP that holds nothing, let each worker reach a safe point: its current call done, its work committed in the mandate or snapshotted. For D3 and D6, present options: keep the sentence or decision and change the approach, change the environment, change the Experience, or change the Binding Decision; only the principal chooses. An Experience sentence the principal already said is wrong changes by their word, not by a new STOP; bringing what was built in line with a standing sentence is no D3.
+For D8, stop holding only that lane (Approval, `holds`); for D9, wake, stop or restaff that lane only; for D10, the change goes back to the owning lane. Before a STOP that holds nothing, let each worker reach a safe point: its current call done, its work committed in the mandate or snapshotted. For D3 and D6, present options: change the approach, the environment, the Experience or the Binding Decision; only the principal chooses. An Experience sentence the principal said is wrong changes by their yes to it, not a new STOP; bringing what was built in line with a standing sentence is no D3.
 
 +++STOP: on D1
 +++STOP: on D3
@@ -133,8 +133,8 @@ Enter this phase only when the approved plan includes the Close stage and every 
 
 1. Reflect (Close step 1), this work's own stages included. An Experience sentence of the plan not delivered yet is built first. What stops there is D6, a sentence that cannot be delivered as written D3: stop as in Phase 2
 2. ICE: look for a hole (Close step 2); D14 stops
-3. Docs: audit and fix the documentation the change set touches
-4. Resonate: align every changed document with its language counterpart
+3. Docs: fix the documents the change set touches
+4. Resonate: align them with their language counterparts
 5. Validate (Close step 5); D12 stops as in Phase 3
 6. Read the Git review operation and its implementation, then do Close step 6: stage the whole change set and scan it and any commit the push would send (a hit is D13); when `## GitHub` names a private repository outside Sonata, the Card's branch, its pull request, only now, and the pitch; else the commit, inside the mandate or in the Git review, and the push when the plan names `remote`. A queued pitch or a mandate's commit with no push asks nothing: enter Phase 7
 
@@ -151,13 +151,13 @@ Apply steps 1, 3 and 4 with a SWARM shaped like Phase 2's, team `realize-close`,
 
 +++STOP: always
 
-In Sonata the report first shows what was built, in the Experience's words, with the checks run; the principal says what bothers them, OK committing as shown. What they say goes whole into the history and is fixed without asking: return the sentences that change, write them in the notebook, then fix what was built and run Phase 4 again. Before a fix that undoes an earlier one they did not ask to undo, ask in one line which side loses less for the person who uses the thing and write the answer in design.md.
+In Sonata the report first shows what was built, in the Experience's words, with the checks run; they say what bothers them, OK committing as shown. What is wrong: ask what differs if unsaid, return the sentences that change, wait for the yes, write them in the notebook (their words whole in the history), then fix what was built and run Phase 4 again; if none changes, say so in a line and fix it. Before a fix that undoes an earlier one they did not ask to undo, ask in one line which side loses less for the person who uses the thing and write the answer in design.md.
 
 +++Report:
 Decision: record (or, after a commit in the mandate, send) the closed work as the prepared Git review, revise it, or hold; for a pull request, Approve or Don't approve.
 Recommendation: the purpose of the change set and why its changes belong in one commit.
 Consequence: commit exactly the staged set with the exact message (after a commit in the mandate, send exactly the listed commits); the push, when the plan named `remote`, is part of the same selected action. A hold or revision records or sends nothing more (a commit in the mandate stays local). For a pull request, each answer does what Close step 6 says.
-Review detail: the prepared review's report file with the diff, named with its ID in the question, or the pull request and what Close says it holds; the complete file list and scopes; the exact message; a summary of the design.md changes (Experience added, stages and gates retired, Validation updated) and of the documentation changes; every material detection.
+Review detail: the prepared review's report file with the diff, named with its ID in the question, or the pull request and what Close says it holds; the complete file list and scopes; the exact message; the design.md changes (Experience added, stages and gates retired, Validation updated) and the documents'; every material detection.
 Choices: the prepared native question with its exact labels for one whole-set approval (Git review), or the build pitch (Close step 6).
 
 ### Phase 6: RECORD
@@ -184,11 +184,11 @@ For a pull request, carry out the answer as Close step 6 says, then enter Phase 
 
 +++STOP: always
 
-In Aria, the Outcome shows what was built in the Experience's words and asks the principal to use it and say what bothers them, OK closing. What they say next is fixed here with no command or question back: return the sentences that change (before, after, dropped), write them in the notebook, then fix what was built, look for a hole in the fix and say so in one line. At OK or the conversation's end, each thing left unfixed goes at the notebook's end as one `Left: <what>` line.
+In Aria, the Outcome shows what was built in the Experience's words and asks the principal to use it and say what bothers them, OK closing. What is wrong is fixed here: ask what differs if unsaid, return the sentences that change (before, after, dropped), wait for the yes, write them in the notebook, then fix what was built, look for a hole in the fix and say so in one line; if none changes, say so and fix it. At OK or the conversation's end, write each thing left unfixed at the notebook's end as a `Left: <what>` line.
 
 +++Report:
-Outcome: what now works, what running it as its user showed and what could not be run, each Experience sentence the work served holding or not; the commit (and push) that closed the work (after commits in the mandate with no push: each commit's message and file count, and the commit to undo them to), or the pull request and its state; and either that nothing remains or what was left with its reason (such as a Binding Drift awaiting a choice); then, with open Cards and no Turn open, a line like `Open Cards: Queued 2. No Turn is open; /turn opens it here`.
-Recommendation: none after a Close; name a next command only when work this command cannot do remains, with the reason (Approval).
+Outcome: what now works, what running it as its user showed and what could not be run, each Experience sentence the work served holding or not; the commit (and push) that closed the work (after commits in the mandate with no push: each commit's message and file count, and the commit to undo them to), or the pull request and its state; and Close's last line; then, with open Cards and no Turn open, a line like `Open Cards: Queued 2. No Turn is open; /turn opens it here`.
+Recommendation: none after a Close; else the next step in one plain line (Approval).
 Consequence: no approval is asked; a named leftover starts its own workflow only when the principal chooses it.
 Review detail: implemented files/scopes and key decisions; Binding Decisions honored or changed; Direction stages and deviations; mechanical results and actual human gates passed; advance-approved gates and what each would have shown; the Close changes recorded; detections and their resolution; the Run's count and flow lines (Run Formats). Tell native checks from simulated and unverified ones.
 Choices: none; end the turn.

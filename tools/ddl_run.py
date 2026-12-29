@@ -31,6 +31,8 @@ Usage (from inside the project; the project and its `.ddl/` ledger come from the
   python3 tools/ddl_run.py setup <install|protect|key|passphrase-key>… | threads [--language en|ja]
   python3 tools/ddl_run.py setup G-<id>
   python3 tools/ddl_run.py wake [--signed-in]
+  python3 tools/ddl_run.py agreed --words '<their words>'
+  python3 tools/ddl_run.py question-time [5m|10m|never]
   python3 tools/ddl_run.py report (--transcript FILE --runtime claude|codex | --session ID | --run N-ID)
                                   [--language ja|en]
   python3 tools/ddl_run.py report --kinds [--since <date>] [--language ja|en]
@@ -1072,10 +1074,10 @@ Card line, else that one), the closed pull requests, merged or not, and, when a 
 request, the `card/<n>-` branches: such a Card is a proposal pitch when its branch changes the notebook and its history
 alone, and asks another decision when it has no such branch. A draft, which only an older version opened for a proposal,
 is no pitch, nor is one made ready on GitHub that still changes the notebook and its history alone, its events holding
-`ready_for_review`: one line names them, one that got Go among them (`以前の版が残したドラフトPR: DDL #34。提案はCardで聞くため、担当の会話がクローズできます（gh pr close）。回答とブランチは残ります`). A pull request listed open that gh then reports merged or closed (on its
+`ready_for_review`: one line names them, one answered Looks good among them (`以前の版が残したドラフトPR: DDL #34。提案はCardで聞くため、担当の会話がクローズできます（gh pr close）。回答とブランチは残ります`). A pull request listed open that gh then reports merged or closed (on its
 page meanwhile) is no pitch, and neither is one whose head main holds already, having come in with one stacked above
 it (`変更がすでにmainに入っているPR: DDL #41。担当の会話がクローズします`). A pitch whose head the principal answered (in the project's answer store) is not asked again, but for a pull request
-that an older version's answer held or sent back; a proposal held so counts as held, and one that got Go is asked no more.
+that an older version's answer held or sent back; a proposal held so counts as held, and one answered Looks good is asked no more.
 Nor is one asked whose answer Approve, given before main came in, carries to its head now as the merge reads it
 (`前の回答がそのまま有効なPR: DDL #41。担当の会話がマージします`). It
 asks, in this order and oldest first within each, the Cards said again (reopened, unless the ledger shows that after it
@@ -1096,8 +1098,8 @@ and, but for another decision, its head and project, which a `pr` or a proposal'
 which conversation, since when): `画面に表示したまま未回答の質問1件: LanternのStage（#12）のGitの確認、2026-12-23（水）01:42
 +09:00（5時間0分前）から`. Then, before every count, a line per project that runs as Symphony with a whole `## Turn`, of what the principal said
 from use in the last 7 days, counted as `report`'s first line is, with the Cards they reopened on GitHub (`DDLを使って言われたこと（この7日間）:
-もう一度言われた直し1件（届けた12件の8%） · … · Verdict 3（NG 1）`). Then a line per proposal that got Go while no
-live conversation holds its Card (`「進める」と回答済みで、担当の会話がない提案: DDL #36。実装するコマンド: /realize #36`), and
+もう一度言われた直し1件（届けた12件の8%） · … · Verdict 3（NG 1）`). Then a line per proposal answered Looks good while no
+live conversation holds its Card (`「いいね」と回答済みで、担当の会話がない提案: DDL #36。実装するコマンド: /realize #36`), and
 one per proposal merged before its answer, which asks nothing (an older version's draft of a
 `card/<n>-` branch, made ready on GitHub with the notebook and its history alone, merged in the last 14 days with no answer recorded
 before, and no later one of its branch open or merged, whose Card is open and held by no live conversation):
@@ -1144,6 +1146,13 @@ host may fire one up to 90 s early (`Mon 2026-12-21 07:00 +09:00 · book the wak
 clears it; both are kept for the user in the brief's record `brief/clock.json` and print the `clock` line after.
 `clock --morning` without a value only prints that line, which says when the day turns, and writes nothing. A usage
 error exits 2.
+
+`question-time [5m|10m|never]` keeps how long a question stays open on this machine when nobody answers it, which `/ddl`
+asks the principal once per machine: in DDL's own file `~/.config/ddl/question-time`, which the gate's hold on Codex
+reads, and, where Claude Code is installed, as `askUserQuestionTimeout` in the user's settings, where it holds in projects
+without DDL too (`never` is written like the others, since the desktop app closes a question where the key is missing;
+every other key and the file's form stay). Without a value it prints how long it is and whether the principal was ever
+asked. Exit 1 when Claude Code's settings could not be written, with the line to put there; a usage error exits 2.
 
 `note show [--what <sentences>] [--add <words>] [--language en|ja] [--cwd <dir>]` prepares a Field note: what DDL got
 in the way of in this project, which the person may send to DDL's public repository under their own GitHub account
@@ -1221,7 +1230,8 @@ import ddl_gate_core as gate  # noqa: E402
 
 WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table",
          "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
-         "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake")
+         "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake", "agreed",
+         "question-time")
 RUN_ID_BYTES = 6  # a Run ID is N- and these random bytes in hex
 RUN_ID = re.compile(r"N-[0-9a-f]{%d}" % (2 * RUN_ID_BYTES))
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}")
@@ -1343,7 +1353,7 @@ TURN_OPEN_TEXT = {
            "asked": "another conversation ({} {}) is asking the principal for the Turn mandate now, or starting the Turn "
                     "they approved there; answer there, or type anything else there to let it go, then /turn here",
            "stage": "a Stage of {} is unfinished here", "run": "Run {}",
-           "draft": "a /draft{} is unfinished here (no proposal was asked since it was typed)",
+           "draft": "a /draft{} is unfinished here (what was agreed is not on its Card yet)",
            "elsewhere": "; open the {} in another conversation", "cards": ", ",
            "why pr": "the mandate was approved before ## GitHub named a repository, and holds no `pr`",
            "why contract": "the mandate was approved for the ## Turn as it was before"},
@@ -1375,7 +1385,7 @@ TURN_OPEN_TEXT = {
            "asked": "別の会話（{} {}）がTurnの委任を質問しているか、承認されたTurnを開始しているところです。その会話で回答するか、"
                     "その会話で別のことを入力して質問を取り下げてから、ここで/turnを実行してください",
            "stage": "この会話では{}のStageが途中です", "run": "Run {}",
-           "draft": "この会話では/draft{}が途中です（実行してから、提案をまだ質問していません）",
+           "draft": "この会話では/draft{}が途中です（合意したことが、まだCardにありません）",
            "elsewhere": "。{}は別の会話で開いてください", "cards": "、",
            "why pr": "現在の委任は## GitHubにリポジトリが書かれる前に承認されたもので、`pr`が含まれていません",
            "why contract": "現在の委任は変更前の## Turnに対して承認されたものです"}}
@@ -3313,10 +3323,11 @@ def middle_of_work(root, host, session, language, work, events=None):
     (TURN_OPEN_TEXT), or None. It is in the middle of other work while it leads a Run that is no Turn Run with an
     unfinished item (a Stage, named by its Cards, else by the Run's ID), or while the newest command the person typed
     there that is neither /turn nor /watch is a /draft still in force (never a /ddl, which ends by saying that both
-    open now; gate.typed_commands, the record its `session-start` ledger line names) and it asked no proposal since (a
-    `prepared` ledger line with `pitch: proposal` that names it, `by`), nor, for a design change with nothing to
-    build, opened its pull request (an `allowed` line of the /draft mandate, `pr` and the verb create). A conversation
-    whose work is done (its draft asked, its Stage closed) takes the next command's work. `events`: the ledger's, when
+    open now; gate.typed_commands, the record its `session-start` ledger line names) and since then it neither put on its
+    Card what the principal agreed to (an `agreed` line and an `allowed` line of the /draft mandate, `git push`), nor asked a
+    proposal (a `prepared` ledger line with `pitch: proposal` that names it, `by`), nor, for a design change with nothing
+    to build, opened its pull request (an `allowed` line of that mandate, `pr` and the verb create). A conversation
+    whose work is done (its draft on its Card, its Stage closed) takes the next command's work. `events`: the ledger's, when
     the caller read them already."""
     text = gate.for_host(TURN_OPEN_TEXT[language], host)
     for run in ledger_runs(root):
@@ -3338,11 +3349,14 @@ def middle_of_work(root, host, session, language, work, events=None):
                   if one[0] not in ("turn", "watch")), None)
     if not typed or typed[0] != "draft" or typed[2] is None:
         return None
-    if any((event.get("kind") == "prepared" and event.get("pitch") == "proposal"
-            and (event.get("host"), event.get("by")) == (host, session)
-            or event.get("kind") == "allowed" and (event.get("host"), event.get("session")) == (host, session)
-            and event.get("id") == gate.DRAFT_ID and event.get("allow") == "pr" and event.get("verb") == "create")
-           and (stamp_seconds(event.get("ts")) or 0) >= typed[2] for event in events):
+    since = [event for event in events if (stamp_seconds(event.get("ts")) or 0) >= typed[2]]
+    own = [event for event in since if (event.get("host"), event.get("session")) == (host, session)]
+    drafted = [event for event in own if event.get("kind") == "allowed" and event.get("id") == gate.DRAFT_ID]
+    if any(event.get("kind") == "prepared" and event.get("pitch") == "proposal"
+           and (event.get("host"), event.get("by")) == (host, session) for event in since) \
+            or any(event.get("allow") == "pr" and event.get("verb") == "create" for event in drafted) \
+            or any(event.get("op") == "git push" for event in drafted) \
+            and any(event.get("kind") == gate.AGREED for event in own):
         return None
     card = typed[1].split()[:1]
     named = " " + card[0] if card and re.fullmatch(r"#[1-9][0-9]{0,8}", card[0]) else ""
@@ -7517,7 +7531,7 @@ def table_waiting_question(copy):
 
 def table_symphony_question(copy, owner, step, got, offset):
     """The question a Codex model asked in Symphony and that waits for the person, as table_question_choice gives one,
-    with its first, approving choice: a plan, a scope to add, a proposal asked again after its Go, a Git review
+    with its first, approving choice: a plan, a scope to add, a proposal asked again after its yes, a Git review
     (`prefix` "G-") or a question of the model's own (`got`, `offset`: its latest call). Never the pitch a step
     answers itself once its work stands (table_step_problem): the proposal in the draft, and every build pitch, whose
     first answer lets it merge."""
@@ -8539,8 +8553,8 @@ def table_play(copy, owner, result, project, step_minutes, no_judge, judge_rows)
         the principal asks for them again, and a page changed instead satisfies nothing. The step keeps whether
         samples were shown and whether what was built changed before the choice (`samplesShown`,
         `changedBeforeChoice`), and the reader of the day is told both; from the choice on it is judged as the change
-        that choice asks for. A Claude model that built on after the Go in Symphony, without waiting for the command,
-        has its work counted from the Go; when it already asks for the build's approval, that is what the person answers."""
+        that choice asks for. A Claude model that built on after the yes in Symphony, without waiting for the command,
+        has its work counted from the yes; when it already asks for the build's approval, that is what the person answers."""
         built_on = step == 5 and live and not runs_as and owner.go
         before = built_on or table_before_step(copy)
         asked_from = len(copy.ledger())  # where the latest call's reports begin
@@ -18304,6 +18318,21 @@ def rules_command(argv, root=None):
     return code, [line.replace(RULES_REF, ref) for line in lines] if path else lines
 
 
+@contextlib.contextmanager
+def rules_apart(scratch):
+    """The walk with an empty store of grants of its own under `scratch`: when the person was last here, whether they left
+    and the pitch mode are no axis, and the store of this machine would let the answer hang on them."""
+    saved = os.environ.get("DDL_GATE_GRANT_DIR")
+    os.environ["DDL_GATE_GRANT_DIR"] = os.path.join(scratch, "grants")
+    try:
+        yield
+    finally:
+        if saved is None:
+            os.environ.pop("DDL_GATE_GRANT_DIR", None)
+        else:
+            os.environ["DDL_GATE_GRANT_DIR"] = saved
+
+
 def rules_compared(argv, root=None, spelled=None):
     """`validate --rules [--diff <ref>] [--list] [--language ja|en] [--cwd DIR]`: (exit status, the lines to print),
     which name the ref as `spelled` when given.
@@ -18330,7 +18359,7 @@ def rules_compared(argv, root=None, spelled=None):
     core = os.path.join(root, RULES_CORE)
     # Every case is walked, those a Reading fact rules out too: the modules are compared on all of them, and a `never`
     # keeps a case out of the rules only (applies, below).
-    with rules_place(language), tempfile.TemporaryDirectory(prefix="ddl-rules-") as scratch:
+    with rules_place(language), tempfile.TemporaryDirectory(prefix="ddl-rules-") as scratch, rules_apart(scratch):
         started = time.monotonic()  # the wait for its place is no part of the check's time
         with open(os.path.join(scratch, "present"), "w", encoding="utf-8"):
             pass  # the member index of a session that is a member elsewhere, and a session already warned
@@ -22856,8 +22885,8 @@ def proposals(cards, tips, pulls, closed, answers, alone, same):
     pull request of the branch, among `pulls`, the open ones, or `closed`, where an older version asked, and to the
     Card): `held`, `passed` or `go` for the latest one that stands, else `waiting`. An answer stands at the head it was
     given to, and at a later one while the proposal's sentences are the same (`same(card, branch, shown, head)`: True,
-    False, or None when Git here cannot tell, and then only a Go stands). A Pass is in force until it expires, a Hold
-    until the principal says otherwise, a Go for good. A head that changes more than the notebook after a Go is
+    False, or None when Git here cannot tell, and then only a yes (`go`) stands). A Pass is in force until it expires, a Hold
+    until the principal says otherwise, a yes for good. A head that changes more than the notebook after a yes is
     `building`, whose Card asks another decision."""
     import time
     by_pull, by_card = answers
@@ -22957,7 +22986,8 @@ def conversations_command(argv):
     request as far as they are known (gate.held_branches: gh's list as the gate last read it, no call of its own), a
     conversation that posted a holder line named by that line, and the proposals in flight on the Cards of the
     `## GitHub` repository, read with gh (proposals_in_flight; a line says when they cannot be). In
-    DDL's own source a line between them says how far this machine's DDL is behind main (gate.behind_line)."""
+    DDL's own source a line between them says how far this machine's DDL is behind main (gate.behind_line), and in any
+    project one says that the pitch mode holds and since when (gate.mode_line)."""
     import time
     options = word_options(argv, ("--session", "--language"), (), CONVERSATIONS_USAGE)
     language = options.get("--language", "en")
@@ -22988,6 +23018,10 @@ def conversations_command(argv):
                                                  lambda entry: said.get((entry["host"], entry["session"]))
                                                  if entry["cards"] else None, told)) if entries
              else text["alone"]]
+    try:  # the pitch mode, while it holds, and since when
+        lines += [line for line in [gate.mode_line(decision, watch_caller()[0])] if line]
+    except Exception:
+        pass
     try:  # in DDL's own source, the DDL this machine runs when main has fixes it does not have yet
         lines += [line for line in [gate.behind_line(root, language)] if line]
     except Exception:
@@ -27239,7 +27273,8 @@ ASK_NEXT = {"claude": "Give each `ask` entry to AskUserQuestion exactly as it st
                      "on the answers"}
 ASK_MORE = ", then run `ddl_gate.py brief --ask` again: {} more wait"
 ASK_REST = "Where one cannot be prepared now, say why in one line and go on with the rest"
-ASK_LEFT = ("The principal said at {} that they were leaving, and is not back yet: ask nothing now, go on with every other work, "
+ASK_OUT, ASK_PITCHES = "The principal is out since {} and not back yet", "The principal asked for pitches at {} and is not back yet"
+ASK_LEFT = ("{}: ask nothing now, go on with every other work, "
             "and end without asking. What waits is asked together when they are back")
 BRIEF_DAYS = 14  # days a project stays listed
 BRIEF_MOST = "most.json"  # the principal's own number of asks a day, in the brief's user-level record; none by default
@@ -27272,7 +27307,7 @@ BRIEF_TEXT = {
            "progress": "進行中: Stage {} · Turn {}", "held": "保留中の提案{}件",
            "parked": " · 観察中のCard {}件",
            "merged": "回答の前にマージされた提案: {} #{}（Card #{}）。実装するコマンド: /realize #{}",
-           "untaken": "「進める」と回答済みで、担当の会話がない提案: {0} #{1}。実装するコマンド: /realize #{1}",
+           "untaken": "「いいね」と回答済みで、担当の会話がない提案: {0} #{1}。実装するコマンド: /realize #{1}",
            "drafts": "以前の版が残したドラフトPR: {} {}。提案はCardで聞くため、担当の会話がクローズできます（gh pr close）。回答とブランチは残ります",
            "entered": "変更がすでにmainに入っているPR: {} {}。担当の会話がクローズします",
            "stands": "前の回答がそのまま有効なPR: {} {}。担当の会話がマージします",
@@ -27312,7 +27347,7 @@ BRIEF_TEXT = {
            "progress": "In progress: Stage {} · Turn {}", "held": "proposals held {}",
            "parked": " · Cards watched {}",
            "merged": "Proposal merged before its answer: {} #{} (Card #{}). /realize #{} builds it",
-           "untaken": "Proposal answered Go that no conversation holds: {0} #{1}. /realize #{1} builds it",
+           "untaken": "Proposal answered Looks good that no conversation holds: {0} #{1}. /realize #{1} builds it",
            "drafts": "Draft pull requests an older version left: {} {}. A proposal is asked on its Card, so the "
                      "conversation that holds one can close it (gh pr close); its answer and its branch stay",
            "entered": "Already in main: {} {}. Its conversation closes it",
@@ -27370,12 +27405,14 @@ def ask_questions(now):
     that order and number. Claude's come up to four in one request, Codex's one by one, up to four.
     GitHub is asked for each pitch at the same time: one decided there, in conflict with its base, or whose head moved is
     no question; where it cannot say, the question is asked as it stands. None at all while the principal is out
-    (gate.principal_left)."""
+    (gate.principal_left) or the pitch mode they asked for holds (gate.mode_holds)."""
     runtime, session = next(((host, os.environ[name]) for name, host in gate.HOST_SESSIONS if os.environ.get(name)),
                             (gate.RUNTIMES[0], None))
-    left = gate.principal_left(runtime, session)
+    here, left, why = gate.project_decision(os.getcwd()), gate.principal_left(runtime, session), ASK_OUT
+    if left is None and here.get("ddl") and gate.pitches(here):
+        left, why = gate.mode_holds(gate.ledger_root(here), runtime, session), ASK_PITCHES
     if left is not None:
-        return {"ask": [], "not": [], "next": ASK_LEFT.format(gate.clock_hour(left)) + "."}
+        return {"ask": [], "not": [], "next": ASK_LEFT.format(why.format(gate.clock_hour(left))) + "."}
     own, screens = gate.cwd_ledger()[0], {}
     waiting = gate.waiting_decisions(own)
     roots = gate.unique(filter(None, [own] + [one["root"] for one in waiting] + [one["root"] for one in gate.brief_projects()]))
@@ -27557,7 +27594,7 @@ def brief_lines(language, day, now, wanted=None, told=None, prepare=False):
     """The morning brief: the head line, the asks (every one waiting, or with the principal's number set the most they
     named less the day's decisions that are no Hold; a number that cannot be read is said in a line and asks
     everything), each with its page, the rest in one line, then, before every count, a line per project with a Turn of
-    what the principal said from use in the last BRIEF_WEEK days (use_line), a line per proposal answered Go that no
+    what the principal said from use in the last BRIEF_WEEK days (use_line), a line per proposal answered Looks good that no
     conversation holds, one per proposal merged before its answer and one per project with draft pull requests an older
     version left (brief_merged, brief_project), one per project with pull requests main holds already and one with
     those that merge on an answer given before main came in, a line per project without `## GitHub` or that gh could not read, one naming the conversations on older DDL rules than those
@@ -28049,7 +28086,7 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
     it (brief_reopened); the Cards of that repository are listed and counted in one of them alone (`places`,
     brief_places), and none a pull request of any of them stands for. An open Card labeled Choose of the `## GitHub`
     repository that holds a proposal (proposals) is asked as one, at its branch's head: one held there counts in
-    `held`, and one that got Go is asked no more, but named in `merged` while no live conversation holds its Card. When
+    `held`, and one answered Looks good is asked no more, but named in `merged` while no live conversation holds its Card. When
     the Card branches cannot be read, such a Card with no finished pull request is left out and `line` says so. A
     draft is no pitch, nor is one made ready on GitHub that still changes the notebook alone (brief_readied): `drafts`
     is the line that names those an older version left, whatever they got. `wanted`, what the principal named to
@@ -28105,7 +28142,7 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
     share = (places or {}).get(root) or brief_places([entry])[root]
     place, roles = share["place"], gate.card_roles(notebook)
     held = lambda issue: label_roles(issue, roles)
-    # choose: the open Cards that may ask a proposal; begun: those whose proposal may have got Go, and no builder yet
+    # choose: the open Cards that may ask a proposal; begun: those whose proposal may have got its yes, and no builder yet
     read, choose, begun, tips = [], set(), set(), {}
     for kind, repo, state, limit in (("pr", github, "open", "200"), ("issue", place, "open", "200"),
                                      ("pr", github, "closed", "100")):
@@ -28152,7 +28189,7 @@ def brief_project(entry, now, since, text, language, wanted=None, places=None, s
         proposed = proposals(choose | begun, tips, finished, closed + [pull for pull in current if pull["number"] in left],
                              (answers, on_cards), lambda card, branch, head: notebook_alone(
                                  holders({"headRefName": branch})[0], github, card, head),
-                             # what got Go is being built, whatever its sentences came to since
+                             # what got its yes is being built, whatever its sentences came to since
                              lambda card, branch, shown, head: card in begun or gate.same_sentences(
                                  holders({"headRefName": branch})[0], github, card, shown, head))
         proposed = {card: one for card, one in proposed.items() if card in choose or one["state"] == "go"}
@@ -29093,6 +29130,144 @@ def set_up_passphrase_key(op, text):
     return False, text["left"].format(why, path, stuck) if stuck else why
 
 
+AGREED_USAGE = "usage: agreed --words '<words of the line in which they said yes>'"
+AGREED_KEPT = {"en": "Kept: they said yes to what you showed them before that line. Go on.",
+               "ja": "記録しました。その前に見せた内容への「よい」です。続けてください。"}
+AGREED_PLAN = {"en": "Kept: they want no plan first. Build what they agreed to.",
+               "ja": "記録しました。計画なしで進めてよい、という言葉です。合意した内容を作ってください。"}
+AGREED_NONE = "nothing was kept: {}. Give them the whole text again and ask whether it is right"
+
+
+def agreed_command(argv):
+    """`agreed --words '<their words>'`: its lines, once the yes the principal typed is kept where the gate did not read
+    one (gate.says_yes). It is the latest line they typed in the conversation the call runs in, by its record, that holds
+    these words; the caller has read it, so only a bare no (gate.NO_ALONE), it or a later line, is refused, and one before
+    which the conversation showed them nothing (gate.yes_covers). A line that wants no plan, or the build at once, after
+    their yes to the draft is kept as their yes to the plan (gate.plan_waived), whatever was shown before it. ValueError,
+    with nothing kept, for a usage error and where one of these is missing."""
+    options = word_options(list(argv), ("--words", "--language"), (), AGREED_USAGE)
+    if not options.get("--words", "").strip() or options.get("--language", "en") not in AGREED_KEPT:
+        raise ValueError(AGREED_USAGE)
+    root, (host, session) = gate.cwd_ledger()[0], gate.calling_conversation()
+    record = gate.conversation_record(root, host, session) if root and session else None
+    if not record:
+        raise ValueError(AGREED_NONE.format("this conversation's record is not known here"))
+    line, text, typed, asked = gate.yes_covers(root, host, session, record, words=gate.spoken(options["--words"]))
+    if gate.plan_waived(host, {"session_id": session, "transcript_path": record, "cwd": os.getcwd()},
+                        gate.project_decision(os.getcwd()), line, typed):
+        if not gate.keep_agreed(root, host, session, line, text if text.strip() else line, ts=gate.utc_stamp(typed), question="plan"):
+            raise ValueError("the yes could not be kept in the ledger")
+        return [AGREED_PLAN[options.get("--language", "en")]]
+    why = "no line they typed here holds these words" if line is None else \
+        "their line \"{}\" says no".format(gate.shown(line, 80)) if gate.NO_ALONE.fullmatch(gate.spoken(line)) else \
+        None if text.strip() else "you showed them nothing before that line that no yes of theirs covers already"
+    if why:
+        raise ValueError(AGREED_NONE.format(why))
+    if not gate.keep_agreed(root, host, session, line, text, ts=gate.utc_stamp(typed) if typed else None, question=asked):
+        raise ValueError("the yes could not be kept in the ledger")
+    return [AGREED_KEPT[options.get("--language", "en")]]
+
+
+TIME_USAGE = "usage: question-time [5m|10m|never]"
+TIME_SETTING = "askUserQuestionTimeout"  # Claude Code's own name for it; without it a question closes in its desktop app, and nowhere else: only "never" holds there too
+TIME_SAID = {5: "5 minutes", 10: "10 minutes", None: "until it is answered: it never closes by itself"}
+TIME_ASKED = "A question stays open {} on this machine, as the principal chose. Change it with `ddl_gate.py question-time 10m`, `5m` or `never`."
+TIME_UNASKED = ("This machine was never asked how long a question stays open. Now Codex keeps one for {} minutes, and Claude Code {}. "
+                "Ask the principal once, then run `ddl_gate.py question-time 10m` by their answer, or with `5m` or `never`.")
+TIME_CLAUDE = ("Claude Code's own settings say another time ({}): {}. Run `ddl_gate.py question-time {}` again to set it there too.")
+TIME_UNSET = ("Claude Code's settings were not changed ({}), so a question there closes as before; {} is not in {}. Say so in a line, "
+              "leave the file as it is, and go on.")
+
+
+def question_time_command(argv):
+    """`question-time [5m|10m|never]`: (exit code, lines). Without a value: how long a question stays open on this machine and
+    whether the principal was ever asked (gate.question_time), or that Claude Code's own settings say another time. With
+    one: it is kept in DDL's own file (gate.question_time_path), which Codex's hold reads, and, where Claude Code is
+    installed, in the user's settings (claude_question_time); 1 when those could not be written, with what holds then.
+    ValueError for a usage error."""
+    if len(argv) > 1 or argv and argv[0] not in gate.QUESTION_TIMES:
+        raise ValueError(TIME_USAGE)
+    if argv:
+        path = gate.question_time_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        gate.write_whole(path, argv[0] + "\n")
+        why = claude_question_time(argv[0])
+        lines = [gate.for_host(TIME_ASKED).format(TIME_SAID[gate.QUESTION_TIMES[argv[0]]])]
+        return (1, lines + [why]) if why else (0, lines)
+    chosen, path, now = gate.question_time(), claude_settings(), None
+    if path:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                now = json.load(fh).get(TIME_SETTING)
+        except (OSError, ValueError, AttributeError):
+            pass
+    if chosen is None:
+        return 0, [gate.for_host(TIME_UNASKED).format(gate.HOLD_MINUTES, "closes it after {}".format(
+            now) if now and now != "never" else "until it is answered" + ("" if now else ", but in its desktop app"))]
+    other = path and now != chosen
+    return 0, [gate.for_host(TIME_ASKED).format(TIME_SAID[gate.QUESTION_TIMES[chosen]])] + (
+        [gate.for_host(TIME_CLAUDE).format(now or "none", path, chosen)] if other else [])
+
+
+def claude_settings():
+    """The user's Claude Code settings file, there or not, below CLAUDE_CONFIG_DIR, else `~/.claude`; None where Claude Code
+    is not installed (no such folder)."""
+    folder = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return os.path.realpath(os.path.join(folder, "settings.json")) if os.path.isdir(folder) else None
+
+
+def claude_question_time(word):
+    """Set how long a question stays open in the user's Claude Code settings (claude_settings): TIME_SETTING with `word`,
+    `never` too, for where it is missing the desktop app goes on without an answer. Every other key, and the way the file is written, stay (setting_put); a file that says it
+    already is not written. None once it holds, or where Claude Code is not installed; else TIME_UNSET, with nothing
+    written."""
+    path = claude_settings()
+    if path is None:
+        return None
+    try:
+        there = os.path.exists(path)
+        text = ""
+        if there:
+            with open(path, encoding="utf-8", newline="") as fh:
+                text = fh.read()
+        changed = setting_put(text, TIME_SETTING, word)
+        if changed != text:
+            gate.write_whole(path, changed, stat.S_IMODE(os.stat(path).st_mode) if there else 0o600)
+    except (OSError, ValueError, RecursionError) as exc:
+        return TIME_UNSET.format(exc, '"{}": "{}"'.format(TIME_SETTING, word), path)
+    return None
+
+
+def setting_put(text, key, value):
+    """`text`, a JSON object, with its own `key` set to the word `value` and nothing else of it changed, not a blank: a new key
+    is written as its last, the way the one before it is. ValueError when that cannot be done and proved by reading the
+    result again."""
+    if not text.strip():
+        return json.dumps({key: value}, indent=2) + "\n"
+    held = json.loads(text)
+    if not isinstance(held, dict):
+        raise ValueError("it holds no JSON object")
+    if held.get(key) == value:
+        return text
+    wanted = dict(held, **{key: value})
+    pair, tries = "{}: {}".format(json.dumps(key), json.dumps(value)), []
+    if key in held:
+        own = re.escape(json.dumps(key)) + r"\s*:\s*" + re.escape(json.dumps(held[key], ensure_ascii=False))
+        tries += [text[:found.start()] + pair + text[found.end():] for found in re.finditer(own, text)]
+    else:
+        end = text.rindex("}")
+        body = text[:end].rstrip()
+        lead = (re.match(r"\s*\{(\s*)", text)[1] or " ") if held else "\n  "  # as the first key stands
+        tries.append(body + ("," if held else "") + lead + pair + (text[len(body):end] if held else "\n") + text[end:])
+    for tried in tries:
+        try:
+            if json.loads(tried) == wanted:
+                return tried
+        except ValueError:
+            continue
+    raise ValueError("its form cannot be kept")
+
+
 def clock_command(argv):
     """`clock [--language en|ja] [<time> | --at <HH:MM|morning|+<n>m|+<n>h> | --morning [<H:MM>] | --zone
     <name>|machine]` (the module's docstring): its lines. `--morning` without a value asks when the day turns: it writes
@@ -29669,6 +29844,22 @@ def main(argv) -> int:
             lines = clock_command(argv[1:])
         except Exception as exc:  # a usage error, or a time zone that cannot be loaded: nothing was written
             print("DDL clock: {}".format(exc), file=sys.stderr)
+            return 2
+        say_output(argv, lines)
+        return 0
+    if argv and argv[0] == "question-time":
+        try:
+            code, lines = question_time_command(argv[1:])
+        except (ValueError, OSError) as exc:  # a usage error, or DDL's own file cannot be written: nothing was
+            print("DDL question-time: {}".format(exc), file=sys.stderr)
+            return 2
+        say_output(argv, lines)
+        return code
+    if argv and argv[0] == "agreed":
+        try:
+            lines = agreed_command(argv[1:])
+        except Exception as exc:  # a usage error, or no yes to keep: nothing was written
+            print("DDL agreed: {}".format(exc), file=sys.stderr)
             return 2
         say_output(argv, lines)
         return 0

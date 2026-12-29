@@ -92,7 +92,7 @@ finished pull request alone: with `pitch: proposal` it is refused, and the refus
 `card: {number, head}` asks a proposal on that Card of the `## GitHub` repository (gh must report it private, the Card
 open, and the Card's `card/<n>-…` branch at that head), each sentence of `## Experience` that head adds or takes out
 against main, or against the lower Card's branch it is built on, standing whole in the Card's body or in one comment
-(card_presentation; without that branch where the gate refused a step of its record: refused_step): the gate sets the answers Go, Revise, Pass and Hold, the report may carry the grant its Go records,
+(card_presentation; without that branch where the gate refused a step of its record: refused_step): the gate sets the answers Looks good, Revise, Pass and Hold, the report may carry the grant its Looks good records,
 the Card's page opens while its question waits (pitch_pages), and the answer is recorded as a pull request's is, for that
 Card and head (proved_answer); `project: <dir>` asks that project's proposal, without a grant. Beside them
 too, a Turn's `turn review` and `turn finding` keep what another model's review of a version's head found, and the
@@ -237,7 +237,13 @@ Decisions (JSON on stdout; the exit status is always 0):
                       `close` item whose dependencies are done (a Turn's Run aside), and with `queue: true`
                       any operation but `git push <remote> <sha>:refs/heads/<branch>`;
                       codex also denies unsupported push forms in confirmation-enabled modes;
-                      a write of `.ddl/events.jsonl`, `.ddl/runs/*/run.json` or `.ddl/outline/**` -> "deny";
+                      a write of `.ddl/events.jsonl`, `.ddl/runs/*/run.json`, `.ddl/outline/**` or
+                      `.ddl/agreed/**` -> "deny";
+                      while the principal takes part, a commit on a Card's branch that changes a sentence of
+                      `## Experience` they never said yes to (unagreed_commit), and an edit of a project file but
+                      the notebook under a typed `/draft` or `/realize`, or after a yes of theirs, before they said yes
+                      to a plan (unplanned_edit) -> "deny"; while the work is a pitch, a call on another
+                      Card than the conversation's own (pitch_elsewhere) -> "deny";
                       a Watch's `gh issue create|comment|edit` whose title or body carries a watched project's
                       name, repository, path or a copied line of its conversations, that the gate cannot read
                       literally or finish checking, its `gh api` call that names issues, and its `gh issue
@@ -309,9 +315,12 @@ Decisions (JSON on stdout; the exit status is always 0):
                       (it also records an approved grant the tool path has not seen yet, and keeps the
                       notebook's outline file current, as user-prompt-submit and session-start do); on Codex,
                       while a question asked in the ending turn waits, "block" with a reason that has the model
-                      sleep, for HOLD_MINUTES at most, then one systemMessage that it closed (question_hold)
+                      sleep, until the machine's time is up (question_minutes), then "block" once with what holds
+                      when nobody answered (question_hold); on Claude "block" once after a dialog the host closed,
+                      only where its own result did not say so or the work it lets go on was left (ran_hold)
   user-prompt-submit  first decides whose prompt it is. The human's records the answers the record already
-                      holds and then removes the marker (a human spoke). Any other is no human: it keeps
+                      holds and then removes the marker (a human spoke); a line of theirs that is a yes (says_yes)
+                      keeps an `agreed` ledger line with what they were shown (keep_agreed). Any other is no human: it keeps
                       the marker, the epoch and the asked questions, is logged as `prompt` with its rule and
                       records nothing else, no answer either (the session's next tool call or Stop records
                       one the record holds). On Claude, with rule `notification`: a prompt that starts,
@@ -464,7 +473,8 @@ prepared questions that await their answers, and `<state dir>/<session_id>.heard
 answer to one whose hook the host cut off (hear_answer), so a call with nothing asked reads only what the record
 gained; `.on-screen` beside them names the questions asked since the principal's last prompt (on_screen), `.settled`
 those refused because no answer is owed there (note_settled), and `.words`
-holds what the conversation is still to hear of their words (say_words). The state
+holds what the conversation is still to hear of their words (say_words); `.ran-pitch` keeps a question nobody answered
+until its turn ends (ran_idle). The state
 dir is $DDL_GATE_STATE_DIR, else `ddl-gate` in $TMPDIR (on Windows then $TEMP, $TMP), else /tmp/ddl-gate. Wire all four events, or
 the marker is never cleared.
 
@@ -805,9 +815,12 @@ REPORT_OPTIONAL_KEYS = ("holds", "queue", "provisional", "replaces")
 # their answers are the gate's, and each is recorded (proved_answer). pitch_mark reads either. `brings` are the numbers
 # of the other open pull requests a build pitch's branch holds, which its
 # merge would bring in too (pitch_brings): the question names them. `again` is the line that says why the question is
-# asked again and what changed since (question_again).
+# asked again and what changed since (question_again). `way` {step, line} is where the question stands on the whole way, and
+# the line that says it (way_asked). `asks` is ASKS_OTHER where the question's input names nothing asked_kind knows: a report
+# with neither is an older gate's (older_kind).
 REPORT_MARK_KEYS = ("kind", "gate", "promote", "commitHooks", "secondHooks", "root", "visibility", "github", "internal",
-                    "card", "pr", "brings", "remarks", "again")
+                    "card", "pr", "brings", "remarks", "guesses", "again", "way", "asks")
+ASKS_OTHER = "other"
 HOLD_ITEMS = 16  # the most items one question may hold; an empty list says that it holds none of its Run's
 RUN_ID_SOURCE, ITEM_ID_SOURCE = r"N-[0-9a-f]{12}", r"[A-Za-z0-9][A-Za-z0-9._-]{0,31}"  # as tools/ddl_run.py reads them
 SNAPSHOT_REFS = "refs/ddl/snapshots/"
@@ -1072,6 +1085,7 @@ PREPARE_CALL = (r"python3(?:[ \t]+-I)?[ \t]+(.+?)[ \t]+(?:prepare-report|prepare
 PREPARE_HEAD = _Pattern("PREPARE_HEAD", PREPARE_CALL + r"<<[ \t]*(['\"])([A-Za-z_][A-Za-z0-9_]*)\2[ \t]*")
 PREPARE_FILE = _Pattern("PREPARE_FILE", PREPARE_CALL + r"<[ \t]*((?:[A-Za-z]:)?/[\w./@%+,:=-]+"
                         r"|'(?:/|[A-Za-z]:[\\/])[^'\n]+'|\"(?:[A-Za-z]:)?/[^\"$`\\\n]+\")[ \t]*\n?")
+LISTS_ASK = _Pattern("LISTS_ASK", r"\sbrief\s+--ask\s*\Z")  # the call that prints the questions of the list (prints_the_list)
 # The call that prepares again a Git review `show` prepared, in literal words and nothing else (shows_again).
 SHOW_CALL = _Pattern("SHOW_CALL", r"(?m)(?:^|[;&|(])[ \t]*(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:\S*/)?python3?[\d.]*(?:[ \t]+-I)?"
                                   r"[ \t]+(?:'[^'\n]*/?ddl_gate\.py'|\"[^\"\n]*/?ddl_gate\.py\"|[^\s'\";|&]*ddl_gate\.py)[ \t]+show(?=[ \t])")
@@ -1489,7 +1503,8 @@ CARDS_USAGE = "usage: ddl_gate.py cards [--check] [--language en|ja]"
 # when the host says the turn goes on from a Stop hook already (stop_hook_active), nor when the conversation's newest
 # ledger line is that hold. Its Cards are read as `cards` reads them (CARDS_CALLS' first, within TURN_GH_SECONDS),
 # fresh at each Stop that comes this far, so a relabel on GitHub a moment before counts (open_cards); a gh that fails
-# or is slow lets the turn end.
+# or is slow lets the turn end. A Card that only holds a recorded draft waits for the principal's "build it"
+# (only_drafted) and holds nothing.
 TURN_LEFT = ("DDL Turn: Queued Cards no Run item or holder takes: {}. Take each (`ddl_gate.py turn {} card <item> --ref "
              "<n>`), or "
              "relabel it to the role of whoever moves next with one line on the Card saying why it is not Turn work. "
@@ -1500,9 +1515,8 @@ TURN_LEFT_KIND, TURN_GH_SECONDS = "cards-left", 4
 # so that no conversation guesses. A question on the screen stops its conversation on Claude until it is answered, so one
 # with work of its own left never asks; whoever asks, asks everything that waits, of every conversation: when they begin to
 # act again (`back`: their first line in any conversation after AWAY_SECONDS without a line or a click; the
-# conversation they speak to answers first), while they act (`here`: a conversation that ends its work before
-# AWAY_SECONDS have passed), and when nothing is left to go on with (`idle`: the last conversation of the project to
-# end its work). `<grant store>/brief/present.json` {at, since, host, session} keeps their last line or click, when this
+# conversation they speak to answers first), and while they act (`here`: a conversation that ends its work before
+# AWAY_SECONDS have passed); with nobody there, nothing is asked. `<grant store>/brief/present.json` {at, since, host, session} keeps their last line or click, when this
 # stretch of them began, and where (principal_here), with the conversation they last chose an answer in (`clicked`): while
 # that one's turn runs or a question stands there, no other one's turn end asks beside it (answers_at), and it is told
 # itself, a Watch too. Whatever nobody watches is neither them nor asked: a wake of a conversation's own (wake_fired), and a
@@ -1514,7 +1528,8 @@ TURN_LEFT_KIND, TURN_GH_SECONDS = "cards-left", 4
 # Until then nothing asks at a turn's end, and no
 # conversation puts a question on its screen (principal_left), but for LEAVING_SHOWS the one they said it in, when the line
 # asked to see something first (`shows`: SEES_FIRST), or the one where a line from outside asked for what waits (`asked`
-# {by, at}: SEES_WAITING); a click there meanwhile leaves them leaving.
+# {by, at}: SEES_WAITING); a click there meanwhile leaves them leaving. Beside it stands `pitch` {by, at, asked}, the pitch
+# mode, while words of theirs that asked for it hold (mode_after).
 PRESENT_FILE, AWAY_SECONDS = "present.json", 30 * 60
 TASK_ENDED = ("completed", "failed", "killed", "stopped", "cancelled")  # of Claude's background tasks (work_ahead)
 ASK_KIND, ASK_LEFT_FILE, ASK_LISTED = "ask-now", "most.json", 6  # the kind of its line, `brief --most`, the IDs named
@@ -1527,9 +1542,9 @@ ASK_OPENS = ("DDL: the principal's day begins with these words. Answer what they
 ASK_OPENED = ("DDL: a conversation in OpenCode opened {0}, and nobody has asked the principal about {1} yet. Answer what "
               "they said first, then run `ddl_gate.py brief --ask`: prepare what it says to prepare, put what it prints on "
               "the screen as it stands, and act on the answers; then go on.")
-ASK_WHY = {"back": "they have just begun to act again", "here": "they are here",
-           "idle": "no conversation of this project has work left to go on with"}
-ASK_FIRST = {"prompt": "Answer what they said first, then", "stop": "Now"}
+ASK_WHY = {"back": "they have just begun to act again", "here": "they are here"}
+ASK_FIRST = {"prompt": "Answer what they said first; where it finds something wrong with what waits, settle that with them "
+                       "before you ask it. Then", "stop": "Now"}
 # A line that approves a pull request by the name of its option (typed_approval) while no question of it stands on that
 # screen: it answers nothing, and the question goes on the screen at once, so that one click settles it.
 # Which way LEAVING errs: heard where they stay, what waits is asked one line of theirs later; missed, a conversation stops
@@ -1615,9 +1630,246 @@ OPENCODE_OUT = ("DDL STOP: the person said at {} that they were leaving, and not
                 "`ddl show`.")
 PRINCIPAL_LEFT = ("DDL STOP: the principal said at {1} that they were leaving, and is not back yet: nobody answers {0} now. {2} "
                   "when they are back. Ask nothing here and go on with what needs no answer")
+PRINCIPAL_GONE = ("DDL STOP: a question closed at {1} with no answer, and the principal has been nowhere since: nobody answers {0} "
+                  "now. {2} when they are back. Ask nothing here and go on with what needs no answer")
+PRINCIPAL_AWAY = ("DDL STOP: the principal has typed and clicked nowhere since {1}: nobody answers {0} now. {2} when they are back. "
+                  "Ask nothing here and go on with what needs no answer")
+# The state of a Card is `rally`, each step waiting for the principal's yes, or `pitch`, built on a guess up to its pull
+# request, which waits for them (card_state). A Card is a pitch where Cards and pull requests go to a repository of the
+# notebook's `## GitHub`, in Symphony (pitches): when its question ran out (RAN_KIND), when they left or were nowhere for
+# AWAY_SECONDS, in the pitch mode, and when they handed it over in its conversation (HANDED, a HANDED_KIND line; in doubt a
+# line is none). What was let pass because they were away keeps a PITCHED_KIND line {card, why}, so that the Card stays one
+# until their next line there; a sentence built on a guess keeps a GUESSED_KIND line {card, sentences}.
+HANDED_KIND, PITCHED_KIND, GUESSED_KIND = "handed", "pitched", "guessed"
+PITCH_DECLINED = "declined"  # why of the PITCHED_KIND line that ends a pitch the principal turned down (pitch_lines)
+PITCH_ID = "/pitch"  # the mandate a pitch gives its conversation (pitch_mandate), as DRAFT_ID is `/draft`'s
+PITCH_CLASSES = ("build", "test", "check", "snapshot", "commit", "card", "pr")
+PITCH_ENDS_THERE = "; a pitch goes no further, so leave it, and say so in its pull request"  # for what a plan would widen
+PITCH_DECIDES = ("DDL STOP: a pitch changes no Binding Decision and not the `## Turn` section: both are the principal's. Leave them as "
+                 "they are, and write what you would change into the pull request's body.")
+PITCH_OTHER = ("DDL STOP: a pitch works on its conversation's own Card alone ({1}), and nobody is there to say yes to more: Card #{0} "
+               "is another one. Leave it as it is, name in your pull request what it needs, and go on with your own.")
+PITCH_NO_CARD = "one it has yet to make"  # PITCH_OTHER's own Card, where the conversation has none
+PITCH_OUTSIDE = "DDL STOP: outside this pitch's mandate: {}. {}. Name them in the pull request, and go on."  # and PITCH_WAY
+MADE_KIND = "made"  # {card, repo}: a Card the conversation made with a body that begins with no holder line
+HANDED = _Pattern("HANDED", r"""(?ix)
+    (?: (?<![^\s。．.、,，!！]) | (?: あと | 後 | 残り | 続き | 全部 | ぜんぶ | すべて | このまま | そのまま | この(?:カード|Card|件|作業|仕事) | \#\d+ )
+          \s* (?:は|を|も)? [\s、]* )
+      (?: や(?:っておい|っとい)て | (?:進め|すすめ|仕上げ|終わらせ|片付け)(?:ておい|とい)て | (?:作|つく)(?:っておい|っとい)て )
+      (?: ください | 下さい | くれ | ほしい | 欲しい | ね | よ | な )* (?= [\s。．.、,，!！] | \Z )
+    | (?: この(?:カード|Card|件|作業|仕事) | \#\d+ | (?: 疲れ | つかれ | 体調 | 具合 | 調子 | 熱が | 頭が痛 ) [^。．.!！?？\n]{0,24}? ) \s* (?:は|を|も)? [\s、]* お?(?:任せ|まかせ) (?: ます | る | た | します ) (?: ね | よ )? (?= [\s。．.、,，!！] | \Z )
+    | (?: \A | (?<=[\s.,;!]) ) (?: take\ (?:it|this)\ (?:on\ )?from\ here | finish\ it (?:\ (?:up|off|yourself|for\ me|without\ me))?
+        | (?:handle|do|finish)\ the\ rest | (?:carry|go)\ on\ without\ me ) (?= \s* (?: [.,;!\n] | \Z ) )""")
+# The pitch mode puts every Card of every project on this machine in `pitch`. Only words that name it, or that ask for pitches
+# for all work, begin it, at a clause of their own; a line that says no to it (PITCH_NOT), a question about it, a quotation or
+# a paste begins nothing.
+PITCH_ASKED = _Pattern("PITCH_ASKED", r"""(?ix)
+    (?<![急早速高いイ]) ピッチ (?: (?:モード|形式|方式) (?:で|に) | で ) [^\S\n]*  # not 急ピッチで, "at a quick pace"
+      (?: (?: 進めて | すすめて | 動いて | 動作して | 作業して | 作って | つくって | やって | 切り?替えて | 回して | 続けて | 入って | なって | して | 進めておいて | やっておいて )
+          (?: ください | 下さい | くれ | もらえ | もらい | いただけ | ほしい | 欲しい | おいて | いて | ね | よ | (?=[\s。．.、,，!！]|\Z) )
+        | (?: お願い | おねがい | 頼み | 頼む | よろしく ) )
+    | ピッチ(?:モード|形式) で (?= [^\S\n]* (?: [。．.!！\n] | \Z ) )
+    | (?: 今日は | きょうは | これから(?:は)? | (?:今|いま)から(?:は)? | しばらく(?:は)? | 当面(?:は)? ) [\s、]* ピッチ(?:モード|形式) (?: で (?= [\s、,，] ) | (?= [\s。．.、,，!！]* \Z ) )
+    | (?: 全部 | ぜんぶ | すべて | 全て | (?:どの|全) (?:カード|Card|DDL|仕事|作業) ) (?:を|は|も)? [\s、]* ピッチ(?:モード|形式)? で (?= [\s。．.、,，!！] | \Z )
+    | (?: \A | (?<=[\s。．.、,，!！]) ) ピッチ(?:モード|形式) \s* (?: を? \s* (?:ON|オン) (?: に (?:して | します) (?:ください|下さい|ね)? | で )? )? (?= [\s。．.、,，!！]* \Z )
+    | (?: \A | (?<=[.!;:,\n]) | \b (?: please | let['’]s | let\ us | and | then | just | now | today | tonight | always | instead
+          | I (?: ['’]d\ like | \ would\ like | \ want ) (?:\ you)? \ to ) ) \s*
+        (?: (?: go | switch | change | work | run | carry\ on | continue | proceed | stay | build | do\ (?:it|everything|all\ of\ it) | everything | all )
+            \ (?:on\ )? (?: over\ )? (?:in|into|to|with|as) \ (?:the\ )? (?:pitch\ mode|pitches) | (?:use|enter|start|turn\ on) \ (?:the\ )? pitch\ mode )
+        \b (?! [^.!?\n]* \? )
+    | (?: \A | (?<=[.!;\n]) ) \s* (?: (?:for\ )? (?:today|tonight|now) ,? \s* )? pitch\ mode
+        (?: ,? \ (?: please | on | now | today | tonight | from\ now\ on | for\ (?:now|today|tonight) ) ){0,2} \s* (?= [.,!\n] | \Z )""")
+# In the same sentence: one Card or one piece of work alone, for no stretch of time, or 「ピッチで」 without a word for all work.
+PITCH_ONE = _Pattern("PITCH_ONE", r"""(?ix)
+    (?: この(?:カード|Card|件|作業|仕事) | \#\d+ | \b this\ (?:card|one) \b )
+        (?: (?! 今日 | きょう | これから | 今から | いまから | しばらく | 当面 | \b today | \b from\ now ) . )* (?: ピッチ | \b pitch )
+    | \b pitch (?:es | \ mode) \b .* (?: \b this\ (?:card|one) \b | \#\d+ )
+    | \A (?! .* (?: ピッチ(?:モード|形式|方式) | 全 | ぜんぶ | すべて | どの(?:カード|Card) | 今日 | きょう | これから | 今から | いまから | しばらく | 当面 ) ) .* ピッチで""")
+PITCH_NOT = _Pattern("PITCH_NOT", r"""(?ix)
+    \b (?: (?:do|does|is|are|was|did|wo|ca|should)n['’]?t | not | never | no\ longer ) \b (?: (?! \b (?:and|but) \b ) [^.,;] )* \b pitch (?:es | \ mode) \b
+    | ピッチ [^、,]* (?: ない(?:で|し|よ|\Z) | (?:では|じゃ)なく | ません(?!か) )
+    | ピッチ .* (?: と | って ) (?: .* (?: 言っ | 言い | 伝えた | 頼んだ ) (?: た | て | まし) .* )? やめ
+    | ピッチ .* (?: もう | やっぱり? | やはり ) [\s、]* やめ
+    | ピッチ [^、,]* (?: と | って ) [^、,]* (?: 言った | 言いました | 書いた | 書いて )""")
+PITCH_ENDS = _Pattern("PITCH_ENDS", r"""(?ix)
+    (?: (?:体調|具合|調子|私|僕|俺|わたし)[がはも]? | (?<![がはのを]) ) (?: 回復 | 復活 | 復帰 ) (?:し(?:ました|た) | (?:して|できて)?います ) (?! [らかとのり時] )
+    | (?: 元気に | (?:体調|具合|調子)[がはも]? (?:もう)? (?:良|よ)く ) (?: なりました | なった (?![らかとのり時]) )
+    | (?: ピッチ(?:モード|形式) (?:を|は|も|から)? | (?: \A | (?<=[\s。．.、,，!！]) ) (?:もう)? \s* ピッチ (?:は|も)? ) \s* (?:もう|ここで|これで|いったん)? \s*
+      (?: (?: 終わり | 終了 | 解除 | オフ | off | おしまい | やめ ) (?: に? (?: して (?!から) | します (?!か) | しよう | する ) (?:ください|下さい)? | です (?!か) | で | だ )?
+        | (?: 終え | やめ | 止め | 抜け ) (?: て (?!から) (?:ください|下さい)? | ます (?!か) | よう | る | た )
+        | 終わ (?: って (?!から) (?:ください|下さい)? | ります (?!か) | る | ろう | った )
+        | 戻(?:して(?:ください|下さい)?|します(?!か)) | (?:もう)? (?:いい|結構) (?:です (?!か))? ) (?:よ|ね|わ|な)*
+      (?= [\s。．.、,，!！] | \Z ) (?! [^。．.!！?？\n]* [?？] )
+    | (?: \A | (?<=[\s。．.、,，!！]) | (?<=もう) | (?<=今日は) ) ピッチ(?:モード|形式)? (?:じゃ|で|では) なく (?:て)? (?:も)? (?:いい|良い|よい|大丈夫|結構) (?! [^。．.!！?？\n]* (?: [?？] | か [\s。．.]* \Z ) )
+    | ピッチ(?:モード|形式) (?:で|に) は? \s* (?: 進め | 動か | 作業し | 作ら | やら | 続け | 切り?替え | 入ら | なら | し ) ないで (?! [^。．.!！?？\n]* [?？] )
+    | ラリーに (?: 戻して (?!から) | 戻し(?:ます|よう) | 戻ります | 戻ろう | 戻る (?=[\s。．.、,，!！]|\Z) ) (?! か )
+    | (?: いま | 今 ) から \s* 見(?:ます|る|て(?:いきます|いく)) (?!か)
+    | (?<! n['’]t\ ) (?<! not\ ) (?<! never\ ) \b (?: (?: end | stop | leave | exit | quit | turn\ off | no\ more | enough ) \ (?: (?:the|with|of) \ ){0,2} pitch\ mode
+          | pitch\ mode \ (?:off | is\ over | ends | is\ done) ) \b (?! [^.!?\n]* \? )
+    | \b (?: do\ not | don['’]t | never ) \ (?: go | switch | change | work | run | carry\ on | continue | proceed | stay | build | use | enter ) \ (?: (?:on|in|into|to|with|as|the) \ )* pitch\ mode \b (?! [^.!?\n]* \? )
+    | \b I(?:['’]m|\ am|\ feel) \ (?:feeling\ )? (?:better|well\ again|recovered) \b""")
+QUOTED_LINES = _Pattern("QUOTED_LINES", r"(?m)^[ \t]*>.*$|^```[\s\S]*?^```|『[^』]*』")  # a quotation or a paste
+PITCH_GOES_ON = ("Decide what only shapes a Card, its draft, plan or sample, as you would recommend, and build it as a pitch, "
+                 "marked as a guess, up to its pull request")
+PITCH_TOLD = ("DDL: the principal asks for pitches, for every Card on this machine. Until they say that they are back, in any "
+              "conversation, no question goes on a screen. " + PITCH_GOES_ON + "; prepare anything else with `queue: true`. Lines they "
+              "type meanwhile are instructions: do them, and ask nothing.")
+PITCH_LINE = ("Pitch mode since {}: the principal asked for pitches on every Card until they say that they are back. Ask nothing. "
+              + PITCH_GOES_ON + "; prepare anything else with `queue: true`.")
+PITCH_STILL = ("DDL: the pitch mode is still on, since {}. End this answer with one line that says so, and that 「戻りました」 or \"I'm "
+               "back\" ends it. Else go on as before: ask nothing.")
+PITCH_OVER = ("DDL: the principal is back, so the pitch mode is over. Ask for their yes again from now on; a Card already built "
+              "on a guess stays a pitch until they speak in its conversation.")
+PITCH_SHOWS = "DDL: they ask for what waits; the pitch mode stays. Run `ddl_gate.py brief --ask` and ask what it prints, now."
+HANDED_TOLD = ("DDL: the principal hands this Card over. Until their next line here, ask nothing. " + PITCH_GOES_ON + ".")
+PITCH_STOP = ("DDL STOP: at {1} the principal asked for pitches, so {0} goes on no screen. " + PITCH_GOES_ON + ". Anything else waits for "
+              "them. {2} when they are back")
+PITCH_UNASKED = ("DDL STOP: this Card is a pitch now, so {0} goes on no screen and waits for nobody. Decide it as you recommend, and build "
+                 "the Card as a pitch, marked as a guess, up to its pull request.")
+PITCHED_STOP = ("DDL STOP: this Card goes on as a pitch until the principal's next line here, so {0} goes on no screen. "
+                + PITCH_GOES_ON + ". Anything else waits for them. {2}")
+# What a pitch guessed is told apart from what was agreed (guessed_there) in its pull request's body, which is refused without
+# it (GUESS_UNMARKED), and in its question, where the gate writes it (the mark `guesses` {agreed, guessed: sentences, plan}).
+GUESS_LABELS = {"ja": ("合意済み", "見込み（まだ合意していない）"), "en": ("Agreed", "A guess, not agreed yet")}
+GUESS_PARTS = {"ja": {"plan": "計画（どう作るか）", "-": "なくす文: {}", "none": "なし"},
+               "en": {"plan": "The plan (how it is built)", "-": "Taken out: {}", "none": "nothing yet"}}
+GUESS_UNMARKED = ("DDL STOP: this pull request holds a guess nobody said yes to yet, and its body does not tell it apart. Put these "
+                  "lines into the body as they are, then send the same call again:\n{}")
+GUESS_UNEDITED = "\nWrite the body with `gh pr edit {} --repo {} --body-file <file>`."
+GUESS_DECLINED = ("Close it now: `{2}gh pr close {0} --repo {1}`. It was built on a guess, and none of the guess stays: build nothing more "
+                  "on its branch. When the principal said what to fix, fix that there instead, push, send `{2}gh pr reopen {0} "
+                  "--repo {1}` and pitch it again. When they said nothing, ask once, in one line: put the Card away, or shape it anew?")
+PITCH_TALKED = ("DDL: the principal speaks in the conversation of a pitch{0}, so this Card is no guess to go on with. Answer them. Leave "
+                "the branch and the pull request as they are, open and asking nothing: close neither. Talk until they say yes to what "
+                "changes, then correct it on the same branch, push, and pitch it again.")
+PITCH_REMARKED = ("DDL: the principal answered the pitch of {0} in words of their own, neither yes nor no: \"{1}\". It waits for no answer "
+                  "now. Leave its branch and pull request open, close neither, and talk with them in its conversation; pitch it again "
+                  "once they said yes to what changes.")
 LEFT_QUEUED, LEFT_REVIEW = "It stays in the queue and is asked with the rest", "It waits too: ask it here, alone,"
 LEFT_UNQUEUED = ("Prepare it with `prepare-report` or `prepare-git-review` and `queue: true` (your own choices as `options`), and it "
                  "is asked with the rest")
+# What the principal said yes to (keep_agreed). A line they type that is a yes keeps an `agreed` ledger line {words, shown}:
+# `shown` names the file below AGREED that holds, whole, what the conversation showed them since their last yes there, or
+# since the command that began its work (shown_from, said_and_shown): one yes covers it all. Choosing the first option of a
+# prepared question of AGREED_ASKED keeps the same line with the question's `id` and `question` (keep_chosen), `shown`
+# holding its report too. A YES opens the line, and the rest of it is another, thanks, or a request that the work start
+# (YES_ADDS, says_yes): with anything else behind it, a denial, a question, a `but`, a change or another subject, the line is
+# no yes. The question's panel is how a yes is asked, so a doubtful line costs nothing. A yes missed costs one call,
+# `agreed --words`, whose caller has read the line: it refuses only one that is a bare no (NO_ALONE). The same call keeps the
+# line in which they want no plan (PLAN_NONE) or order the build at once (BUILD_ORDER), once they agreed to the draft
+# (plan_waived), as their yes to the plan; a bare "build it" (BUILD_BARE) is none, since it asks for one.
+YES = _Pattern("YES", r"""(?ix) \A
+    (?: (?: ああ? | あー | えっと | えー | じゃあ? | では | それでは | それじゃあ? | なるほど | ありがとう(?:ございます)? | どうぞ
+          | 了解(?:です|しました)? | そう(?:です)?ね | もちろん | ぜひ | oh | ah | well | thanks | thank\ you | so ) [\s、。,.!…]+ )*
+    (?:
+      (?: (?: (?: これ | それ | この(?:案|文|計画|段取り|内容|方向|順番?|まま) | その(?:案|文|計画|段取り|内容|方向|順番?|まま) ) [でが]
+            | (?:全部|全て|すべて|どちらも|両方) (?:これで|それで)? | とても | すごく | かなり | もちろん | どうぞ | ぜひ )? \s*
+          (?: ok | o\.k\.? | okay | オッケー | オーケー | おっけー | おーけー | おけ | はーい | はい | うんうん | うん | ええ
+            | いい感じ | よい | 良い | いい | 良さそう | よさそう | よし | よろしい
+            | よろしく(?:お願い(?:します|いたします|致します))? | お願い(?:します|いたします|致します) | 頼みます | 頼む
+            | (?: 進めて | すすめて | 作って | つくって | やって | 始めて | はじめて )
+              (?: ください | 下さい | くれ | みて | もらって | いただいて | ほしい | 欲しい )?
+            | そうして(?:ください|下さい)? | そうしましょう | そうしよう | (?<=で) (?: [い行]きましょう | [い行]こう | 進めましょう | 進めよう | 大丈夫 )
+            | (?: 承認 | 賛成 | 同意 | 合意 ) (?: します | しました | する | した )?
+            | その(?:通|とお)り | (?:おっしゃる|仰る)(?:通|とお)り | 合って(?:います|ます|いる|る)
+            | 問題(?:は)? (?: ない | 無い | ありません | なし | 無し | なさそう ) | 異[議論](?:は)? (?: ない | ありません | なし )
+            | 完璧 | ばっちり | バッチリ | 最高 | 素晴らしい | すばらしい
+            | しっくり (?: きました | きます | きています | きた | くる ) | 気に入(?: りました | っています | ってます | った ) | どうぞ )
+          (?: です | でした | でしょう | だ | と思います | と思う )? (?: よね | よ | ね | な | わ )? [ー〜]*
+          (?: けれども | けれど | けど | が | ので | で )? \s* )+
+        (?! \w | \s*[?/] ) (?<! \s )
+        (?! \s+ (?: to | if | when | for | is | or | as | in | on | at | about | not | how | what | why | where | who | which | can
+                  | could | does | should | so\ (?:what|how|why) | and\ (?:what|how|why|no) | do\ you ) \b )
+    | (?: (?:that|this|it|everything|all\ of\ it|both) (?:'s|\ is|\ are|\ all|\ both)? \s+ )? (?: (?:all|very|really|pretty|absolutely) \s+ )?
+      (?: (?: ok | okay | yes | yep | yeah | yup | sure | agreed | approved | i\ (?:agree|approve) | lgtm | looks\ (?:good|great|right|fine)
+            | sounds\ (?:good|great|right|fine) | go\ ahead | go\ for\ it | proceed | please\ (?:do|proceed|go\ ahead)
+            | works\ for\ me | (?:that|this)\ works | absolutely | definitely | of\ course | i\ like\ it | love\ it )
+          (?! \s+ (?: to\b(?!\ me\b) | if | when | for\b(?!\ me\b) | is | or | as | in | on | at | about | not | no | how | what
+                    | why | where | who | which | can | could | does | should | so\ (?:what|how|why) | and\ (?:what|how|why|no)
+                    | do\ you ) \b )
+        | (?: good | great | perfect | excellent | fine | correct | exactly | that's\ right | do\ it | build\ it | ship\ it )
+          (?= \s* (?: \Z | [.,;:!…)(—–] | \n | -\s ) | \s+ (?: to\ me | with\ me | for\ me | enough | thanks | thank\ you | please | now | then
+                    | but | let's | go\ ahead | as\ (?:it\ is|shown) ) \b ) )
+      (?! \w | '\w | -\w | \s*[?/] )
+    )
+    (?! \s+ (?: ボタン | キー | ラベル | じゃな | では?な | なら | にして | [とをのはがか] | (?: button | key | label ) \b ) )
+    (?! [\s、。,.!…]+ (?: (?: でも | いや | ただ | だけど | けど | しかし ) [\s、]* )*
+        (?: 違[うっ] | 違い(?!な) | ちがう | だめ | ダメ | 駄目 | よくない | 良くない | いいえ | いや | 待って | まって | やめ | まだ
+          | (?: no | not\ (?:yet|really|quite|good|ok|okay) | wait | stop | hold\ on | never\ mind ) \b (?!\ (?:problem|objection)) ) )""")
+YES_ADDS = _Pattern("YES_ADDS", r"""(?ix)
+    (?: (?:それ|これ) (?:で|では)? | ありがとう(?:ございます)? | 助かります | 助かる | 感謝します | 感謝 | どうも | そう(?:です)?ね | なるほど
+      | 了解(?:です|しました)? | 分かりました | わかりました | もちろん | ぜひ | どうぞ | じゃあ? | では | それでは | それじゃあ? | このまま | そのまま
+      | (?: (?:これ|それ) (?:で|を) )? (?: 実装 | 構築 | ビルド | 開発 | 作業 | 着手 | 製作 | 制作 ) (?: を | に | へ | も )? \s*
+        (?: (?: お願い(?:します|いたします|致します) | 頼みます | 頼む | どうぞ | 開始 | しましょう | しよう | (?:始め|進め|入り|進み)ましょう )
+          | (?: 進めて | すすめて | 始めて | はじめて | 開始して | 着手して | 入って | 移って | 進んで | して | やって )
+            (?: ください | 下さい | くれ | もらって | いただいて | ほしい | 欲しい )? )
+      | 次 (?: の (?:段階|ステップ|工程) )? (?: に | へ ) \s* (?: 進んで | 進めて | 行って | いって | 移って ) (?: ください | 下さい )?
+      | (?: 続けて | 続行して | 作り始めて | つくり始めて ) (?: ください | 下さい )? | (?: 作り | つくり | 進め | 始め | やり ) (?: ましょう ) (?: か (?! \w | \s*\? ) )?
+      ) (?: \s* (?: よ | ね | な | わ | と | です ) (?! \w ) )*
+    | (?: (?: to | with | for | by ) \ me | enough | now | then | please | so | and | as (?: \ it\ is | \ shown | \ is )
+      | thanks (?: \ (?:a\ lot|so\ much|again) )? | thank\ you (?: \ (?:very|so)\ much )? | cheers | let's\ go | go\ on | carry\ on
+      | (?: let's \s+ | you\ can \s+ | you\ may \s+ | please \s+ )* (?: do | start | begin | continue | proceed | build | implement | make | ship | create )
+        (?: \s+ (?: it | this | that | building | working | implementing | coding | the\ (?:build|work|plan|implementation) | with\ (?:it|this|that)
+                  | on\ (?:it|this|that) | now ) )* ) (?! \w | '\w | -\w )""")
+YES_BETWEEN = _Pattern("YES_BETWEEN", r"""[^\w?/"'“”「」『』<>`#@*|=+]*""")  # what may stand between two of them: stops, blanks, a smile
+NO_ALONE = _Pattern("NO_ALONE", r"""(?ix)
+    (?: (?: ちょっと | そう(?:です)?ね | okay | ok | it | it's | that | that's | this | sorry | please ) [、。,.!…\s]* )*
+    (?: いいえ | いえ | いや | 嫌 | 違う | 違います | ちがう | ちがいます | だめ | ダメ | 駄目 | よくない | 良くない | やめて | やめよう | やめる
+      | やめ | 待って | まって | まだ | no | nope | not | don't | do\ not | wait | stop | hold\ on | never\ mind | cancel | wrong )
+    (?: (?: いいえ | いえ | いや | 違う | 違います | だめ | ダメ | やめて | やめよう | 待って | まだ | ください | 下さい | です | でした | だ | と思う
+          | と思います | よ | ね | な | わ | no | nope | not | wait | stop | wrong | yet | it | that | this | okay | ok | good | quite | really
+          | right | like | please | thanks | sorry | that's | it's | is ) [、。,.!…\s]* | [、。,.!…\s]+ )*
+    | [^、。,.!;\n]* (?<! 問題 ) (?<! 異論 ) (?<! いい ) (?<! 良い ) (?: じゃ | では? ) (?: ない | なく | ありません )
+      (?: です | よ | ね | な )* [、。,.!…\s]*
+    | [^、。,.!;\n]* (?: 違う | 違います | ちがう | ちがいます | だめ | ダメ | 駄目 | よくない | 良くない | 要らない | いらない )
+      (?: です | だ | と思う | と思います )? (?: よ | ね | な )* [、。,.!…\s]*""")
+PLAN_NONE = _Pattern("PLAN_NONE", r"""(?ix)  # that they want no plan
+    (?: 計画 | 段取り | プラン ) [^、。,.!?\n]{0,12}? (?: 要らな | いらな | 要りません | いりません | 不要 | 無し | なし | なく | 省 | 飛ば | とば
+      | スキップ | 抜き | 抜い | 結構 | 待た | 後で | あとで | (?:なく)?て(?:も)?いい | は\ ?いい )
+    | \b (?: no | skip | without | forget | drop | (?:don't | do\ not | needn't) (?:\ (?:need|want|write|show\ me))? ) \b [^.;!?\n]{0,20} \b plan (?:ning|s)? \b
+    | \b plan (?:ning)? \b [^.;!?\n]{0,12} \b (?: not\ needed | unnecessary | isn't\ needed | not\ necessary ) \b""")
+BUILD_ORDER = _Pattern("BUILD_ORDER", r"""(?ix)  # that they order something done, whatever it is
+    (?: て | (?<= [んい] ) (?<! ない ) で ) (?: ください | 下さい | くれ | もらって | いただいて | ほしい | 欲しい | おいて | しまって )? \s* (?: よ | ね | な )? \s* (?: [。、,.!…\n] | \Z ) | しろ | せよ
+    | \b (?: fix | build | make | do | implement | write | code | change | add | remove | start | begin | ship | go | get ) \b""")
+BUILD_BARE = _Pattern("BUILD_BARE", r"""(?ix)  # the build asked for and nothing else, which asks for its plan first
+    (?: これ | それ | を | で | に | では | じゃあ? | please | then | just | \s | [、,] )*
+    (?: (?: 直 | なお | 修正 | 実装 | 作成 | 対応 | 作 | つく | や ) (?:っ|し)? て (?: ください | 下さい | くれ | もらって | ほしい | 欲しい )?
+      | (?: fix | build | make | do | implement | start | go | begin ) (?: \s+ (?: it | this | that | on | ahead | please ) )* )
+    [\s、。,.!…よね]*""")
+DENIAL = _Pattern("DENIAL", r"""(?ix)
+    [よ良]くな | いいえ | いや(?!\w) | 違[うっ] | 違い(?!な) | ちがう | ちがい(?!な) | じゃな | では?な[いく] | だめ | ダメ | 駄目 | やめ | 待って | まって
+    | しない | [てい]ないで | わけな | いい加減 | いいかげん | まだ | 要らな | いらな | 不要 | 消し | 削[っ除] | 外し | 取って | なくして | 無くして
+    | \b (?: no | not | nope | cannot | stop | wait | never | wrong | hold\ on | remove | delete | drop | without | instead\ of ) \b | n't \b""")
+# When nobody answers. A question that closed by itself is no answer to anything: Claude Code's result says so
+# (afkTimeoutMs), and on Codex the gate's own hold ends (question_hold). It keeps a RAN_KIND line {id, question, card}
+# (ran_out). What only shapes the work (PITCHED_ASKS) lets it go on as a pitch, built on a guess up to its pull request;
+# every other question waits in the list. Where they touched no conversation since it was asked, they are away for all of
+# them (PRESENT_FILE's `left`, with `ran`), until their next line or click, wherever it comes from.
+RAN_KIND = "ran-out"
+PITCHED_ASKS = ("draft", "plan", "card", "sample")  # as asked_kind names them
+RAN_OPENS = "DDL: nobody answered "  # how each text of a closed question begins, by which the turn's end knows it (ran_hold)
+RAN_PITCH = (RAN_OPENS + "{0} in time, and that is no yes: {1} goes on as a pitch. Build it as you proposed, write what you guess on "
+             "its Card (make one if it has none), stop at the pull request, and do not ask this again.")
+RAN_BACK = (RAN_OPENS + "{0} in time, so nothing was approved. {1}; go on with other work.")
+RAN_IDLE = ("DDL: {0} got no answer in time, and this turn ends with nothing done since. {1} goes on as a pitch: go on now and "
+            "build it as you proposed, up to its pull request.")
+RAN_LISTED = "It is back in the list and is asked with the rest when they return"
+RAN_UNLISTED = "Prepare it once more with `queue: true`, so that it is asked with the rest when they return"
+RAN_WAITS = RAN_OPENS + "{0} in time, so nothing was approved. It waits for them: end your reply with one line that says so."
+AGREED = "agreed"  # `.ddl/agreed/`: what the principal said yes to, one file a text; only the gate writes it
+AGREED_FILE = _Pattern("AGREED_FILE", r"[0-9a-f]{16}\.txt")
+AGREED_DAYS, AGREED_MOST = 60, 200  # how long and how many of its texts are kept, the latest first (agreed_pruned)
+AGREED_ASKED = ("draft", "plan", "card", "pr")  # the prepared questions whose first option is a yes to their report
+UNAGREED_SENTENCE = ("DDL STOP: nobody said yes to a sentence of the experience this commit {}: \"{}\". Show it to the principal, "
+                     "before and after, as the notebook holds it, and send this commit again once they say yes; if they did, "
+                     "first run `ddl_gate.py agreed --words '<their words>'`, alone.")
+UNAGREED_SIGNS = {"+": "puts in", "-": "takes out"}
+TALKED_PLAN = ("DDL STOP: this Card was built on a guess and the principal is talking about it, so {} stays as it is. Say what you "
+               "would change, before and after, and send this call again once they say yes: that needs no second plan.")
+UNAGREED_PLAN = ("DDL STOP: nobody said yes to a plan yet, so {} stays as it is. Return the plan in a few lines, ask its question "
+                 "(`ddl_gate.py prepare-report` with `kind: plan`, its input on stdin by a quoted heredoc, in no file), and send "
+                 "this call again once they say yes; if they typed that they want no plan, or it built at once, first run "
+                 "`ddl_gate.py agreed --words '<their words>'`, alone.")
 ASK_TYPED = ("DDL: they typed \"{0}\", but no question stands on this screen, so it approves nothing. {1}. Say so in "
              "one line, then run `ddl_gate.py brief --ask`, put what it prints on the screen as it stands, and act on "
              "the answers.")
@@ -1892,7 +2144,7 @@ MERGE_UNASKED = ("DDL grant {}: {} #{} at {} is the fix of Card #{} the principa
 # names its `number` (read_answer), a proposal's its `card` (read_card_answer), so that a Card and a pull request of one
 # number are never taken for each other. Of a build, Approve (`merge`) lets that conversation merge that head
 # (pull_merge); Don't approve (`decline`) closes it (pull_close), keeps its branch for the fix, and lets the branch go
-# once the Card is closed (branch_delete). Of a proposal, Go approves the plan: the mandate it carries (`grant`) is
+# once the Card is closed (branch_delete). Of a proposal, Looks good approves the plan: the mandate it carries (`grant`) is
 # recorded then, as an approved plan's (proved_grant), and Pass lets its branch be deleted. An older version asked a build
 # with four answers (PR_EARLIER, pitch_actions): its Merge (`merge`) still lets the merge through and its Pass (`delete`)
 # the close with the branch; its Revise (`fix`) and Hold (`wait`) let nothing, and the pitch is asked again. What it
@@ -1910,12 +2162,12 @@ PR_ANSWERS = {
 PR_EARLIER = ("merge", "fix", "delete", "wait")  # an older version's four answers, in the order it showed them
 PROPOSAL_ACTIONS = ("go", "fix", "delete", "wait")
 PROPOSAL_ANSWERS = {
-    "en": [{"label": "Go", "description": "Build it: this approves the plan and the mandate on the Card"},
+    "en": [{"label": "Looks good", "description": "Build it: this approves the plan and the mandate on the Card"},
            {"label": "Revise",
             "description": "Say what to change; the proposal on the Card is rewritten and asked again"},
            {"label": "Pass", "description": "Close the Card with the reason and delete its branch"},
            {"label": "Hold", "description": "Leave it as it is; it is not asked again until you say so"}],
-    "ja": [{"label": "進める", "description": "実装する。Cardにある計画と委任を承認する"},
+    "ja": [{"label": "いいね", "description": "実装する。Cardにある計画と委任を承認する"},
            {"label": "修正", "description": "修正してほしいことを一言で伝える。Cardの提案を書き直して、もう一度確認する"},
            {"label": "見送り", "description": "理由を残してCardをクローズし、ブランチを削除する"},
            {"label": "保留", "description": "このままにする。指示があるまで、もう確認しない"}]}
@@ -2078,8 +2330,9 @@ CARD_SHAPE = ("write card as {number, head}, with an optional project: the Card'
 CARD_UNREAD = "what {} holds is not known: {}. Nothing was prepared; send the same call again."
 CARD_CLOSED = ("{0} was closed on GitHub at {1}: a proposal is asked on an open Card. When its work goes on, send "
                "`{2}gh issue reopen {3} --repo {4}`, then prepare this question again.")
-CARD_UNPUSHED = ("no branch card/{0}-<slug> of {1} is on GitHub: commit the notebook and its history alone on it, send "
-                 "`git push origin card/{0}-<slug>`, then prepare this question again with that commit as head.")
+CARD_UNPUSHED = ("no branch card/{0}-<slug> of {1} is on GitHub. Where the notebook changes for this Card, commit it and its "
+                 "history alone on that branch, send `git push origin card/{0}-<slug>`, then prepare this question again with "
+                 "that commit as head. Else prepare the plan without `card`, as `kind: plan` with its `grant`.")
 CARD_MOVED = ("the branch of {0} on GitHub is not at {1}: {2}. Push the commit the Card tells of (`git push origin "
               "{3}`), or prepare this question again with head {4}.")
 CARD_UNQUOTED = ("no one text of {} shows the whole proposal: its body or the comment that holds most lacks {} of the "
@@ -2113,6 +2366,7 @@ PITCH_PAGE = _Pattern("PITCH_PAGE", r"https://(?i:github\.com)/([A-Za-z0-9_.-]+/
 # closed. Every other `gh pr` call and a `gh api` that may write is refused under it (DRAFT_REFUSED), and every other
 # commit or push keeps its Git review.
 DRAFT_HOURS, DRAFT_ID = 24, "/draft"
+TYPED_BACK = 50  # how many of the commands typed in those hours are read back for an older gate's question (older_kind)
 DRAFT_VERBS = ("create", "edit", "view", "diff", "list", "close", "reopen")
 DRAFT_CLAUDE = _Pattern("DRAFT_CLAUDE", r"(?:<command-message>[^<>]*</command-message>\s*)?"
                                         r"<command-name>/([^<>\s]+)</command-name>")
@@ -2136,12 +2390,12 @@ QUEUE_ALLOW = "DDL: what the principal said goes on a Queued Card (queue)"
 QUEUE_CHILD = ("DDL: `queue` is refused in a child agent: only the conversation the principal speaks in puts what the "
                "principal said on a Queued Card; hand it to that conversation instead")
 QUEUE_SHELL = _Pattern("QUEUE_SHELL", r"[<>|&;$`()*?\[\]{}~!#\\]")  # a character the shell may read in a word
-# The gate's subcommands that only read or only prepare a question, which pass with no mandate too (own_reading), each
-# with the options under which it does more: it keeps a setting of the person's or a record, or opens a Watch. `brief
+# The gate's subcommands that only read, only prepare a question, keep what the principal's own typed line agreed to
+# (`agreed`) or the time they chose for a question (`question-time`), which pass with no mandate too (own_reading), each with the options under which it does more: it keeps a setting of the person's or a record, or opens a Watch. `brief
 # --ask --gone` writes one ledger line, which only lets a question be asked here that another window showed.
 OWN_READINGS = {"status": (), "clock": ("--morning", "--zone"), "cards": (), "conversations": (), "brief": ("--most",),
                 "report": (), "resources": (), "remarks": (), "wake": (), "context": ("--observe",), "watch": ("--projects",),
-                "prepare-report": (), "prepare-git-review": ()}
+                "prepare-report": (), "prepare-git-review": (), "agreed": (), "question-time": ()}
 READINGS_BARE = frozenset(("--morning",))  # of those options, the ones that without a value only ask: `clock --morning`
 READING_ALLOW = "DDL: the gate's own call, which only reads or prepares a question"
 TURN_OPEN_CHILD = ("DDL: a child agent opens no Turn and adds no contract: only the conversation the principal speaks in "
@@ -2155,13 +2409,15 @@ DRAFT_BRANCH = ("DDL: `{}` is refused inside the /draft mandate, which covers a 
                 "and fetch the default branch first")
 # A draft in a project that keeps its work on GitHub asks for no save and no mandate before its proposal stands on its
 # Card (draft_question): a question its conversation prepares without `card` is refused with what to do first, and with
-# `card` it is the proposal's; with `pr` it is the finished pull request of a draft with nothing to build. Only a sample
-# or a screen, which the person decides by looking, is asked before it (sample_question).
-DRAFT_UNPITCHED = ("This project keeps its work on GitHub: a draft is asked on its Card. Next: make the Card, cut "
+# `card` it is the proposal's; with `pr` it is the finished pull request of a draft with nothing to build. Asked before
+# it are only the sentences and the outlook, whose yes lets the design be written (kind: draft, with no mandate), and a
+# sample or a screen, which the person decides by looking (sample_question).
+DRAFT_UNPITCHED = ("This project keeps its work on GitHub: a draft is kept on its Card, and its plan is asked there. Next: ask "
+                   "the sentences and the outlook together with kind: draft and no mandate. At their yes make the Card, cut "
                    "card/<n>-<slug> in .ddl/trees/card-<n>, commit design.md and its history alone, push, write each "
-                   "Experience sentence that changes in a comment on the Card, what stands now and what it becomes, then "
-                   "prepare the question with card (number, head). A draft with nothing to build opens its finished pull "
-                   "request and prepares it with pr (number, head). Before that only two things are asked: which sample "
+                   "Experience sentence that changes in a comment on the Card, what stands now and what it becomes. At "
+                   "their \"build it\", prepare the plan's question with card (number, head). A draft with nothing to build opens its finished pull "
+                   "request and prepares it with pr (number, head). Before that only these are asked besides: which sample "
                    "or screen fits (kind: sample), and what runs on a resource that asks each run (kind: confirm, with "
                    "confirm and no grant); a proposal's card takes both grant and confirm.")
 # Where the gate refused a step of that record (DRAFT_STEPS, in their order) and the draft went no further since
@@ -2442,7 +2698,7 @@ SSH_OPTION = _Pattern("SSH_OPTION", r"BatchMode=yes|ConnectTimeout=\d+")
 SSH_SYNTAX = _Pattern("SSH_SYNTAX", r"['\"\\$`<>]")
 GATE_WORDS = ("status", "cards", "report", "run-start", "run-item", "prepare-report", "prepare-git-review",
               "resources", "context", "turn", "conversations", "release", "watch", "brief", "clock",
-              "remarks", "ice", "setup", "wake")  # need no class
+              "remarks", "ice", "setup", "wake", "agreed", "question-time")  # need no class
 # Those that only read GitHub for the conversation, which on Codex they reach outside its sandbox alone (sandbox_exit).
 GATE_READS = frozenset(("cards", "brief", "remarks", "ice", "setup"))
 # What of them the work of a mandate writes, in the project's ledger, its Git or a Card the mandate covers, which leaves
@@ -2535,7 +2791,7 @@ BEGUN_SECONDS = 30  # the longest a hook runs that records an answer; one it beg
 # The subcommands tools/ddl_run.py holds (see run_module); tools/test_ddl_run.py pins them to its WORDS.
 RUN_WORDS = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table",
              "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
-             "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake")
+             "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake", "agreed", "question-time")
 # The calls a conversation makes in a project that runs as Sonata: what it shows and records (show_command,
 # record_command), and what the person said, kept in the history (words_command). Where the work is Cards, `take` takes
 # one (take_command), and the first two close it from its work tree.
@@ -4508,8 +4764,8 @@ def clock_for(runtime, payload, event):
     conversation last ran (clock_last_ran; not at a tool call, while it runs), the day still yesterday's until the
     morning time, that the morning brief is not prepared yet (clock_brief; one that is ready waits unsaid until the person
     looks), a mandate this conversation asked that ends within the hour, a time
-    zone whose offset changed since the last line, a fixed zone that cannot be read (once), and at a tool call the
-    last human prompt and how long this turn has run. Only local files are read."""
+    zone whose offset changed since the last line, a fixed zone that cannot be read (once), at a person's prompt what
+    changed in the week's usage (usage_news), and at a tool call the last human prompt and how long this turn has run. Only local files are read."""
     session = payload.get("session_id")
     if payload.get("agent_id") or not isinstance(session, str) or not session:
         return None
@@ -4561,6 +4817,8 @@ def clock_for(runtime, payload, event):
         state["turn"] = now
         if session in _prompt_rules and _prompt_rules.pop(session) is None:
             state["human"] = now
+            if runtime == "claude":
+                parts.append(usage_news(now, root))
     clock_keep(path, state)
     return " · ".join(part for part in parts if part)
 
@@ -6460,7 +6718,7 @@ def pitch_kind(mark):
 
 def pitch_options(kind, language, grant=True):
     """The answers the gate sets for a pitch of `kind` (PITCHES) in `language` (`ja` or `en`), as the question shows
-    them: a proposal asked without a mandate (`grant` false) says of its Go what it records (PROPOSAL_ALONE)."""
+    them: a proposal asked without a mandate (`grant` false) says of its Looks good what it records (PROPOSAL_ALONE)."""
     options = PITCHES[kind][1][language]
     return options if grant or kind != "proposal" else [dict(options[0], description=PROPOSAL_ALONE[language])] + options[1:]
 
@@ -6481,7 +6739,8 @@ def answer_label(action, language):
 
 
 def report_question(record, path, words=None):
-    """The question and the host's native request for a prepared decision report: five lines, then one generated
+    """The question and the host's native request for a prepared decision report: five lines, then one that says where
+    it stands on the whole way (`way`), one generated
     from the grant when the report carries one, one from its confirmations when it carries them, one naming the
     Card whose proposal it asks (`card`) or the pull request it pitches (`pr`), with its head, one naming the open pull
     requests that would come in with it
@@ -6491,6 +6750,8 @@ def report_question(record, path, words=None):
     values = [record[key] for key in REPORT_LINE_KEYS] + ["R-" + record["id"], str(path)]
     words = words or {}
     question = question_text(record["language"], values, words)
+    if record.get("way"):  # where it stands on the whole way
+        question += "\n" + record["way"]["line"]
     if record["grant"]:
         label = words.get("GRANT_LABELS", GRANT_LABELS)["ja" if is_japanese(record["language"]) else "en"][0]
         hooks = record.get("commitHooks") is True
@@ -6519,6 +6780,8 @@ def report_question(record, path, words=None):
     if record.get("remarks"):  # what reviewers left on its lines, and what the lead made of it
         label, value = words.get("REMARKS_LINE", REMARKS_LINE)["ja" if is_japanese(record["language"]) else "en"]
         question += "\n" + label + ": " + value.format(record["remarks"]["open"], record["remarks"]["said"])
+    if record.get("guesses"):  # what of it nobody said yes to yet
+        question += "\n" + guess_lines(record["guesses"], "ja" if is_japanese(record["language"]) else "en", True)
     if record.get("again"):  # why the person is asked again, and what changed since
         label = words.get("AGAIN_LABELS", AGAIN_LABELS)["ja" if is_japanese(record["language"]) else "en"]
         question += "\n" + label + ": " + record["again"]
@@ -6535,11 +6798,12 @@ def one_line(value):
     return isinstance(value, str) and bool(value.strip()) and value.splitlines() == [value]
 
 
-def report_options(language, options, sonata=False):
-    """The question's choices: those given, else the default three, or in a Sonata project the page's two (the person
-    approves with Looks good or asks for a revision)."""
+def report_options(language, options, two=False):
+    """The question's choices: those given, else the default three, or with `two` the page's two (the person approves with
+    Looks good or asks for a revision): in a Sonata project, and for the sentences, the outlook and the plan of a change
+    in every project."""
     if options is None:
-        return (SONATA_REPORT_OPTIONS if sonata else DEFAULT_OPTIONS)["ja" if is_japanese(language) else "en"]
+        return (SONATA_REPORT_OPTIONS if two else DEFAULT_OPTIONS)["ja" if is_japanese(language) else "en"]
     if not isinstance(options, list) or not MIN_OPTIONS <= len(options) <= MAX_OPTIONS:
         raise ValueError("options must be a list of {} to {} choices.".format(MIN_OPTIONS, MAX_OPTIONS))
     for option in options:
@@ -6623,6 +6887,34 @@ def resource_table_path(env=None):
     if not os.path.isabs(base):
         base = os.path.join(env.get("HOME") or os.path.expanduser("~"), ".config")
     return os.path.join(base, "ddl", "resources.toml")
+
+
+# How long a question stays on the screen when nobody answers it: one word for the machine, chosen once (`question-time`),
+# in DDL's own file beside the resource table. Codex's hold reads it (question_minutes); Claude Code reads the same choice in
+# its user settings.
+QUESTION_TIMES = {"5m": 5, "10m": 10, "never": None}
+
+
+def question_time_path():
+    """Where the machine's chosen time lives, whether or not one was chosen."""
+    return os.path.join(os.path.dirname(resource_table_path()), "question-time")
+
+
+def question_time():
+    """The word of QUESTION_TIMES the principal chose for this machine, or None: they were not asked yet, or the file cannot
+    be read."""
+    try:
+        with open(question_time_path(), encoding="utf-8") as fh:
+            word = fh.read(64).strip()
+    except (OSError, ValueError):
+        return None
+    return word if word in QUESTION_TIMES else None
+
+
+def question_minutes():
+    """The minutes a question waits on Codex's screen: the machine's (question_time), HOLD_MINUTES where none was chosen, None
+    for one that never closes by itself."""
+    return QUESTION_TIMES.get(question_time(), HOLD_MINUTES)
 
 
 def read_resource_table(env=None):
@@ -7483,7 +7775,7 @@ def report_changes(old, new, language):
         (words["grant"], ("grant", "github", "internal", "visibility", "commitHooks", "secondHooks")),
         (PROMOTE_LABELS[language], ("promote",)), (words["confirm"], ("confirm",)),
         (BRINGS_LINE[language][0], ("brings",)), (REMARKS_LINE[language][0], ("remarks",)),
-        (labels[4], ("detailHash",))]
+        (GUESS_LABELS[language][1], ("guesses",)), (labels[4], ("detailHash",))]
 
     def value(record, key):
         held = record.get(key) or None
@@ -7879,7 +8171,8 @@ def refused_step(runtime, root):
 def draft_question(runtime, root, data):
     """Refuses (DRAFT_UNPITCHED) the question `data` asks, prepared without `card` and without `pr` by a draft in a
     project that keeps its work on GitHub, so that the draft is asked on its Card, or, with nothing to build, as its
-    finished pull request's pitch; a sample's question (sample_question) is asked before it. Refused where: the project
+    finished pull request's pitch; the sentences and the outlook (kind: draft, with no mandate) and a sample's question
+    (sample_question) are asked before it. Refused where: the project
     runs as Symphony (its instruction file names neither Aria nor Sonata); the conversation its host names in this
     preparation's environment (preparing_conversation) is one where the person's latest command, typed less than
     DRAFT_HOURS ago, is /draft (draft_started, on the record its newest `session-start` ledger line names), or /ddl once
@@ -7890,7 +8183,7 @@ def draft_question(runtime, root, data):
     named, no record) refuses nothing."""
     session = preparing_conversation(runtime).get("session")
     if not root or not session or project_decision(os.getcwd()).get("runs") in DECISION_RUNS \
-            or data.get("kind") == "sample":
+            or data.get("kind") == "sample" or data.get("kind") == "draft" and data.get("grant") is None:
         return
     path = run_module().session_record(ledger_rows(root, ('"kind":"session-start"',)), session, runtime)[0]
     begun = draft_started(runtime, path, project_decision(os.getcwd()))
@@ -7903,7 +8196,7 @@ def draft_question(runtime, root, data):
         return
     text = notebook_text()
     repo = github_section(text)[0]
-    if repo and visibility_fits(repo, repo_visibility(repo), text):
+    if repo and visibility_fits(repo, read_visibility(repo), text):
         op = refused_step(runtime, root)
         raise ValueError(DRAFT_UNPITCHED + (DRAFT_WAY_ON.format(op) if op else ""))
 
@@ -8165,11 +8458,14 @@ def prepare_report(runtime, data):
         marks["github"] = github
         if internal:
             marks["internal"] = True
-    unread = unseen = None
+    unread = unseen = made = None
     if pull and "card" in pull:
         marks["card"] = pull
     elif pull:
+        guesses, made = pull.pop("guesses", None), pull.pop("made", None)  # `made` is used once the report is saved
         marks["pr"] = pull
+        if guesses:
+            marks["guesses"] = guesses
         left, unseen = pitch_remarks(pull, data["pr"].get("remarks"))
         if left:
             marks["remarks"] = left
@@ -8178,7 +8474,8 @@ def prepare_report(runtime, data):
             marks["brings"] = brings
     options = pitch_options(pitch_kind(pull), "ja" if is_japanese(language) else "en", grant is not None) if pull else \
         report_options(language, samples or data.get("options"),
-                       project is not None and project_decision(os.getcwd()).get("runs") == "sonata")
+                       data.get("kind") in ("draft", "plan") or project is not None
+                       and project_decision(os.getcwd()).get("runs") == "sonata")
     promote = plan_promotion(language) if grant is not None and not turn else None
     optional = {key: data[key] for key in REPORT_OPTIONAL_KEYS if data.get(key) is not None}
     own = pull if pull and not pull.get("project") else None  # another project's is no question of this one's queue
@@ -8225,6 +8522,13 @@ def prepare_report(runtime, data):
         again = None  # the question stands without that line
     if again:
         record["again"] = again
+    record.update(names_other(record))
+    try:  # where this question stands on the whole way, for the person to see in it
+        way = way_asked(runtime, record)
+    except Exception:
+        way = None  # nor without that one
+    if way:
+        record["way"] = way
     record["id"] = review_hash(record)[:ID_HEX_LENGTH]
     directory = report_directory() / record["id"]
     question, request = report_question(record, directory / "report.md")
@@ -8252,6 +8556,8 @@ def prepare_report(runtime, data):
             "createdAt": utc_stamp(created), **preparing_conversation(runtime), "card": question_card(ledger, holds),
             **pitches, "alone": bool(grant is not None or confirm is not None or "provisional" in optional
                                      or own != pull)})
+    if made:  # the pitched Card is made: another conversation may begin one
+        free_seat(card=made, repo=usage_place(marks["pr"].get("project") or ledger))
     return {"reportId": "R-" + record["id"], "report": str(directory / "report.md"), "nativeRequest": request,
             **({"holds": held} if held else {}),
             **({"replaces": twin["current"]} if twin else {}),
@@ -8372,7 +8678,7 @@ def pitch_remarks(pull, said):
 def gates_answers(data, key, kind):
     """Refuses what the report `data` may not carry beside `key` (`card` or `pr`), whose question takes the answers the
     gate sets for a pitch of `kind` (PITCHES): it asks one thing, so it carries no Turn or provisional choice, nothing
-    else pitched, and no grant or confirmation but the mandate a proposal asks and the runs it needs (its Go, clicked,
+    else pitched, and no grant or confirmation but the mandate a proposal asks and the runs it needs (its Looks good, clicked,
     records both); options given with it are refused rather than replaced, so that what the person reads is what each
     answer records."""
     keys = ("turn", "provisional", "options") + (("pr",) if key == "card" else ("grant", "confirm"))
@@ -8380,7 +8686,7 @@ def gates_answers(data, key, kind):
     if clash or data.get("multiSelect"):
         en, ja = ([option["label"] for option in PITCHES[kind][1][lang]] for lang in ("en", "ja"))
         raise ValueError("{} takes no {}: the gate sets the answers {} and {} ({}), one of which the principal chooses, "
-                         "and records it; only a proposal carries a grant, the mandate its Go approves.{}".format(
+                         "and records it; only a proposal carries a grant, the mandate its `Looks good` approves.{}".format(
                              key, ", ".join(clash) or "multiSelect", ", ".join(en[:-1]), en[-1], ", ".join(ja),
                              " Of confirm: " + CONFIRM_APART if "confirm" in clash else ""))
 
@@ -8389,7 +8695,7 @@ def card_presentation(data, project, op=None):
     """The mark `card` {repo, card, head, project?} of a report that asks a proposal on its Card: `card` is {number: the
     Card's, head: the commit its pushed `card/<n>-…` branch is at, 40 lowercase hexadecimal digits}, and the repository
     is the notebook's `## GitHub` one, which gh must report private (github_grant). It carries what gates_answers lets
-    it: a grant, the mandate its Go records, `confirm`, the runs the same Go confirms (by a click alone: worded_choice),
+    it: a grant, the mandate its Looks good records, `confirm`, the runs the same answer confirms (by a click alone: worded_choice),
     and `queue`, `holds` and `replaces` as any question. ValueError says what is wrong.
 
     What the principal decides on is the Card, so the Card is open, its branch on GitHub is at `head`, and its body or a
@@ -8485,7 +8791,9 @@ def pull_presentation(data, project):
     conversations (proved_answer). A pull request gh reports merged or closed is refused with the line the lead says
     (pitch_decided), and so is one GitHub shows in conflict with the branch it goes into (pitch_conflicts), and one whose
     body leaves out an Experience sentence its head adds or takes out, or whose
-    `decision` shows none of them (pitch_unquoted)."""
+    `decision` shows none of them (pitch_unquoted), and one built on a guess whose body does not say so (unmarked_guess).
+    What it guesses comes with the mark, as `guesses` (guessed_there), which the report keeps beside it, and so does the
+    Card its branch names, as `made`, whose seat becomes free (free_seat)."""
     pull = data["pr"]
     if not isinstance(pull, dict) or not {"number", "head"} <= set(pull) <= {"number", "head", "pitch", "project",
                                                                              "remarks"} \
@@ -8507,11 +8815,17 @@ def pull_presentation(data, project):
     view = pitch_view(repo, pull["number"])
     why = pitch_decided(repo, pull["number"], pull["head"], view) or pitch_conflicts(repo, pull["number"], view) \
         or pitch_unquoted(repo, pull["number"], pull["head"], view, data, other)
+    below, branch = view.get("baseRefName"), view.get("headRefName")
+    card = re.match(r"card/([1-9][0-9]{0,8})-", branch) if isinstance(branch, str) else None
+    guesses = None if why else guessed_there(other or cwd_ledger()[0], repo, branch, pull["head"], below)
+    if guesses and isinstance(view.get("body"), str) and unmarked_guess(view["body"], guesses):
+        why = GUESS_UNMARKED.format(guess_lines(guesses, "ja" if is_japanese(data["language"]) else "en")) \
+            + GUESS_UNEDITED.format(pull["number"], repo)
     if why:
         raise ValueError(why)
-    below = view.get("baseRefName")
     return {"repo": repo, "number": pull["number"], "head": pull["head"], **({"project": other} if other else {}),
-            **({"base": below} if isinstance(below, str) and PR_BRANCH.fullmatch(below) else {})}
+            **({"base": below} if isinstance(below, str) and PR_BRANCH.fullmatch(below) else {}),
+            **({"guesses": guesses} if guesses else {}), **({"made": int(card[1])} if card else {})}
 
 
 def pitch_view(repo, number):
@@ -8649,10 +8963,16 @@ def sentence_changes(root, repo, head, below=None, card=None, disk=False):
         if not base:
             return None
         notebook = seen_places(project_decision(root))[0]
-        was, now = (built_sentences(section_lines(root, commit, notebook, "## Experience"), planned=bool(card))
-                    for commit in (base, None if disk else head))
+        return changed_sentences(root, notebook, base, None if disk else head, planned=bool(card))
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
+
+
+def changed_sentences(root, notebook, base, head, planned=False):
+    """The sentences (built_sentences) of `## Experience` that differ between the commits `base` and `head` of the file
+    `notebook` at `root`, as sentence_changes gives them; `head` as section_lines takes it: None is the work tree, ""
+    what is staged."""
+    was, now = (built_sentences(section_lines(root, commit, notebook, "## Experience"), planned) for commit in (base, head))
     return [("-", was[words]) for words in was if words not in now] \
         + [("+", now[words]) for words in now if words not in was]
 
@@ -8973,6 +9293,41 @@ def card_visibility(repo, text=""):
         raise ValueError("the Card repository {} is {}: a Turn writes its Cards to a private repository only. {}".format(
             repo, "public or another kind ({})".format(found) if found else "unreadable (gh repo view failed)",
             for_host(NOT_PRIVATE[way]).format(repo, repo.partition("/")[0], repo)))
+    return found
+
+
+VISIBILITY_SECONDS, VISIBILITY_KEPT = 600, "visibility"  # how long what gh said of a repository serves, and its folder
+TO_GITHUB = _Pattern("TO_GITHUB", r"\b(?:gh|push)\b")  # in the text of a call that may send something to GitHub
+
+
+def read_visibility(repo, payload=None):
+    """repo_visibility's answer for a caller that only reads, such as a mandate asked for again at each call: what gh said of
+    `repo` serves VISIBILITY_SECONDS from one small file per repository in the state directory. Only PRIVATE and INTERNAL are
+    kept: a public one, or one gh cannot read, is asked for anew each time, and so is any while `payload` is a call that may
+    send something there (TO_GITHUB), since the repository may have been made public meanwhile. What sets up a contract, opens a
+    Turn or prepares a question asks gh itself (repo_visibility)."""
+    if not isinstance(repo, str):
+        return repo_visibility(repo)
+    command = shell_command((payload or {}).get("tool_input"))
+    sends = isinstance(command, str) and TO_GITHUB.search(command) is not None
+    path = os.path.join(state_base(), VISIBILITY_KEPT, hashlib.sha256(repo.casefold().encode("utf-8", "replace")).hexdigest()[:16])
+    try:
+        if not sends and 0 <= time.time() - os.stat(path).st_mtime < VISIBILITY_SECONDS:
+            with open(path, encoding="utf-8") as fh:
+                kept = fh.read(20)
+            if kept in ("PRIVATE", "INTERNAL"):
+                return kept
+    except (OSError, ValueError):
+        pass
+    found = repo_visibility(repo)
+    try:
+        if found in ("PRIVATE", "INTERNAL"):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            write_whole(path, found)
+        elif os.path.exists(path):
+            os.unlink(path)
+    except OSError:
+        pass  # asked again next time
     return found
 
 
@@ -9896,6 +10251,18 @@ UNCOVERED_WAY = {
     "apart": ("Nothing of this call ran, its `git add` included, and a draft's commit stands alone in its call: send "
               "{calls}, each as a call of its own; or stage them in a call of its own and prepare a Git review of `git "
               "commit --cleanup=verbatim -m <message>` to commit them as they are.")}
+# The same in a pitch, which asks nobody for a Git review (PITCH_OUTSIDE).
+PITCH_WAY = {
+    "added": "Nothing of this call ran: send `{next}`, which leaves them out",
+    "staged": "Unstage them with `{restore}`{listed} as a call of its own, then send `{next}` as another",
+    "both": ("Nothing of this call ran: unstage what was staged before with `{restore}`{listed} as a call of its own, then send "
+             "`{next}`, which leaves the rest out"),
+    "only": ("What is staged of {files} stands nowhere else: keep it with `git show :<path> > <temporary file>`, unstage it with "
+             "`git restore --staged <path>`, and commit the rest{added}"),
+    "plain": ("Unstage each that is staged with `git restore --staged <file>` as a call of its own, then send `git commit -m "
+              "<message>` as another"),
+    "merge": ("Do not unstage them, or the merge would be recorded without them: run `git merge --abort`, and bring the branch in "
+              "once its pull request is merged")}
 UNCOVERED_LISTED = " (`git diff --cached --name-only` lists what is staged)"  # where more are staged than are named
 # The same for the commit that ends a merge: a path taken off the index there is recorded as if the merge had dropped it.
 UNCOVERED_MERGE_HINT = (" This commit ends a merge, and these files lie outside the mandate's paths and are not as the "
@@ -9920,18 +10287,18 @@ OUTGROWN_LINE = {"pr": "Turn mandate {}: made before ## GitHub named {}, it hold
 HOOKED_HINT = " The mandate does not cover this commit because of a hook it may run: {}."
 
 
-def uncovered_way(found, call, payload, drafted=False):
-    """calls_without for the commit of `payload`; when the calls cannot be made out, UNCOVERED_WAY's `plain`. Only the
+def uncovered_way(found, call, payload, drafted=False, ways=UNCOVERED_WAY):
+    """calls_without for the commit of `payload`; when the calls cannot be made out, the `plain` one of `ways`. Only the
     refusal's words hang on it, never the refusal: no failure here leaves this function."""
     try:
-        return calls_without(found, call, call_cwd(payload), drafted)
+        return calls_without(found, call, call_cwd(payload), drafted, ways)
     except Exception:
-        return UNCOVERED_WAY["plain"]
+        return ways["plain"]
 
 
-def calls_without(found, call, cwd, drafted=False):
-    """UNCOVERED_WAY for a commit (commit_call's `call`, sent from `cwd`) that paths outside the mandate keep out (`found`,
-    staged_paths'): the calls that commit the rest, each to be typed as it stands in either host, with the `cd` and the
+def calls_without(found, call, cwd, drafted=False, ways=UNCOVERED_WAY):
+    """UNCOVERED_WAY, or for a pitch PITCH_WAY (`ways`), for a commit (commit_call's `call`, sent from `cwd`) that paths
+    outside the mandate keep out (`found`, staged_paths'): the calls that commit the rest, each to be typed as it stands in either host, with the `cd` and the
     Git directory the refused call had: a `git restore --staged` of the paths staged before it, and the commit, behind a
     `git add` of what the call would have added inside the mandate, by the words it had for it (a call of its own with
     `drafted`, under the /draft mandate). Where that is more than UNCOVERED_SHOWN words, nothing, or a name a mandate's
@@ -9946,18 +10313,27 @@ def calls_without(found, call, cwd, drafted=False):
     files = shlex.join(keep) if named(keep) else "<files the mandate covers>" if keep else "<file the mandate covers>…"
     if found["only"]:
         shown = ", ".join("`{}`".format(name) for name in found["only"][:UNCOVERED_SHOWN])
-        return UNCOVERED_WAY["only"].format(
+        return ways["only"].format(
             files=shown + (" and {} more".format(len(found["only"]) - UNCOVERED_SHOWN) if len(found["only"]) > UNCOVERED_SHOWN else ""),
             added="; nothing of this call ran, so send its `git add` first, as a call of its own" if call["adds"] else "")
     left = [os.path.relpath(os.path.join(call["top"], name), here) for name in found["unstage"]]
     restore = git + "restore --staged " + (shlex.join(left) if named(left) else "<each of them>")
     if drafted and call["adds"]:
         calls = ([restore] if left else []) + ([git + "add " + files] if keep or not found["rest"] else []) + [git + commit]
-        return UNCOVERED_WAY["apart"].format(calls=", then ".join("`{}`".format(one) for one in calls))
+        return ways["apart"].format(calls=", then ".join("`{}`".format(one) for one in calls))
     if not drafted and (keep or not found["rest"] and not call["ctx"]):  # no `git add` before a second directory's commit
         commit = "add {} && git {}".format(files, commit)
     way = "added" if not left else "staged" if len(left) == len(found["uncovered"]) else "both"
-    return UNCOVERED_WAY[way].format(next=git + commit, restore=restore, listed="" if named(left) else UNCOVERED_LISTED)
+    return ways[way].format(next=git + commit, restore=restore, listed="" if named(left) else UNCOVERED_LISTED)
+
+
+def uncovered_named(uncovered, marks=True):
+    """The paths of commit_allow's `uncovered` [(path, protected)] as a refusal names them: the first UNCOVERED_SHOWN, with
+    `marks` a protected one said to be so, then how many more there are."""
+    shown = ["`{}`{}".format(name, " (protected)" if protected and marks else "") for name, protected in
+             uncovered[:UNCOVERED_SHOWN]]
+    more = len(uncovered) - len(shown)
+    return ", ".join(shown) + (" and {} more".format(more) if more > 0 else "")
 
 
 def uncovered_hint(uncovered, way="", drafted=None, merge=False):
@@ -9968,10 +10344,7 @@ def uncovered_hint(uncovered, way="", drafted=None, merge=False):
     nothing lies outside (draft_added)."""
     if drafted and not uncovered:
         return " " + way
-    shown = ["`{}`{}".format(name, " (protected)" if protected and not drafted else "") for name, protected in
-             uncovered[:UNCOVERED_SHOWN]]
-    more = len(uncovered) - len(shown)
-    named = ", ".join(shown) + (" and {} more".format(more) if more > 0 else "")
+    named = uncovered_named(uncovered, not drafted)
     return for_host(DRAFT_UNCOVERED_HINT).format(named, *drafted, way) if drafted else \
         UNCOVERED_MERGE_HINT.format(named) if merge else UNCOVERED_HINT.format(named, way)
 
@@ -11199,9 +11572,9 @@ WAYS_TEXT = (
     "Three ways of working follow (with a `## Turn`, its operation comes first):\n\n"
     "- Never add to the experience what was not said (such as where it lives or how it ships): show it as a premise, or "
     "ask with the save question.\n"
-    "- When the principal says something is wrong, first return the experience sentences that change (before, after, "
-    "dropped), then, without waiting (also when it reverses an agreed sentence), change what was built; when none "
-    "changes, say so in one line.\n"
+    "- When the principal says something is wrong, ask what differs if they did not say, return the experience sentences "
+    "that change (before, after, dropped), and change what was built once they say yes; when no sentence changes, say so "
+    "in one line and fix it.\n"
     "- After a build and after each correction, run what was made as its user does (a page with no browser at hand: its "
     "script, on the real data, with a stand-in for what the browser gives); tests alone do not show that it works. "
     "Report what it showed and what could not be run.")
@@ -11482,6 +11855,12 @@ def project_status(argv) -> int:
         runs = runs_as(decision["source"])
         if runs:
             say(RUNS_AS_LINE.format(runs.capitalize()))
+        try:  # the pitch mode, while it holds, and since when
+            mode = mode_line(decision)
+        except Exception:
+            mode = None
+        if mode:
+            say(mode)
         if watch_opted_out(cwd):
             say(WATCH_OFF_LINE)
         if note_opted_out(cwd):
@@ -11708,7 +12087,7 @@ def cards_answered(decision, repo, place, waits, language):
 
 
 def proposals_answered(decision, repo, waits, language):
-    """[(Card, answer)] of the Cards `waits` of the repository `repo` whose proposal the person answered Go or Revise at
+    """[(Card, answer)] of the Cards `waits` of the repository `repo` whose proposal the person answered Looks good or Revise at
     the commit a `card/<n>-…` branch of it is at, here or as last fetched from origin (card_answer, of any
     conversation): the lead moves next. [] when Git cannot tell."""
     found = {}
@@ -11971,6 +12350,40 @@ def ledger_rows(root, marks=None, since=None):
     return rows
 
 
+LEDGER_BLOCK, LEDGER_OLD = 1 << 18, 64  # bytes read at once from the end; the older lines in a row that end the reading
+
+
+def ledger_back(root, marks, since=0):
+    """The ledger's events of `since` (seconds) and later whose line holds one of the strings `marks`, the latest line first,
+    each as it is asked for: the file is read from its end, no further back than LEDGER_OLD lines in a row older than `since`
+    (one alone may carry the time a host gave its event, not the line's own). Nothing without a ledger file."""
+    head, marks = ('{"v":%d,"ts":"' % EVENT_VERSION).encode(), [mark.encode() for mark in marks]
+    until, rest, old = utc_stamp(max(since, 0)).encode(), b"", 0
+    try:
+        fh = open(os.path.join(root, LEDGER, "events.jsonl"), "rb")
+    except (OSError, TypeError):
+        return
+    with fh:
+        at = fh.seek(0, os.SEEK_END)
+        while at or rest:
+            size = min(at, LEDGER_BLOCK)
+            fh.seek(at - size)
+            lines, at = (fh.read(size) + rest).split(b"\n"), at - size
+            rest = lines.pop(0) if at else b""
+            for line in reversed(lines):
+                if line.startswith(head):
+                    old = old + 1 if line[len(head):len(head) + len(until)] < until else 0
+                    if old >= LEDGER_OLD:
+                        return
+                if any(mark in line for mark in marks):
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if isinstance(event, dict) and event.get("v") == EVENT_VERSION and (iso_seconds(event.get("ts")) or 0) >= int(since):
+                        yield event
+
+
 # --- conversations side by side ---------------------------------------------------------------------------------
 # A conversation (host, session) is live while it wrote a ledger line in the last LIVE_SECONDS (the same 30 minutes
 # after which tools/ddl_run.py counts a Run's lead as gone) and that line is not its SESSION_END, which a host that
@@ -12040,7 +12453,7 @@ HOLDER_VERBS = {"issue": ("edit", "close", "reopen", "comment"), "pr": ("create"
 HOLDER_FLAGS = {"--draft", "-d", "--delete-branch", "--undo", "--web", "-w", "--fill", "-f", "--fill-first",
                 "--fill-verbose", "--yes", "--edit-last", "--dry-run", "--no-maintainer-edit", "--editor", "-e",
                 "--merge", "--squash", "--rebase", "--auto"}  # take no value
-HOLDER_ALIASES = {"-R": "--repo", "-b": "--body", "-F": "--body-file", "-H": "--head"}
+HOLDER_ALIASES = {"-R": "--repo", "-b": "--body", "-F": "--body-file", "-H": "--head", "-B": "--base"}
 CARD_HELD = ("DDL: Card #{0} is held by another conversation ({1}, last active {2} ago): only the conversation that "
              "holds a Card relabels or closes it, and opens, edits or closes the pull request of its branch; any "
              "conversation reopens a closed Card, which is then no one's until a holder line takes it. "
@@ -12307,7 +12720,8 @@ def created_holder_line(runtime, payload):
     """After a shell call whose `gh issue create` printed the new issue's address (made_cards: each of several with its
     own; its response naming no exit code but 0) with a body beginning with a holder line (holder_detail), in a DDL
     project: the `owner` ledger line {card, repo, work, line} of this conversation that a holder line posted on the Card
-    writes (holder_guard), so that the conversation that makes a Card holds it from the start. It never raises."""
+    writes (holder_guard), so that the conversation that makes a Card holds it from the start; with any other body a
+    MADE_KIND line {card, repo}. It never raises."""
     try:
         if payload.get("tool_name") not in SHELL_TOOLS.get(runtime, set()):
             return
@@ -12328,6 +12742,8 @@ def created_holder_line(runtime, payload):
             if detail and detail[1]:
                 ledger_event(root, runtime, session, "owner", card=int(made[2]), repo=made[1], work=detail[0],
                              line=detail[1])
+            else:  # held by nobody, and yet the one a pitch of this conversation works on (cards_worked)
+                ledger_event(root, runtime, session, MADE_KIND, card=int(made[2]), repo=made[1])
     except Exception:
         pass
 
@@ -12560,6 +12976,7 @@ def card_closed(runtime, payload):
         closed = [(card, repo) for card, repo in closed if not places[0] or card_place(repo, places) == places[0]]
         for card, repo in closed:
             ledger_event(root, runtime, session, "closed", card=card, repo=repo)
+            free_seat(card=card, repo=usage_place(root))
         if closed:
             settle_closed(root)
         if closed and places[0] and not payload.get("agent_id"):
@@ -12752,7 +13169,8 @@ def unfinished_guard(runtime, payload, project, note):
     create --draft` and `gh pr ready --undo` are refused as they stand; `create`, `ready` and `reopen` (UNFINISHED_VERBS)
     for a Card's branch (`--head`, the target, else the one checked out where the call runs: gh_directory; of a pull
     request named by its number, the one gh tells: pull_view) whose work is not finished (unfinished_branch; for `ready`
-    and `reopen` at the tip GitHub gives, pushed_tip, when that commit is here). gh is asked whether the repository is
+    and `reopen` at the tip GitHub gives, pushed_tip, when that commit is here); a `create` too whose body does not tell a
+    guess from what was agreed (unmarked_create). gh is asked whether the repository is
     private only once a reason stands. What cannot be read refuses nothing."""
     try:
         command, root = shell_command(payload.get("tool_input")), ledger_root(project)
@@ -12761,7 +13179,7 @@ def unfinished_guard(runtime, payload, project, note):
             return None
         text = notebook_file_text(project, project_root(project))
         github = github_section(text)[0]
-        read, _ = sent_out(command) if github else (None, {})
+        read, sent = sent_out(command) if github else (None, {})
         parts = split_segments(read) if github and literal_shell(read) else None
         for segment, words, _ in gh_calls(read, parts)[0] if github else ():
             verb = {"new": "create"}.get(words[2], words[2]) if words[1:2] == ["pr"] and words[2:] else None  # gh's alias
@@ -12784,9 +13202,11 @@ def unfinished_guard(runtime, payload, project, note):
                 tip = pushed_tip(github, branch)[0] if known else None
                 why = unfinished_branch(root, github, branch, (root, tip) if tip and git_text(
                     root, "rev-parse", "--verify", "--quiet", tip + "^{commit}", optional=True) else None)
-            if why and visibility_fits(github, repo_visibility(github), text):
+            unmarked = None if why or verb != "create" else unmarked_create(
+                root, github, branch, options, sent, gh_directory(*place) or call_cwd(payload), runtime, payload)
+            if (why or unmarked) and visibility_fits(github, read_visibility(github), text):
                 note["rule"] = "unfinished"
-                return deny(PR_UNFINISHED.format(shown(shlex.join(words), 80), for_host(
+                return deny(unmarked or PR_UNFINISHED.format(shown(shlex.join(words), 80), for_host(
                     UNFINISHED_WHY[why[0]], runtime).format(*why[1:])))
     except Exception:
         pass  # the call is judged on as without this guard, and gh and the pitch still ask what they ask
@@ -15448,7 +15868,7 @@ def proved_grant(runtime, payload, root, ident, approved_at=None, worded=None):
     The proof raises when it does not hold. It reads the latest submitted answer, so it also raises when
     that answer belongs to another question than `ident`. The record is for the report's own project
     (report_project), which need not be the one of the session that asked (`root`, its ledger root). The mandate a
-    proposal asks is recorded on its Go alone (proved_report), tied to its Card at that head (`card`; `pr` for one an
+    proposal asks is recorded on its Looks good alone (proved_report), tied to its Card at that head (`card`; `pr` for one an
     older gate pitched as its draft pull request).
     One approved while the conversation led a Turn's Run of that project names that Run (`addedTo`: led_turn), whose
     later leads it reaches too (grant_reach), but for a Turn's own, a Watch's (card alone, no path) and a proposal's,
@@ -15569,7 +15989,7 @@ def proved_answer(runtime, payload, root, ident, approved_at=None, worded=None):
 
 def proved_report(runtime, payload, root, ident, worded=None):
     """(report record, ledger root, project key) of the report the latest submitted answer approved, when that is
-    `ident` and the answer is its first option (a pitch takes any of its answers, and only Go approves a proposal's
+    `ident` and the answer is its first option (a pitch takes any of its answers, and only Looks good approves a proposal's
     mandate), with the project it was prepared in (report_project; `root` is the asking session's ledger
     root); ValueError otherwise."""
     record, label = approved_report(runtime, payload, tuple(ident.split("-")) if isinstance(ident, str) else None,
@@ -17266,9 +17686,18 @@ def active_grants(project, payload=None, runtime=None):
     subcommand, which knows no conversation) every active record of the project, as a plan's notice and
     tools/ddl_run.py read them. At a call that may take a Run
     over (takeover_call), a Run whose lead's conversation is gone (ended, or on Codex idle: lead_ended) passes to the
-    caller that names its Card (restart_cards, take_ended), and its record says so (`took`: {run, peer, from})."""
-    if not os.path.isdir(grant_store()):
-        return []
+    caller that names its Card (restart_cards, take_ended), and its record says so (`took`: {run, peer, from}).
+    While the Card the conversation works on is a pitch, its mandate stands behind them (pitch_mandate), unless a Turn's
+    reaches it already."""
+    found = recorded_grants(project, payload, runtime) if os.path.isdir(grant_store()) else []
+    if payload is not None and not any(record["grant"].get("turn") for record in found):
+        pitched = pitch_mandate(runtime, payload, project)
+        found += [pitched] if pitched else []
+    return found
+
+
+def recorded_grants(project, payload, runtime):
+    """active_grants' share the principal's Go recorded."""
     root = ledger_root(project)
     key, now, records = project_key(root), time.time(), []
     for record in grant_records(key):
@@ -17682,14 +18111,15 @@ def patch_text(data):
 
 
 def ledger_file(path, ledger, folds=False):
-    """True when the resolved `path` is the ledger's event log, a Run's record or peers, or the Runs' mail or Watch's
-    messages (the `mail` and `messages` directories and all below them), below the ledger root."""
+    """True when the resolved `path` is the ledger's event log, a Run's record or peers, or the Runs' mail, the Watch's
+    messages or what the principal agreed to (the `mail`, `messages` and `agreed` directories and all below them), below
+    the ledger root."""
     fold = str.casefold if folds else str
     if not ledger or fold(os.sep + LEDGER + os.sep) not in fold(path + os.sep):
         return False
     parts = relative_parts(fold(path), fold(ledger))
     return bool(parts) and parts[0] == LEDGER and (
-        parts[1:] == ["events.jsonl"] or parts[1:2] in (["mail"], [MESSAGES])
+        parts[1:] == ["events.jsonl"] or parts[1:2] in (["mail"], [MESSAGES], [AGREED])
         or len(parts) == 4 and parts[1] == "runs" and parts[3] in ("run.json", "peers.json"))
 
 
@@ -17824,8 +18254,8 @@ def shell_write_targets(command):
 
 def ledger_guard(runtime, payload, project, note=None):
     """A deny for an edit or a shell write that reaches `.ddl/events.jsonl`, `.ddl/order.json`, `.ddl/runs/*/run.json`,
-    `.ddl/runs/*/peers.json`, `.ddl/mail/**`, `.ddl/messages/**`, `.ddl/outline/**`, `.ddl/collide.json`,
-    `.ddl/collide.lock` (in any case where the file
+    `.ddl/runs/*/peers.json`, `.ddl/mail/**`, `.ddl/messages/**`, `.ddl/outline/**`, `.ddl/agreed/**`,
+    `.ddl/collide.json`, `.ddl/collide.lock` (in any case where the file
     system ignores it), the gate's state directory or its grant store, or a parent of any of them: in a DDL project
     only the gate writes
     them, grant or not (rule `ledger`). Shell writes are resolved where they land (write_places, following each
@@ -18982,13 +19412,14 @@ def plain_quoting(command, bodies=False, wide=False):
 
 def protected_trees(roots):
     """[(parts, tree)] of what only the gate writes: each ledger's event log, the Watch's merge order, Runs' records
-    and peers (`*` for any one name), mail, Watch's messages and outline directories, what it read and told of the
+    and peers (`*` for any one name), mail, Watch's messages, outline and agreed directories, what it read and told of the
     Cards side by side and its lock, the state directory and the grant store (trees: everything below them too)."""
     found = [(os.path.realpath(state_base()).split(os.sep), True), (os.path.realpath(grant_store()).split(os.sep), True)]
     for root in roots:
         base = os.path.realpath(root).split(os.sep) + [LEDGER]
         found += [(base + ["events.jsonl"], False), (base + [ORDER_FILE], False), (base + ["mail"], True),
-                  (base + [MESSAGES], True), (base + [OUTLINE], True), (base + [COLLIDE_FILE], False),
+                  (base + [MESSAGES], True), (base + [OUTLINE], True), (base + [AGREED], True),
+                  (base + [COLLIDE_FILE], False),
                   (base + [COLLIDE_LOCK], False),
                   (base + ["runs", "*", "run.json"], False), (base + ["runs", "*", "peers.json"], False)]
     return found
@@ -19612,6 +20043,8 @@ def validation_cd(words, cwds, operator):
     target = os.path.expanduser("~") if not args else None
     if len(args) == 1 and args[0][2] and not args[0][1].startswith("-"):
         target = args[0][1]
+    elif len(args) == 1 and re.fullmatch(r"~(?:/[\w./+-]*)?", args[0][0]):  # the shell reads it as the home directory
+        target = os.path.expanduser(args[0][0])
     targets = [resolve(os.path.join(d or "", target)) if target and (d or os.path.isabs(target)) else None for d in cwds]
     failed = cwds if operator in ("&&", "||") else [
         d for d, dest in zip(cwds, targets) if not dest or not os.path.isdir(dest) or not os.access(dest, os.X_OK)]
@@ -19873,7 +20306,8 @@ def built_command(text, depth=0, reject_call=None, cwds=None):
     handed to a shell. The words after `for`, `select`, `case` and `function`, and the patterns of a case, are no
     command. An interpreter's `-c` code is no shell text
     and is not read here. A text that cannot be followed, or one nested past COMMAND_DEPTH, has such a word. An optional reject_call
-    checks each executed argv inside the same parse, including nested shell commands."""
+    checks each executed argv inside the same parse, including nested shell commands; one marked `placed` gets the
+    directories it may run in too."""
     if depth > COMMAND_DEPTH:
         return "text nested too deep"
     try:
@@ -19909,6 +20343,8 @@ def built_word(words, depth, splice=None, reject_call=None, cwds=None):
         return built_command(text, depth + 1, reject_call, cwds)
 
     def check(argv):
+        if getattr(reject_call, "placed", False):  # it judges a call by where it runs too, and is all that is asked
+            return reject_call(argv, cwds)
         if reject_call and reject_call(argv):
             return True
         if cwds is None:
@@ -21859,7 +22295,7 @@ def recorded_cards(root):
 
 
 def approved_cards(root, data):
-    """The Cards of the proposal the mandate of a Run (run.json `data`) was approved on, a proposal's Go, in the project's
+    """The Cards of the proposal the mandate of a Run (run.json `data`) was approved on, a proposal's Looks good, in the project's
     `## GitHub` repository: the Card its grant record names (`card`); or, where an older gate asked it as a draft pull
     request (`pr`), that one's: its `card/<n>-` branch as the gate last listed it (pull_request_card), and the `Closes
     #<n>` lines kept beside its report (pitch_cards). No gh runs; an empty set when nothing is on record."""
@@ -23091,8 +23527,14 @@ def seen_places(project):
 
 
 def section_lines(here, commit, path, heading):
-    """The lines under the `##` heading `heading` (notebook_section) of the file `path` as `commit` holds it, or with
-    None as it stands on disk; [] for a file it lacks."""
+    """The lines under the `##` heading `heading` (notebook_section) of the file `path` as `commit` holds it (file_text);
+    [] for a file it lacks."""
+    return notebook_section(file_text(here, commit, path), heading)
+
+
+def file_text(here, commit, path):
+    """The text of the file `path` below `here` as `commit` holds it, with "" as it is staged, or with None as it stands on
+    disk; "" for a file it lacks."""
     if commit is None:
         try:
             data = pathlib.Path(here, path).read_bytes()
@@ -23100,7 +23542,7 @@ def section_lines(here, commit, path, heading):
             data = None
     else:
         data = git_read(here, "show", "{}:./{}".format(commit, path), optional=True)
-    return notebook_section(data.decode("utf-8", "replace") if data else "", heading)
+    return data.decode("utf-8", "replace") if data else ""
 
 
 def line_changes(old, new):
@@ -23490,6 +23932,7 @@ def edit_grant(paths, deletes, cwd, place, grants, note, call=None):
         "nothing": no_answer, "allow": lambda f: allowed(note, kept["ids"], ["edit"]),
         "contract-refusal": lambda f: refused(note, "project-marker", grants, MARKER_DROPPED.format(
             kept["turned"][2], MARKER)) if len(kept["turned"]) > 2 else
+        refused(note, "turn-contract", grants, PITCH_DECIDES) if kept["turned"][0] == PITCH_ID else
         refused(note, "turn-contract", grants, for_host(TURN_SECTION).format(kept["turned"][0])),
         "paths-refusal": lambda f: refused(note, "grant-paths", grants, OUTSIDE_PATHS.format(shown(kept["miss"]),
                                                                                             names))})
@@ -23530,6 +23973,13 @@ def edit_scope(paths, deletes, cwd, place):
     return ("named" if place.usable(os.path.realpath(cwd)) else "elsewhere"), None
 
 
+def grant_covers(record, parts):
+    """True when a path glob of the grant `record` matches the path `parts` below the root; a pitch's mandate covers no
+    instruction file, in a Card's work tree either."""
+    return any(glob_matches(glob, parts) for glob in record["grant"]["paths"]) \
+        and not (record.get("id") == PITCH_ID and instruction_name(parts[-1]))
+
+
 def edit_place(path, cwd, place, grants):
     """(edit-target, where) of one target of an edit, read from `cwd` and resolved: outside-root for a path outside
     the root or the root itself; protected for one in a place no grant covers (Place.protected; the notebook's own file
@@ -23545,7 +23995,7 @@ def edit_place(path, cwd, place, grants):
     if place.protected(compared):
         return "protected", found
     found["hit"] = next((record["id"] for record in grants
-                         if any(glob_matches(glob, parts) for glob in record["grant"]["paths"])), None)
+                         if grant_covers(record, parts)), None)
     return ("outside-paths" if found["hit"] is None else "in-paths"), found
 
 
@@ -23577,14 +24027,15 @@ def marker_section(path, place, grants, runtime, payload):
 
 def turn_notes(path, compared, place, grants, runtime, payload):
     """For an edit of the protected file `path`: (the ID of the Turn grant that covers it, whether the edit changes the
-    notebook's `## Turn` section), or None (the host's). A Turn grant whose paths name the notebook or its history
+    notebook's `## Turn` section, for a pitch also its Binding Decisions), or None (the host's). A Turn grant, or a
+    pitch's mandate (pitch_mandate), whose paths name the notebook or its history
     literally (Place.notes) lets its lead conversation (grant_reach), and no child agent
     and no other member, edit them, so that a Rolling close reflects without asking; the contract it was made
     from is never among what it covers. Compare the proposed text in memory. An ambiguous Codex patch cannot
     establish that the contract survives."""
     facts = Facts(runtime, payload, None, None, {"host": (runtime, None)}, readers={
         "turn-notebook": lambda f: turn_notebook(compared, place, grants),
-        "turn-edit": lambda f: turn_edit(runtime, payload, path),
+        "turn-edit": lambda f: turn_edit(runtime, payload, path, f.answer("turn-notebook")),
         "child-agent": lambda f: call_child(payload),
         "grant-lead": lambda f: lead_records(f.answer("turn-notebook"))})
     said = table_row(facts, TURN_NOTES_TABLE)[2]
@@ -23611,11 +24062,11 @@ TURN_NOTES_TABLE = (
 def turn_notebook(compared, place, grants):
     """(turn-notebook, those grants) of a protected file an edit names (`compared`, as Place compares it): named when
     it is the notebook or its history and a Turn grant's paths name it literally (Place.notes; the contract the grant
-    was made from is never among what it covers) or, for the project's own history, cover it (covers_history); none
-    otherwise."""
+    was made from is never among what it covers) or, for the project's own history, cover it (covers_history), or a
+    pitch's mandate does; none otherwise."""
     if not place.notes(compared):
         return "none", []
-    named = [record for record in grants if record["grant"].get("turn")
+    named = [record for record in grants if (record["grant"].get("turn") or record["id"] == PITCH_ID)
              and any(place.fold(glob) == "/".join(compared) for glob in record["grant"]["paths"])
              or covers_history(record, compared, place)]
     return ("named" if named else "none"), named
@@ -23631,14 +24082,17 @@ def covers_history(record, compared, place):
     return compared == history and any(glob_matches(place.fold(glob), compared) for glob in record["grant"]["paths"])
 
 
-def turn_edit(runtime, payload, path):
+def turn_edit(runtime, payload, path, named=()):
     """(turn-edit, the texts before and after) of an edit of the notebook `path`, compared in memory (edited_text):
-    changed when it changes the notebook's `## Turn` section; kept when it keeps it; unread when the edit cannot be
+    changed when it changes the notebook's `## Turn` section, or its Binding Decisions where a pitch's mandate alone names
+    it (`named`, the grants); kept when it keeps it; unread when the edit cannot be
     read so (an ambiguous Codex patch cannot establish that the contract survives)."""
     texts = edited_text(runtime, payload, path)
     if texts is None:
         return "unread", None
-    return ("changed" if turn_contract(texts[0])[2] != turn_contract(texts[1])[2] else "kept"), texts
+    pitched = bool(named) and all(record["id"] == PITCH_ID for record in named)
+    return ("changed" if turn_contract(texts[0])[2] != turn_contract(texts[1])[2] or pitched and len(
+        {tuple(notebook_section(text, "## Binding Decisions")) for text in texts}) > 1 else "kept"), texts
 
 
 def patched_notebook(text, path, cwd, before):
@@ -24875,10 +25329,11 @@ def grant_decision(runtime, payload, project, note, held=False):
     a deny, or None (the host's). MANDATE_TABLE over what mandate_call and mandate_grants read; where it says nothing
     and no question holds anything, the allow of a step the mandate's work needs that asks to leave Codex's sandbox
     (sandbox_step)."""
-    def edit(facts):
+    def edit(facts):  # off its Card's branch a pitch's mandate names no path: the edit is judged as without it
         paths, deletes = facts.answer("mandate-call")["edit"]
+        grants = [record for record in facts.answer("grant") if record["id"] != PITCH_ID or record["grant"]["paths"]]
         return edit_grant(paths, deletes, call_cwd(payload), Place(project, project_root(project)),
-                          facts.answer("grant"), note, (runtime, payload))
+                          grants, note, (runtime, payload)) if grants else None
 
     def command(facts):
         return shell_grant(facts.answer("mandate-call")["command"], call_cwd(payload),
@@ -24888,7 +25343,15 @@ def grant_decision(runtime, payload, project, note, held=False):
         "mandate-call": lambda f: mandate_call(runtime, payload),
         "grant": lambda f: mandate_grants(project, payload, runtime)}), MANDATE_TABLE,
         {"nothing": no_answer, "edit": edit, "command": command})
+    decided = pitch_ends_there(decided) if verdict(decided) == "deny" else decided
     return sandbox_step(runtime, payload, project, note) if decided is None and not held else decided
+
+
+def pitch_ends_there(decided):
+    """A mandate's refusal `decided` as a pitch hears it: nobody is there to widen it, so it names what to do instead."""
+    said = decided["hookSpecificOutput"]
+    return deny(re.sub(r"; (?:widening a grant is an exit gate, so )?ask the principal for a revised plan", PITCH_ENDS_THERE,
+                       said["permissionDecisionReason"])) if PITCH_ID in said["permissionDecisionReason"] else decided
 
 
 def mandate_call(runtime, payload):
@@ -24934,7 +25397,9 @@ def pending_scan(runtime, payload):
     marker over a record that shows no wait, or none that can be read, holds nothing once the pitches it names are
     answered (marked_pitch_answered). A record that waits only on questions refused here because no answer is owed here
     (settled_here) is open. For a call that acts only apart from the items every waiting question holds, or that beside
-    pitched pull requests alone touches nothing they are about, the record is open too (apart_from_holds), and after reports that ask nothing for a Git step a mandate's work begins with (begun_step)."""
+    pitched pull requests alone touches nothing they are about, the record is open too (apart_from_holds), after reports that
+    ask nothing for a Git step a mandate's work begins with (begun_step), and after ones that only tell for the call that
+    prints what waits in the list (prints_the_list)."""
     state, pending = record_scan(runtime, payload)
     if state is True and (pitch_answered(runtime, payload) or settled_here(runtime, payload)):
         return False, None
@@ -24945,7 +25410,7 @@ def pending_scan(runtime, payload):
         state = True if (state is True or marker) else state
     else:
         state = True if (state is None and marker) else state
-    if state is True and (begun_step(runtime, payload) or apart_from_holds(runtime, payload)):
+    if state is True and (begun_step(runtime, payload) or prints_the_list(runtime, payload) or apart_from_holds(runtime, payload)):
         return False, None
     return state, (pending if state is True else None)
 
@@ -24973,15 +25438,38 @@ def pitch_answered(runtime, payload):
     return bool(pitch_waits(runtime, payload, lambda ident: answered_pitch(runtime, payload, ident, memo)))
 
 
+def prints_the_list(runtime, payload):
+    """True for this gate's `brief --ask` alone (own_reading) where the turn's reports only tell (report_waits): what waits
+    in the list is put on the screen by it, as the turn's end asks (ask_hold)."""
+    command = shell_command(payload.get("tool_input")) if payload.get("tool_name") in SHELL_TOOLS.get(runtime, ()) else None
+    return isinstance(command, str) and LISTS_ASK.search(command) is not None \
+        and own_reading(runtime, payload, session_project(payload)) and not report_waits(runtime, payload)
+
+
 def settled_here(runtime, payload):
     """True when all that keeps the record waiting since the principal's last input is questions this conversation tried
     to ask and was refused because no answer is owed to it (note_settled): another conversation shows it or got its
-    choice, or it waits no more. What the refusal says, to go on, holds then. False when that cannot be read."""
+    choice, or it waits no more; or that only shape a Card which is a pitch now (shapes_pitch), as when the principal left
+    before one was asked. What the refusal says, to go on, holds then. False when that cannot be read."""
     try:
-        refused = settled_questions(payload.get("session_id"))
-        return bool(refused) and bool(pitch_waits(runtime, payload, lambda ident: "-".join(ident) in refused))
+        refused, memo = settled_questions(payload.get("session_id")), {}
+        return bool(pitch_waits(runtime, payload, lambda ident: "-".join(ident) in refused or shapes_pitch(
+            runtime, payload, ["-".join(ident)], memo)))
     except Exception:
         return False
+
+
+def shapes_pitch(runtime, payload, idents, memo=None):
+    """True when each prepared question of `idents` only shapes the work (PITCHED_ASKS, asked_kind) and the Card of this
+    conversation is a pitch now (card_state, kept in `memo`), where one can be (pitches): it is decided as recommended and
+    asked of nobody."""
+    memo, project = {} if memo is None else memo, session_project(payload)
+    if not idents or not pitches(project) or not all(ident.startswith("R-") and asked_kind(
+            load_report(ident[2:], runtime), runtime, payload) in PITCHED_ASKS for ident in idents):
+        return False
+    if "state" not in memo:
+        memo["state"] = card_state(runtime, payload, project)[0]
+    return memo["state"] == "pitch"
 
 
 def settled_questions(session):
@@ -25009,23 +25497,39 @@ def pitch_waits(runtime, payload, ours, said=None):
     of each; empty when anything else keeps it waiting. Every prepared ID and every asked question's ID is such a
     pitch, and every line-initial +++DDL_REPORT is such a pitch's own (without_own): after its preparation, queued or
     not (the Approval operation prepares, then reports), or, where the record does not show the preparation of a
-    pitch asked or named by its ID, anywhere. Anything else keeps the wait: another report or Git review, an ID not
+    pitch asked or named by its ID, anywhere. The report right before its question, or right after its preparation where
+    none was asked, is its own too, though it names nothing, unless it names another ID: the question of a draft or a
+    plan has no Card or pull request to name.
+    Anything else keeps the wait: another report or Git review, an ID not
     prepared here, a report before the preparation or besides the pitch's own, one after a queued preparation of
     anything else. At a turn's end `said` holds the reports of its last message, which the record may not hold yet;
     a record that cannot be read is then judged by them and the questions the session asked (armed_questions), and
     without `said` it names nothing."""
     path, stats = payload.get("transcript_path"), {"lines": 0, "parsed": 0}
     found, seen, later = set(), set(), list(said or [])  # walking back: `later` are the reports after, last first
+    # the question whose own report is looked for before it, the one found last, and the questions whose own is found
+    opens, mine, told = set(), None, set()
     try:
         for asked, prepared, reports in record_signals(runtime, path, stats) if isinstance(path, str) and path else ():
             if asked and not all(ident and ours(ident) for ident in asked):
                 return set()
             found.update(asked)
-            later += reports
+            opens = {ident[1] for ident in asked} or opens
+            for report in reports:
+                if opens and report != mine and set(REPORT_IDS.findall(report)) <= opens:
+                    told |= opens
+                    opens, mine = set(), report
+                    later = [text for text in later if text != mine]
+                elif report != mine:
+                    later.append(report)
             if prepared and ours(prepared):
+                first = later[-1] if later else None  # the report right after it, where no question followed
+                rest = without_own(runtime, prepared, later)
+                if len(rest) == len(later) and prepared[1] not in told and set(REPORT_IDS.findall(first or "")) <= {prepared[1]}:
+                    rest = [text for text in later if text != first]
+                opens, later = set(), rest
                 found.add(prepared)
                 seen.add(prepared)
-                later = without_own(runtime, prepared, later)
             elif prepared and (later or not queued_preparation(prepared)):
                 return set()
         unread = not stats["parsed"]
@@ -25185,6 +25689,7 @@ def question_texts(runtime, request):
             for q in questions] if isinstance(questions, list) else []
 
 
+UNREAD = _Pattern("UNREAD", r"`[^`]*`|https?://[!-~]+")  # code spans and addresses, whose words ask nothing
 # A report that asks nothing says so (asks_nothing): it opens with its outcome and its choices are none (Approval
 # Formats). A question, or a request to decide, in one that says so makes it one that asks all the same.
 NOTICE_OPENS = _Pattern("NOTICE_OPENS", r"\W{0,6}(?:Outcome|結果)\W{0,3}[:：]")
@@ -25217,10 +25722,36 @@ def asks_nothing(report):
     out: it begins `Outcome:` (`結果:`), each `Choices:` (`選択肢:`) line of it, one at least, says none (`無し`), and it
     holds no `Decision:`, no question and no request to decide (NOTICE_ASKS) but where its words deny one
     (NOTICE_DENIES) or tell of a named pull request that waits (NOTICE_LISTED). Any other is a report that asks: what a text means is not guessed at."""
-    report = re.sub(r"`[^`]*`|https?://[!-~]+", " ", report)
-    choices = NOTICE_CHOICES.findall(report)
-    return bool(NOTICE_OPENS.match(report)) and bool(choices) and all(choices) \
-        and not NOTICE_ASKS.search(NOTICE_LISTED.sub(" ", NOTICE_DENIES.sub(" ", report)))
+    report = UNREAD.sub(" ", report)
+    return bool(NOTICE_OPENS.match(report)) and bool(NOTICE_CHOICES.search(report)) and not named_ask(report)
+
+
+def named_ask(report):
+    """True where the text of a report names something to decide: choices other than none, a `Decision:`, a question or a
+    request (asks_nothing's own words, less what denies one)."""
+    report = UNREAD.sub(" ", report)
+    return not all(NOTICE_CHOICES.findall(report)) \
+        or NOTICE_ASKS.search(NOTICE_LISTED.sub(" ", NOTICE_DENIES.sub(" ", report))) is not None
+
+
+def report_waits(runtime, payload):
+    """True when what closed a turn (handle_stop) waits for an answer of its own, so that its end asks nothing else: a
+    question, a preparation that is not in the list, or a report that names something to decide (named_ask). False for a
+    report that only tells, whatever form it has, and for the own report of questions that all wait in the list
+    (pitch_waits): that list is what asks them. Nothing is let through by it, so it reads more loosely than
+    waits_on_notices. True on any error."""
+    said, path = report_texts(payload.get("last_assistant_message")), payload.get("transcript_path")
+    try:
+        if pitch_waits(runtime, payload, lambda ident: ident[0] == "R" and queued_preparation(ident), said):
+            return False
+        for asked, prepared, reports in record_signals(runtime, path, {"lines": 0, "parsed": 0}, every=True) \
+                if isinstance(path, str) and path else ():
+            if asked or prepared and not queued_preparation(prepared):
+                return True
+            said = said + reports
+        return not said or any(map(named_ask, said))
+    except Exception:
+        return True
 
 
 def waits_on_notices(runtime, payload):
@@ -26844,24 +27375,42 @@ def question_guard(runtime, payload, state, pending, note):
 
 
 def asked_while_out(runtime, payload, note):
-    """The refusal of a question asked after the principal said that they leave (principal_left), with where it waits: a
-    queued one in the queue, where it holds no work (note_settled), any other once it is prepared so, and what waits for
-    its answer waits on. None for any other call, and when that cannot be read."""
+    """The refusal of a question asked after the principal left, by their word or by a question nobody answered
+    (principal_left), or on a Card that is a pitch (card_state), with where it waits: a
+    queued one in the queue, any other once it is prepared so. No screen showed it, so it holds no work here
+    (note_settled); what it asks for stays unanswered. None for any other call, and when that cannot be read."""
     try:
         asked, found = question_asked(runtime, payload)
-        since = principal_left(runtime, payload.get("session_id")) if asked != "none" else None
-        if since is None:
+        if asked == "none":
             return None
+        present, session, why = brief_object(PRESENT_FILE) or {}, payload.get("session_id"), None
+        since = principal_left(runtime, session)
+        said = PRINCIPAL_GONE if (present.get("left") or {}).get("ran") else PRINCIPAL_LEFT
+        if since is None:
+            if not present:
+                return None  # no moment of theirs is known: they take part (card_state)
+            project = session_project(payload)
+            why = card_state(runtime, payload, project)[1]
+            if why is None or why == "away" and not pitches(project):
+                return None
+            said = {"mode": PITCH_STOP, "away": PRINCIPAL_AWAY}.get(why, PITCHED_STOP)
+            since = iso_seconds((present.get("pitch") if why == "mode" else present).get("at"))
         if in_opencode(runtime, payload):
             note.update(rule="question", id=None)
             return deny(OPENCODE_OUT.format(clock_hour(since)))
         idents = ["-".join(ident) for ident in map(question_id, filter(None, question_texts(runtime, found["request"]))) if ident]
         queued = bool(idents) and all(queued_question(ident, runtime)[1] for ident in idents)
-        if queued:
-            note_settled(payload.get("session_id"), idents, True)
+        if not queued and shapes_pitch(runtime, payload, idents):
+            note_settled(session, idents, True)
+            note.update(rule="question", id=idents[0])
+            return deny(PITCH_UNASKED.format(", ".join(idents)))
+        if queued and said is PITCHED_STOP:
+            return None  # what waits in the queue is asked where they are: this Card's own pull request too
+        if idents:
+            note_settled(session, idents, True)
         note.update(rule="question", id=idents[0] if idents else None)
         where = for_host(LEFT_UNQUEUED, runtime) if not queued else LEFT_REVIEW if idents[0][0] == "G" else LEFT_QUEUED
-        return deny(for_host(PRINCIPAL_LEFT, runtime).format(", ".join(idents) or "a question", clock_hour(since), where))
+        return deny(for_host(said, runtime).format(", ".join(idents) or "a question", clock_hour(since), where))
     except Exception:
         return None
 
@@ -26962,19 +27511,19 @@ ASKING_DAYS = 3  # how long a question without an answer counts as shown: a wind
 def open_askings(events, now):
     """{(host, session): {id: moment}} of the questions the ledger lines `events` show on a screen without an answer: an
     `asked` line whose ID has no `answered` line after it, whose conversation wrote no later line that ends its
-    question, and which a screen can still show: Codex takes it away after HOLD_MINUTES, and none counts past
-    ASKING_DAYS. What ends it is the same question asked again (`ends`), a prompt the person typed (one with a `rule`,
+    question, and which a screen can still show: Codex takes it away when its time is up (question_minutes), and none counts
+    past ASKING_DAYS. What ends it is the same question asked again (`ends`), a prompt the person typed (one with a `rule`,
     such as a background task's notice or a scheduled wake, is no one's answer), a start (a child agent's, whose line
     names its `agent`, is none of the conversation's), an end, the dialog that closed with an answer to others alone
     (SKIPPED_KIND), or the principal's word that the window is gone (ASKING_GONE)."""
-    waits = {}
+    waits, minutes = {}, question_minutes()
     for event in events:
         kind, moment = event.get("kind"), iso_seconds(event.get("ts"))
         key = (event.get("host"), event.get("session"))
         if kind == "asked" and isinstance(event.get("id"), str) and moment is not None:
             for name in event.get("ends") or ():  # the same question, asked again in place of these
                 waits.get(key, {}).pop(name, None)
-            if now - moment <= (HOLD_MINUTES * 60 if key[0] == "codex" else ASKING_DAYS * 86400):
+            if now - moment <= (minutes * 60 if key[0] == "codex" and minutes else ASKING_DAYS * 86400):
                 waits.setdefault(key, {})[event["id"]] = moment
         elif kind in ("answered", ASKING_GONE, SKIPPED_KIND):
             for ids in waits.values():
@@ -27581,7 +28130,9 @@ def note_answer(runtime, payload, root, armed, close):
 
     Words that chose no option (`words`) release nothing: the question waits on, a queued one with what it holds, a
     provisional one with its choice neither confirmed nor overturned, and the conversation hears so (words_nothing).
-    An answer in words that chose one is told as what it is (WORDS_TAKEN), here first, where the record has proved it.
+    An answer in words that chose one is told as what it is (WORDS_TAKEN), here first, where the record has proved it. A
+    question that closed by itself was answered by nobody, whatever the host filled in, and the conversation hears what
+    holds then (ran_out).
 
     `root` is the ledger root of the session that asked, where its `asked` line is: the `answered` line and a `warn`
     go there. The record and its `granted` (`confirmed`) line go to the report's own project (report_project), and
@@ -27598,7 +28149,11 @@ def note_answer(runtime, payload, root, armed, close):
                      timeout=close["timeout"], words=words or None)
     on_screen(session, gone=(ident,))
     if words:
-        say_words(session, words_nothing(runtime, payload, (ident,), queued=True))
+        try:
+            talked = pitch_remarked(runtime, session, root, ident, label)
+        except Exception:
+            talked = None  # it waits on, as any question does
+        say_words(session, talked or words_nothing(runtime, payload, (ident,), queued=True))
         return
     if close.get("worded"):
         say_words(session, WORDS_TAKEN.format(label, ident))
@@ -27610,12 +28165,16 @@ def note_answer(runtime, payload, root, armed, close):
         settle_provisional(own, runtime, session, ident, choice, close["toolUseId"], stamp)  # once: Codex's reply did
     if not close["timeout"] and not armed.get("answered") and not armed.get("told"):  # Codex's reply did (prompt_note)
         choice_counted(root, runtime, session, armed, choice, label, stamp)
+        keep_chosen(runtime, payload, root, ident, choice, label, stamp)
     if not close["timeout"] and choice is not None:
         try:  # a click is the principal's: they are here
             principal_here(runtime, session, root, iso_seconds(stamp), clicked=True, asks=not in_opencode(runtime, payload))
         except Exception:
             pass
-    if close["timeout"] or choice is None or choice != 0 and not armed.get("pr"):
+    if close["timeout"]:
+        say_words(session, ran_out(runtime, payload, root, ident))
+        return
+    if choice is None or choice != 0 and not armed.get("pr"):
         return
     told, lost = {root}, None  # the ledgers that hold this answer's line; why the gate could not record it
     for flag, prove, store, where, reader, done in (
@@ -27755,6 +28314,140 @@ def on_screen(session, asked=(), gone=()):
     return bool(left)
 
 
+def ran_out(runtime, payload, root, ident):
+    """What the conversation hears of its prepared question `ident`, which closed with nobody's answer: what only shapes the
+    work (PITCHED_ASKS) goes on as a pitch, where one can be (pitches), and leaves the list (RAN_PITCH), every other
+    question waits there (RAN_BACK); where nothing can be pitched, as in Sonata and Aria or without a repository, it waits (RAN_WAITS)
+    and holds this conversation as before: an answer nobody gave opens nothing. Elsewhere it holds it no longer (note_settled). The
+    RAN_KIND line {id, question, card} keeps it. Where the principal
+    neither typed nor clicked anywhere since it was asked, they are away for every conversation from now on: PRESENT_FILE's
+    `left`, with `ran`."""
+    session, record, kind, own = payload.get("session_id"), None, None, root
+    try:
+        if ident.startswith("R-"):
+            record = load_report(ident[2:], runtime)
+            kind, own = asked_kind(record, runtime, payload), report_project(record, root)[0]
+    except Exception:
+        pass  # what cannot be read was approved by nobody either
+    named, card = asked_title(ident, runtime)[0], (pitch_mark(record) or {}).get("card") if record else None
+    asked = max((iso_seconds(event.get("ts")) or 0 for event in ledger_rows(root, ('"kind":"asked"',))
+                 if event.get("kind") == "asked" and event.get("id") == ident), default=0)
+    ledger_event(root, runtime, session, RAN_KIND, id=ident, question=kind or "other", card=card)
+
+    def away(present):
+        if present.get("left") or not asked or (iso_seconds(present.get("at")) or 0) > asked:
+            return None
+        return dict(present, left={"by": [runtime, session], "at": utc_stamp(), "shows": False, "ran": ident})
+    brief_update(PRESENT_FILE, None, away, root, runtime, session)
+    if not pitches(project_decision(own)):
+        return RAN_WAITS.format(named)
+    note_settled(session, [ident], True)
+    if kind in PITCHED_ASKS:
+        take_marker(project_key(own), ident)
+        what = "Card #{}".format(card) if card else "this work"
+        if question_result(runtime, payload):  # heard with the question's own result: the turn's end sees that work follows
+            session_file(session, RAN_LEFT).write_text(json.dumps([payload.get("tool_use_id"), named, what]), encoding="utf-8")
+        return for_host(RAN_PITCH, runtime).format(named, what)
+    return for_host(RAN_BACK, runtime).format(named, RAN_LISTED if queued_question(ident, runtime)[1] else RAN_UNLISTED)
+
+
+def take_marker(key, ident):
+    """Take the queued question `ident`, by any of its askings, out of the list of the project `key`: it waits no more. True
+    when it stood there."""
+    for original, record in open_markers(key).items():
+        if ident in record["ids"]:
+            lock = open_lock(os.path.join(grant_store(), key, "queued"))
+            try:
+                take_lock(lock)  # a preparation that asks it again meanwhile writes no marker back (renew_marker)
+                os.unlink(os.path.join(grant_store(), key, "queued", original + ".json"))
+                return True
+            except OSError:
+                return False
+            finally:
+                os.close(lock)
+    return False
+
+
+def question_result(runtime, payload):
+    """The result of the question Claude Code's PostToolUse just brought, a dict; None at any other event. OpenCode's
+    questions close by an answer alone."""
+    found = payload.get("tool_response")
+    return found if runtime == "claude" and payload.get("tool_name") in QUESTION_TOOLS["claude"] and isinstance(found, dict) \
+        and not payload.get("agent_id") and not in_opencode(runtime, payload) else None
+
+
+def question_over(runtime, payload):
+    """At a question's own result: when it closed with nobody's answer, what holds then (ran_out) is said with that result,
+    before the model writes a word. The record does not hold the result yet, so the hook's own is read. An answer is left to
+    the record, which alone proves it."""
+    result, asked = question_result(runtime, payload), tool_inputs(payload)
+    if not result or result.get("afkTimeoutMs") is None:
+        return
+    entry, closed = {"toolUseResult": result}, {}
+    texts = [text for text in question_texts(runtime, asked) if text]
+    for text in texts:
+        found = question_id(text)
+        if found:
+            close = claude_batch_close(entry, text) if len(texts) > 1 else claude_question_close(entry)
+            closed["-".join(found)] = close and {"toolUseId": payload.get("tool_use_id"), "label": close[0], "timeout": True,
+                                                 "ts": utc_stamp()}
+    observe_answers(runtime, payload, ledger_root(session_project(payload)), closed=closed)
+
+
+def ran_idle(payload):
+    """RAN_IDLE when the turn ends right after a question that shapes the work closed and its result said that the work goes on
+    (RAN_LEFT): no call since, and no line of the principal's. Once; else None."""
+    path = os.path.join(state_base(), state_name(payload.get("session_id")) + RAN_LEFT)
+    if payload.get("agent_id") or not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        call, named, what = json.load(fh)
+    os.unlink(path)
+    for entry in iter_entries_reversed(payload.get("transcript_path"), {"lines": 0, "parsed": 0}):
+        if entry.get("isSidechain"):
+            continue
+        calls = [block.get("id") for block in entry_blocks(entry) if block.get("type") == "tool_use"]
+        if calls:
+            return RAN_IDLE.format(named, what[:1].upper() + what[1:]) if calls[-1] == call else None
+        if entry.get("type") == "user" and is_human_prompt_claude(entry) and not any(
+                block.get("type") == "tool_result" for block in entry_blocks(entry)):
+            return None
+    return None
+
+
+def ran_hold(payload):
+    """The hold of a turn's end that follows a question nobody answered: where nothing has said yet what holds then (ran_out,
+    say_words: settings from before the question's own result said it, question_over), and where the work should go on and
+    the turn did nothing (ran_idle): {decision: block, reason}, else None. Each is said once, so it holds a turn no second
+    time."""
+    idle = ran_idle(payload)
+    if idle:
+        return {"decision": "block", "reason": idle}
+    path = os.path.join(state_base(), state_name(payload.get("session_id")) + WORDS_SAID)
+    if payload.get("agent_id") or not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        if not any(json.loads(line).startswith(RAN_OPENS) for line in fh.read().splitlines()):
+            return None
+    return {"decision": "block", "reason": words_said(None, payload)}
+
+
+def ran_reports(root, runtime, session, since):
+    """[(ID, asked_kind, the report)] of the prepared questions of the conversation that nobody answered (RAN_KIND) after
+    `since` (seconds), the oldest first: what they showed still waits for a yes in the principal's own words."""
+    found = {}
+    for event in ledger_rows(root, ('"kind":"' + RAN_KIND + '"',)):
+        ident = event.get("id")
+        if event.get("kind") == RAN_KIND and (event.get("host"), event.get("session")) == (runtime, session) \
+                and event.get("question") in AGREED_ASKED and (iso_seconds(event.get("ts")) or 0) > since:
+            try:
+                found[ident] = (ident, event["question"],
+                                prepared_location("R", ident[2:]).read_text(encoding="utf-8"))
+            except (OSError, ValueError, TypeError):
+                continue
+    return list(found.values())
+
+
 def warn_reason(exc):
     """Why an approval was not recorded, as the one line a `warn` keeps: the gate's own sentence (a ValueError's
     text, line breaks flattened), and for any other error the name of its type, since its text may hold a path."""
@@ -27788,7 +28481,7 @@ def settle_provisional(root, runtime, session, ident, choice, tool_use_id, ts=No
                              ts=ts, id=name, toolUseId=tool_use_id, by=ident if name != ident else None)
 
 
-def observe_answers(runtime, payload, root, but=None):
+def observe_answers(runtime, payload, root, but=None, closed=None):
     """Close each armed question whose answer the record now holds: its `answered` line, and its grant
     record when the proof holds. It decides nothing, and it closes a question at most once.
 
@@ -27799,15 +28492,17 @@ def observe_answers(runtime, payload, root, but=None):
     (worded_close). The question `but` is left as it is: the hook of the prompt that answers it reads that prompt first.
     A Codex child agent's event closes nothing (child_event): the questions stay armed for the session's own next
     event. The choices the gate could not record are told in one line for each reason (ANSWER_LOST), and those made
-    after a line that retired their question (hear_answer) in one (ANSWER_STANDS)."""
-    session = payload.get("session_id")
+    after a line that retired their question (hear_answer) in one (ANSWER_STANDS). `closed` holds, by ID, how the questions
+    closed whose result a hook brought before the record had it (question_over)."""
+    session, closed = payload.get("session_id"), closed or {}
     if child_event(runtime, payload) or not os.path.exists(asked_marker(session)):
         return
     find = armed_close_codex if runtime == "codex" else armed_close_claude
     armed, now = armed_questions(session), time.time()
     if not armed and os.path.exists(refusals_path(session)):
         return  # the marker a denial armed (note_refusal): no question to close
-    closes = [None if entry["id"] == but or now - entry.get("begun", 0) < BEGUN_SECONDS else worded_close(
+    closes = [closed[entry["id"]] if closed.get(entry["id"]) else
+              None if entry["id"] == but or now - entry.get("begun", 0) < BEGUN_SECONDS else worded_close(
                   root, runtime, payload, entry, find(
                   payload.get("transcript_path"), tuple(entry["id"].split("-")),
                   bool(entry.get("grant") or entry.get("pr")) and not entry.get("confirm") and not entry.get("queued")))
@@ -27858,11 +28553,15 @@ ANSWER_CALL = _Pattern("ANSWER_CALL", r"\bpr\s+(?:merge|close|reopen)\b|\bpush\b
 def observe_first(runtime, payload, root):
     """Look first for an answer the record holds and no hook has recorded, so that the call right after it is decided
     with it, a question's too, and hears what it was: one in words that the prompt's hook left to the record (`typed`),
-    and any answer when the call acts on one to a pull request (ANSWER_CALL)."""
+    any answer when the call acts on one to a pull request (ANSWER_CALL), and on Claude, whose conversation stands still
+    while its question is on the screen, one that closed with nobody's answer (ran_out)."""
     try:
         session, command = payload.get("session_id"), shell_command(payload.get("tool_input"))
         if os.path.exists(asked_marker(session)) and (isinstance(command, str) and ANSWER_CALL.search(command) or any(
-                entry.get("typed") for entry in armed_questions(session))):
+                entry.get("typed") for entry in armed_questions(session))
+                or runtime == "claude" and not payload.get("agent_id") and any(
+                    (armed_close_claude(payload.get("transcript_path"), tuple(entry["id"].split("-"))) or {}).get("timeout")
+                    for entry in armed_questions(session) if still_waits(entry))):
             observe_answers(runtime, payload, root)
     except Exception:
         pass
@@ -27972,6 +28671,7 @@ WORDS_SKIPPED = ("DDL: the principal answered another question of that dialog an
                  "waits. Answer what they said first, then run `ddl_gate.py brief --ask`: while nothing in {0} changed, it "
                  "prints it as it stands, to be asked once more.")
 QUEUED_AGAIN = "prepare it again with `queue: true` and `replaces: \"{}\"`, and ask it"
+RAN_LEFT = ".ran-pitch"  # `<state dir>/<session>.ran-pitch`: [the question's call, its name, what goes on] until the turn ends
 WORDS_SAID = ".words"  # `<state dir>/<session>.words`: what say_words keeps for the conversation, a JSON text a line
 SETTLED = ".settled"  # `<state dir>/<session>.settled`: the prepared questions refused here as settled elsewhere
 ON_SCREEN = ".on-screen"  # `<state dir>/<session>.on-screen`: the prepared questions asked since the last prompt
@@ -28441,6 +29141,10 @@ def tool_note(runtime, payload, project, decision, note, dropped=False):
         ledger_event(ledger_root(project), runtime, session, "reopen", toolUseId=tool_use(payload), **reopened)
     for relabelled in note.get("relabels") or () if passes else ():  # a Card the call relabels (holder_guard)
         ledger_event(ledger_root(project), runtime, session, "relabel", **relabelled)
+    if passes and (note.get("allowed") or note.get("dropped") or {}).get("id") == PITCH_ID:
+        note.setdefault("pitched", (pitch_mandate(runtime, payload, project) or {}).get("why"))
+    if passes and (note.get("pitched") or note.get("guessed")):  # a call its Card's being a pitch let pass (card_state)
+        note_pitched(ledger_root(project), runtime, payload, project, note)
     asked = note.get("asked") if passes else None
     # Look for the answers while the record is OPEN, and when a new question joins the asked ones. A call
     # that is denied or asked does not wait for that reading: the next call that passes looks.
@@ -29330,7 +30034,7 @@ def branch_answer(project, caller, repo, tip, branch):
     `card/<n>-…` branch `branch` of `repo`, given in any conversation, to its pull request (pull_answer) or to the
     proposal of its Card (card_answer): pass for one that lets the branch go, which is Pass (its action delete), and
     Don't approve once the Card is closed (card_shut); merge for Approve; other for Don't approve while the Card is
-    open, or gh cannot say (`kept`); none without one, and for one that says nothing of the branch: Go, Revise and Hold
+    open, or gh cannot say (`kept`); none without one, and for one that says nothing of the branch: Looks good, Revise and Hold
     on a proposal, and an older version's Revise and Hold on a pull request. Only `caller` (runtime, session), when the
     answer reaches it (answer_reaches), acts on one that lets the branch go; Don't approve keeps it whoever asks. That
     one holds here at any age: nothing asks again what it closed."""
@@ -29533,7 +30237,7 @@ def draft_mandate(runtime, payload, project):
     root = project_root(project)
     text = notebook_file_text(project, root)
     repo = github_section(text)[0]
-    if not repo or not visibility_fits(repo, repo_visibility(repo), text):
+    if not repo or not visibility_fits(repo, read_visibility(repo, payload), text):
         return None
     return {"id": DRAFT_ID, "reach": "lead", "grant": {"paths": notebook_names(Place(project, root)),
                                                         "commands": ["card", "pr", "commit"], "github": repo}}
@@ -29544,11 +30248,23 @@ def draft_branch(here, repo, branch, place, remote=None):
     `card/<issue>-<slug>` branch, and `git diff --name-only <default>...<branch>` names nothing but the notebook and
     its history (notebook_files). The default branch is the one `remote` fetched (remote_default), else that of the
     first remote whose push URL names `repo` on GitHub and that has both; the branch is the local one, else that
-    remote's."""
-    def known(ref):
-        return git_text(here, "rev-parse", "--verify", "--quiet", ref + "^{commit}", optional=True)
+    remote's (branch_changes)."""
     if not isinstance(branch, str) or not PR_BRANCH.fullmatch(branch):
         return "{} is no card/<issue>-<slug> branch".format(shown(str(branch), 80))
+    changed, why = branch_changes(here, repo, branch, remote)
+    if changed is None:
+        return why
+    names = notebook_files(place)
+    others = [path for path in changed if path.casefold() not in names]
+    return "{} also changes {}{}".format(branch, shown(others[0], 80), " and {} more".format(len(others) - 1)
+                                         if len(others) > 1 else "") if others else None
+
+
+def branch_changes(here, repo, branch, remote=None):
+    """(the paths the Card branch `branch` of `repo` changes against the default branch, None), read as draft_branch says,
+    or (None, why they are not known)."""
+    def known(ref):
+        return git_text(here, "rev-parse", "--verify", "--quiet", ref + "^{commit}", optional=True)
     for name in [remote] if remote else (git_text(here, "remote", optional=True) or "").splitlines():
         try:
             if (github_repo(push_target(here, name)) or "").lower() != repo.lower():
@@ -29562,13 +30278,9 @@ def draft_branch(here, repo, branch, place, remote=None):
         found = git_read(here, "diff", "--no-relative", "--name-only", "-z", "--no-renames", main + "..." + tip,
                          optional=True)
         if found is None:
-            return "what {} changes is not known (git diff failed)".format(branch)
-        names = notebook_files(place)
-        others = [path for path in (name.decode("utf-8", "surrogateescape") for name in found.split(b"\0") if name)
-                  if path.casefold() not in names]
-        return "{} also changes {}{}".format(branch, shown(others[0], 80), " and {} more".format(len(others) - 1)
-                                             if len(others) > 1 else "") if others else None
-    return "what {} changes is not known: this repository has no {} beside a fetched default branch of {}".format(
+            return None, "what {} changes is not known (git diff failed)".format(branch)
+        return [path.decode("utf-8", "surrogateescape") for path in found.split(b"\0") if path], None
+    return None, "what {} changes is not known: this repository has no {} beside a fetched default branch of {}".format(
         branch, branch, repo)
 
 
@@ -29603,6 +30315,220 @@ def draft_target(words, repo):
     if isinstance(view, str):
         return None, "what #{} holds is not known ({})".format(targets[0], view)
     return view["headRefName"], None
+
+
+_pitch_mandates = {}  # {(host, session, agent, work tree): the mandate, or None}, for one event (hook_answer)
+
+
+def pitch_mandate(runtime, payload, project):
+    """The mandate of a Card that is a pitch, for the conversation that calls and its workers, as a grant record: {id
+    PITCH_ID, reach lead, why (card_state's, or `corrected`), grant {paths: those of the contract's Mandate line but the
+    instruction files, with the notebook and its history, commands PITCH_CLASSES, github: the `## GitHub` repository}}. Like
+    the /draft mandate it asks nothing: the principal typed `/draft`, a `/ddl` that drafts, `/realize` or `/turn` there
+    (pitched_command). It goes on for that Card when they came back and a yes of theirs covers what changes since
+    (corrected_pitch). It reaches a pull request and no further: no merge, push to main, tag, release, machine or service.
+    Where the call works in a tree on the own Card's branch (pitch_tree, pitch_card_own) it holds whole; anywhere else it names
+    no path and has neither `commit` nor `snapshot`, so that the Card can be made and its pull request opened. None in Sonata and Aria, without a `## Turn` contract that names
+    paths, and unless Cards may go to the `## GitHub` repository (visibility_fits), which is asked last."""
+    key = runtime, payload.get("session_id"), payload.get("agent_id"), project_root(project), tool_use(payload)
+    if key not in _pitch_mandates:
+        try:
+            _pitch_mandates[key] = made_pitch_mandate(runtime, payload, project)
+        except Exception:
+            _pitch_mandates[key] = None  # what cannot be read gives no mandate
+    return _pitch_mandates[key]
+
+
+def made_pitch_mandate(runtime, payload, project):
+    """pitch_mandate's, read anew."""
+    why, session = pitch_why(runtime, payload, project), payload.get("session_id")
+    if why is None:
+        return None
+    project, root = pitch_tree(runtime, payload, project)
+    text, place = notebook_file_text(project, root), Place(project, root)
+    contract, repo = turn_contract(text)[0] or {}, github_section(text)[0]
+    globs = (contract.get("Mandate") or {}).get("paths")
+    if not globs or not visibility_fits(repo, read_visibility(repo, payload), text):
+        return None
+    card = branch_card(root)
+    on_card = card is not None and pitch_card_own(runtime, payload, project, card, free=True)
+    names = notebook_names(place)
+    paths = [glob for glob in globs if not place.protected(place.locate(os.path.join(root, glob))[1] or ())] if on_card else []
+    return {"id": PITCH_ID, "reach": "lead", "host": runtime, "session": session, "root": root, "why": why, "grant": {
+        "paths": unique(paths + names) if on_card else [],
+        "commands": [name for name in PITCH_CLASSES if on_card or name not in ("commit", "snapshot")],
+        "machines": [], "handover": [], "budget": {"fixAttempts": 3}, "github": repo,
+        "expires": datetime.datetime.fromtimestamp(time.time() + DRAFT_HOURS * 3600).astimezone().replace(
+            microsecond=0).isoformat()}}
+
+
+def pitch_why(runtime, payload, project):
+    """Why the work of the conversation that calls is a pitch (card_state), or `corrected` (corrected_pitch); None where it is
+    none, where nothing is pitched (pitches) and without the typed command that began it (pitched_command)."""
+    session = payload.get("session_id")
+    if project.get("runs") in DECISION_RUNS or not isinstance(session, str):
+        return None
+    state, why = card_state(runtime, payload, project)
+    if state == "rally":
+        why = "corrected" if corrected_pitch(ledger_root(project), runtime, session) else None
+    return why if why and pitches(project) and pitched_command(runtime, payload, project) else None
+
+
+def branch_card(top):
+    """The Card whose branch the work tree `top` is on, or None."""
+    branch = git_text(top, "symbolic-ref", "--quiet", "--short", "HEAD", optional=True) or ""
+    return card_of(branch) if CARD_BRANCH.fullmatch(branch) else None
+
+
+def pitch_tree(runtime, payload, project):
+    """(the project, its top) in the work tree of `project` a call works in: where its commit runs, else the first place it
+    names (call_places), else where the conversation stands. On Codex that is the main work tree, and each call names the
+    Card's in its `workdir`; on Claude a `cd <tree> &&` does."""
+    where = None
+    if payload.get("tool_name") in SHELL_TOOLS.get(runtime, ()):
+        try:
+            where = str(mandate_git_command(shell_command(payload.get("tool_input")), call_cwd(payload), [], [])[0])
+        except Exception:
+            pass  # no commit or push a mandate reads
+    if where is None:
+        where = os.path.join(call_cwd(payload), *call_places(runtime, payload)[1][:1])
+    return tree_at(where, project)
+
+
+def tree_at(where, project):
+    """(the project, its top) in the work tree the path `where` lies in, where that is one of `project`; else its own."""
+    where = os.path.realpath(where)
+    while not os.path.isdir(where):
+        where = os.path.dirname(where)
+    there = project_decision(where)
+    there = there if there.get("ddl") and ledger_root(there) == ledger_root(project) else project
+    return there, project_root(there)
+
+
+# The ledger lines that name a Card as their conversation's own (cards_worked).
+OWN_CARD_KINDS = ("prompt", "prepared", "owner", "drafting", "made-card", MADE_KIND, RAN_KIND, PITCHED_KIND)
+
+
+def cards_worked(runtime, payload, project):
+    """The Cards that are the own ones of the conversation that calls, within DRAFT_HOURS: those the principal named there, in
+    its command, any other line or the question it prepared, those it held, made or took for its decisions, and those it
+    built as a pitch (OWN_CARD_KINDS)."""
+    session, typed = payload.get("session_id"), typed_card(runtime, payload, project, bare=True)
+    found = {typed[1]} if typed else set()
+    for event in ledger_back(ledger_root(project), tuple('"kind":"{}"'.format(kind) for kind in OWN_CARD_KINDS),
+                             time.time() - DRAFT_HOURS * 3600):
+        if event.get("kind") in OWN_CARD_KINDS and event.get("host") == runtime \
+                and session in (event.get("session"), event.get("by")):
+            found |= {card for card in [event.get("card"), *(event.get("names") or ())] if type(card) is int}
+    return found
+
+
+def pitch_card_own(runtime, payload, project, card, free=False):
+    """True when a pitch of the conversation that calls may work on Card `card`: one of its own (cards_worked) or, with `free`,
+    while it has none yet, one no other conversation holds (card_owners), which is its own from then on (note_pitched)."""
+    own = cards_worked(runtime, payload, project)
+    if own or not free:
+        return card in own
+    root = ledger_root(project)
+    owners = card_owners(ledger_rows(root, ('"kind":"owner"', '"kind":"reopen"', '"kind":"let-go"')), card_places(root))
+    return all(at[1] != card or not held or held[0] == (runtime, payload.get("session_id")) for at, held in owners.items())
+
+
+def pitch_elsewhere(runtime, payload, project, note):
+    """The refusal (PITCH_OTHER) of a call that works on a Card which is not its conversation's own (cards_touched), while that
+    one's work is a pitch and no mandate the principal gave reaches it. None for any other call, and where that cannot be read."""
+    try:
+        if payload.get("tool_name") in SHELL_TOOLS.get(runtime, ()):
+            command = shell_command(payload.get("tool_input"))
+            if not isinstance(command, str) or not re.search(r"\b(?:git|gh)\b", command) and not write_places(runtime, payload)[0]:
+                return None
+        elif edit_targets(runtime, payload) is None:
+            return None
+        if pitch_why(runtime, payload, project) is None \
+                or os.path.isdir(grant_store()) and recorded_grants(project, payload, runtime):
+            return None
+        other = next((card for card, free in cards_touched(runtime, payload, project) if card is not None
+                      and not pitch_card_own(runtime, payload, project, card, free)), None)
+    except Exception:
+        return None
+    if other is None:
+        return None
+    note["rule"] = "pitch-card"
+    own = sorted(cards_worked(runtime, payload, project))
+    return deny(PITCH_OTHER.format(other, ", ".join("#{}".format(card) for card in own) or PITCH_NO_CARD))
+
+
+def cards_touched(runtime, payload, project):
+    """Yields (Card, free) for each Card a call works on, `free` where a conversation without one may take it so
+    (pitch_card_own): the Card whose branch holds a project file or a notebook it writes, and those its Git and gh calls
+    name (git_cards, gh_cards)."""
+    for place in (write_places(runtime, payload) or ([], True))[0]:
+        if isinstance(place, str):
+            there, top = tree_at(place, project)
+            if built_file(project, place) or "/".join(relative_parts(place, os.path.realpath(top)) or ()).casefold() \
+                    in notebook_files(Place(there, top)):
+                yield branch_card(top), True
+    if payload.get("tool_name") in SHELL_TOOLS.get(runtime, ()):
+        for reads in (lambda: git_cards(payload), lambda: gh_cards(payload)):
+            try:
+                yield from reads()
+            except Exception:
+                pass  # no call either reads: its own rules say what is wrong with it
+
+
+def git_cards(payload):
+    """[(Card, True)] of the branch a commit is made on, or of those a push names, for cards_touched."""
+    here, kind, args, ctx = mandate_git_command(shell_command(payload.get("tool_input")), call_cwd(payload), [], [])
+    if kind == "commit" and not ctx:
+        return [(branch_card(str(here)), True)]
+    return [(int(found[1]), True) for found in (re.match(r"\+?(?:.*:)?(?:refs/heads/)?card/([1-9][0-9]*)-", word) for word in args)
+            if found] if kind == "push" else []
+
+
+def gh_cards(payload):
+    """[(Card, free)] of the Cards the gh calls of a shell command change, for cards_touched: an issue it edits, closes,
+    opens again or comments on, and the Card of a pull request's `card/<n>-` branch. Free are that branch and a holder line,
+    with which a conversation takes its Card."""
+    cwd = call_cwd(payload)
+    root = ledger_root(project_decision(cwd))
+    command, sent = sent_out(shell_command(payload.get("tool_input")))
+    found = []
+    for _, words, _ in gh_calls(command, split_segments(command) if literal_shell(command) else None)[0]:
+        for card, what, _, number in card_operation(words, cwd, edits=True, sent=sent):
+            found.append((pull_request_card(root, int(number)) if card is None else card, what in ("pull", "holder")))
+        if words[1:3] == ["issue", "comment"]:
+            target = re.fullmatch(r"(?:.*/issues/)?#?([1-9][0-9]{0,8})", (gh_options(words)[1] or [""])[0])
+            found += [(int(target[1]), False)] if target and not card_operation(words, cwd, sent=sent) else []
+    return found
+
+
+def pitched_command(runtime, payload, project):
+    """True where the principal typed the command that gives its conversation the work a pitch goes on with, in force
+    (typed_in_force): `/realize`, or one of a Draft or a Turn (typed_kind); for a worker whose own record holds no such
+    line, where the ledger tells its conversation's work so (typed_work)."""
+    typed = typed_in_force(runtime, payload.get("transcript_path"))
+    if typed:
+        return typed[0] == "realize" or typed_kind(typed, project) in ("Draft", "Turn")
+    return bool(child_agent(payload)) and typed_work(
+        ledger_root(project), runtime, payload.get("session_id"), time.time()) in ("Draft", "Stage", "Turn")
+
+
+def pitched_here(root, runtime, session):
+    """True when a call of the conversation (runtime, session) built on a guess within DRAFT_HOURS (a PITCHED_KIND line)."""
+    return next(pitch_lines(root, runtime, session, (PITCHED_KIND,)), None) is not None
+
+
+def corrected_pitch(root, runtime, session):
+    """True when the principal came back to a pitch of the conversation and said yes there since: the latest of its ledger
+    lines that made it one (own_pitch's, or a guessed sentence) stands before an `agreed` line of theirs. What was built
+    is corrected under that yes, with no second plan."""
+    kinds, agreed = (AGREED, HANDED_KIND, PITCHED_KIND, RAN_KIND, GUESSED_KIND), None
+    for event in pitch_lines(root, runtime, session, kinds):
+        if event["kind"] == AGREED:
+            agreed = max(agreed or "", event.get("ts") or "")  # one kept late (keep_older) says when they said it
+        elif event["kind"] != RAN_KIND or event.get("question") in PITCHED_ASKS:
+            return agreed is not None and agreed >= (event.get("ts") or "")
+    return False
 
 
 def draft_git(runtime, payload, project, note):
@@ -30410,8 +31336,12 @@ def commit_allow(runtime, payload, project, note, grants=None):
         elif found["own"]:
             note["ownTree"] = found["own"]  # it passes from its own work tree, which the refusal names (open_answer)
         elif found["uncovered"]:  # the refusal names them and the calls that commit without them (open_answer)
-            note["uncovered"] = found["uncovered"], uncovered_way(found, facts.answer("commit-form"), payload, drafted)
-            note["ends"] = bool(facts.answer("commit-form")["merged"])  # and says what not to do to a merge
+            merged, pitched = facts.answer("commit-form")["merged"], any(one["id"] == PITCH_ID for one in granted(facts))
+            way = uncovered_way(found, facts.answer("commit-form"), payload, drafted, PITCH_WAY if pitched else UNCOVERED_WAY)
+            note["uncovered"], note["ends"] = (found["uncovered"], way), bool(merged)  # and says what not to do to a merge
+            if pitched:  # nobody answers a Git review there: the refusal says how to go on without them
+                note["pitchOutside"] = PITCH_OUTSIDE.format(uncovered_named(found["uncovered"]),
+                                                            PITCH_WAY["merge"] if merged else way)
         return None
 
     def nothing(facts):
@@ -30681,7 +31611,7 @@ def staged_paths(project, call, grants):
             if named and not call["own"]:
                 return "outside", dict(outside, own=top)
             (passed if named else uncovered).append(name if named else (name, True))
-        elif not any(glob_matches(glob, parts) for glob in globs):
+        elif not any(grant_covers(record, parts) for record in grants):
             uncovered.append((name, False))
     if uncovered:
         left = {name for name, _ in uncovered}
@@ -31304,6 +32234,750 @@ def card_freed(root, key, card, now, **told):
         notice(root, host, session, "card-free", HOLDER_NOTICES["free"].format(card, name))
 
 
+# --- what the principal said yes to -----------------------------------------------------------------------------------
+# Nothing is built before the principal said yes to it, and the gate stops what nobody said yes to: the commit of a changed
+# sentence of `## Experience` (unagreed_commit), and the edit of a project file before a plan (unplanned_edit). Both ask first
+# whether the principal takes part (takes_part), so that work goes on while they are out: it is judged at its pull request
+# then. A needless refusal costs them more than a miss, which that pull request still shows: what the gate cannot read
+# passes.
+
+def says_yes(line):
+    """True when the whole `line` the principal typed is a yes: it opens with one (YES), and nothing follows but another, thanks
+    or a request that the work start (YES_ADDS)."""
+    import unicodedata
+    rest = unicodedata.normalize("NFKC", line).replace("\u2019", "'").strip() if isinstance(line, str) else ""
+    found = YES.match(rest)
+    while found and found.end():
+        rest = rest[found.end():]
+        rest = rest[YES_BETWEEN.match(rest).end():]
+        if not rest:
+            return True
+        found = YES.match(rest) or YES_ADDS.match(rest)
+    return False
+
+
+def spoken(line):
+    """The `line` a principal typed, or words of it, as `agreed --words` compares them."""
+    import unicodedata
+    return " ".join(unicodedata.normalize("NFKC", line).replace("\u2019", "'").split())
+
+
+def shown_from(root, runtime, session, path):
+    """Since when (seconds) what a conversation shows the principal still waits for their yes: since their last one there
+    (`agreed`), or since the command that began its work (typed_in_force) where that is later; DRAFT_HOURS back without
+    either."""
+    typed = typed_in_force(runtime, path)
+    since = typed[2] if typed else time.time() - DRAFT_HOURS * 3600
+    last = next((iso_seconds(event.get("ts")) for event in agreed_lines(root, since)
+                 if (event.get("host"), event.get("session")) == (runtime, session)), None)
+    return max(last or 0, since)
+
+
+def said_rows(runtime, path):
+    """(when: seconds or None, the line the principal typed or None, [what the assistant wrote]) of each such row of the
+    record at `path`, the latest first. An answer in a question's dialog is no line of theirs here, and neither is what a
+    wake, a peer, a child agent or a `codex exec` turn said."""
+    for entry, exec_turn in record_rows(runtime, path, {"lines": 0, "parsed": 0}):
+        at = iso_seconds(entry.get("timestamp"))
+        if exec_turn or entry.get("isSidechain") or entry.get("isCompactSummary"):
+            yield at, None, []
+            continue
+        row = entry.get("payload") if isinstance(entry.get("payload"), dict) else {}
+        item = row.get("item") if row.get("type") == "item_completed" else None
+        if runtime == "claude":
+            typed = is_human_prompt_claude(entry) and not is_dialog_answer_claude(entry)
+            shows = [block.get("text") for block in reversed(entry_blocks(entry)) if block.get("type") == "text"] \
+                if entry.get("type") == "assistant" else []
+        else:
+            typed = entry.get("type") == "event_msg" and isinstance(item, dict) and item.get("type") == "UserMessage" \
+                and not codex_git_reply(codex_text(item))
+            shows = [row.get("message")] if entry.get("type") == "event_msg" and row.get("type") == "agent_message" else \
+                [codex_text(row)] if entry.get("type") == "response_item" and row.get("type") == "message" \
+                and row.get("role") == "assistant" else []
+        yield at, typed_line(runtime, entry)[0] if typed else None, [
+            text for text in shows if not typed and isinstance(text, str) and text.strip()]
+
+
+def said_and_shown(runtime, path, since, prompt=None, chosen=None, words=None):
+    """(the latest line the principal typed, all the conversation showed them from `since` (shown_from) until it, when it was
+    typed: seconds or None) by its record at `path`: the assistant's texts, in order, with a blank line between, whatever
+    they said in between; "" where the record shows none. `prompt` is that latest line at its own hook, whose row the record
+    may hold already or not yet. `chosen` is when (seconds) they chose an answer instead: then what was shown until that
+    moment, and no line. `words` asks for the latest line that holds them (spoken), whatever they typed after it, but for a
+    bare no (NO_ALONE), which is that line then. (None, "", None) without a line."""
+    line, texts, typed_at = prompt, [], None
+    for at, typed, shows in said_rows(runtime, path):
+        if at is not None and at <= since and (line is not None or chosen is not None):
+            break  # a line older than that is found all the same: nothing was shown for it since
+        if chosen is not None and (at or 0) > chosen:
+            continue
+        if typed is not None:
+            if line is None and chosen is None and (words is None or words in spoken(typed) or NO_ALONE.fullmatch(spoken(typed))):
+                line, typed_at = typed, at
+        elif line is not None or chosen is not None:
+            texts += [text for text in shows if text not in texts]
+    return line, "\n\n".join(reversed(texts)), typed_at
+
+
+def yes_covers(root, runtime, session, path, prompt=None, words=None):
+    """(the latest line the principal typed, all their yes covers, when it was typed, the question it answers late or None) in
+    the conversation whose record is at `path`: what it showed them since their last yes there (said_and_shown, `prompt` and
+    `words` as there), with the reports of its questions that closed meanwhile with nobody's answer (ran_reports): a plan
+    among those is agreed to by it (`plan`, or `card` for the proposal of a Card)."""
+    since = shown_from(root, runtime, session, path)
+    line, text, typed = said_and_shown(runtime, path, since, prompt, words=words)
+    late = ran_reports(root, runtime, session, since)
+    kinds = [kind for _, kind, _ in late]
+    return line, "\n\n".join(filter(None, [text] + [report for _, _, report in late])), typed, next(
+        (kind for kind in ("card", "plan") if kind in kinds), kinds[-1] if kinds else None)
+
+
+def keep_agreed(root, runtime, session, words, text, **fields):
+    """Keep that the principal said yes to `text`: the text whole in a file below AGREED in the project at `root`, named by
+    its digest, and the `agreed` ledger line {words, shown: that file's name, and `fields`, its `ts` when they said it}.
+    True when both were kept; nothing for a text that is blank."""
+    if not root or not text.strip():
+        return False
+    directory = os.path.join(ledger_directory(root), AGREED)
+    if os.path.islink(directory):
+        raise OSError("the directory of what was agreed is a symbolic link")
+    os.makedirs(directory, exist_ok=True)
+    name = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16] + ".txt"
+    if os.path.exists(os.path.join(directory, name)):
+        os.utime(os.path.join(directory, name))
+    else:
+        write_whole(os.path.join(directory, name), text.encode("utf-8", "replace").decode("utf-8"))
+    unwritten = len(_unwritten)
+    ledger_event(root, runtime, session, AGREED, words=words.strip(), shown=name, **fields)
+    agreed_pruned(directory)
+    return len(_unwritten) == unwritten
+
+
+def agreed_pruned(directory):
+    """Delete the texts of `directory` older than AGREED_DAYS and, past the AGREED_MOST latest, the rest: by then their
+    sentences stand on main or were let go. A text agreed to again is as old as that yes (keep_agreed). It never raises."""
+    try:
+        with os.scandir(directory) as found:
+            texts = sorted(((entry.stat(follow_symlinks=False).st_mtime, entry.path) for entry in found
+                            if AGREED_FILE.fullmatch(entry.name)), reverse=True)
+        for at, (seconds, path) in enumerate(texts):
+            if at >= AGREED_MOST or time.time() - seconds > AGREED_DAYS * 86400:
+                os.unlink(path)
+    except OSError:
+        pass
+
+
+def keep_chosen(runtime, payload, root, ident, choice, label, stamp=None):
+    """Keep the first option (`choice` 0, `label`) of the prepared question `ident`, chosen at `stamp` (now without one), as a
+    yes to its report and to all the conversation showed before it (said_and_shown), when it is one of AGREED_ASKED
+    (asked_kind), in the report's own project."""
+    if choice != 0 or not ident.startswith("R-"):
+        return
+    try:
+        record = load_report(ident[2:], runtime)
+        kind = asked_kind(record, runtime, payload)
+        own = report_project(record, root)[0]
+        # Sonata asks for each yes in a question of its own, whatever kind it names
+        if kind in AGREED_ASKED or project_decision(own).get("runs") in DECISION_RUNS and says_yes(label):
+            session, path = payload.get("session_id"), payload.get("transcript_path")
+            try:
+                before = said_and_shown(runtime, path, shown_from(own, runtime, session, path),
+                                        chosen=iso_seconds(stamp) or time.time())[1]
+            except Exception:
+                before = ""  # its report stands all the same
+            report = prepared_location("R", ident[2:]).read_text(encoding="utf-8")
+            whole = [one for _, one in (record.get("guesses") or {}).get("guessed") or ()]
+            keep_agreed(own, runtime, session, label, "\n\n".join(filter(None, (before, report, *whole))), ts=stamp, id=ident,
+                        question=kind)
+    except Exception:
+        pass  # the answer stands; what it agreed to is shown again
+
+
+def asked_kind(record, runtime=None, payload=None):
+    """What the prepared report `record` asks, as an `agreed` line names it: `card` for a proposal on its Card and `pr` for a
+    pull request (pitch_mark), else its kind, `plan` for one that carries a grant and names none. With the `payload` of the
+    conversation that asks it, also what an older gate's report without a name asks (older_kind)."""
+    mark = pitch_mark(record)
+    if mark:
+        return "card" if "card" in mark else "pr"
+    return record.get("kind") or ("plan" if record.get("grant") else older_kind(record, runtime, payload) if payload else None)
+
+
+def names_other(record):
+    """The mark `asks` (REPORT_MARK_KEYS) of a report being prepared that names nothing asked_kind knows; {} for any other."""
+    return {} if asked_kind(record) else {"asks": ASKS_OTHER}
+
+
+def older_kind(record, runtime, payload):
+    """What the report `record` of an older gate asks, which was not told to name it: `plan` in Sonata and Aria and after
+    `/realize`, `draft` after a command that drafts (typed_kind), the latest the principal had typed in its conversation when
+    it was prepared. None for a report of this gate, which would say `asks`, for a confirmation, and after any other command."""
+    if record.get("asks") or record.get("confirm"):
+        return None
+    project = project_decision(record.get("root") or payload.get("cwd"))
+    if project.get("runs") in DECISION_RUNS:
+        return "plan"
+    typed = next((one for one in typed_commands(runtime, payload.get("transcript_path"), most=TYPED_BACK)
+                  if (one[2] or 0) <= record["createdAt"]), None)
+    return "plan" if typed and typed[0] == "realize" else "draft" if typed_kind(typed, project) == "Draft" else None
+
+
+def keep_older(runtime, payload, root):
+    """Keep what the principal chose in this conversation while an older gate ran, which wrote its `answered` line and no
+    `agreed` one: the first option of a report that asked for a yes counts as it does today (keep_chosen, as of that answer).
+    It is looked for where a call would be refused, or go on as a guess, for want of that yes, and kept once."""
+    session, kept, chosen = payload.get("session_id"), set(), {}
+    for event in ledger_back(root, ('"kind":"answered"', '"kind":"' + AGREED + '"'), time.time() - DRAFT_HOURS * 3600):
+        if (event.get("host"), event.get("session")) != (runtime, session) or not isinstance(event.get("id"), str):
+            continue
+        if event.get("kind") == AGREED:
+            kept.add(event["id"])
+        elif event.get("choice") == 0 and type(event["choice"]) is int and not event.get("timeout"):
+            chosen.setdefault(event["id"], event)
+    for ident, event in reversed(chosen.items()):
+        if ident not in kept:
+            keep_chosen(runtime, payload, root, ident, 0, event.get("label") or "", event.get("ts"))
+
+
+def agreed_lines(root, since=0):
+    """The `agreed` lines of the project at `root` since `since` (seconds), the latest first, each read as it is asked for
+    (ledger_back)."""
+    return (event for event in ledger_back(root, ('"kind":"' + AGREED + '"',), since) if event.get("kind") == AGREED)
+
+
+def agreed_texts(root):
+    """What the principal said yes to in the project at `root`, the latest first, each text once and read when it is asked
+    for: those of the last AGREED_DAYS, AGREED_MOST at most. One that cannot be read is passed over."""
+    seen = set()
+    for event in agreed_lines(root, time.time() - AGREED_DAYS * 86400):
+        name = event.get("shown")
+        if name in seen or not isinstance(name, str) or not AGREED_FILE.fullmatch(name):
+            continue
+        if len(seen) >= AGREED_MOST:
+            return
+        seen.add(name)
+        try:
+            with open(os.path.join(root, LEDGER, AGREED, name), encoding="utf-8") as fh:
+                yield fh.read()
+        except (OSError, ValueError):
+            continue
+
+
+def letters(text, struck=False):
+    """The letters and digits of `text` alone, in one letter case (NFKC): how a sentence is compared with what was shown, so
+    that no stop, blank, bold, quotation mark or line break makes a difference. Struck text (`~~old~~`) is left out; with
+    `struck` it counts, and the bold beside it, which stands for it, is left out instead: the text as it was."""
+    import unicodedata
+    text = re.sub(r"<[^<>\n]{1,60}>|\]\([^()\s]*\)", " ", unicodedata.normalize("NFKC", text))
+    text = re.sub(r"~~(.+?)~~(?:\s*(?:→|->)?\s*\*\*.+?\*\*)?", r"\1", text, flags=re.S) if struck else \
+        re.sub(r"~~.+?~~", "", text, flags=re.S)
+    return re.sub(r"[\W_]+", "", text).casefold()
+
+
+def unshown(changes, text):
+    """Those of `changes` (sentence_changes) that `text` does not show: each sentence of it is held by its letters (letters),
+    but for one that both sides of the change hold. One that stands inside another of the changes, as the sentence before a
+    change often does in the one after it, is held only where it stands on its own."""
+    parts = {one: [part for part in map(letters, text_sentences(one)) if part] for _, one in changes}
+    signs = {sign: {part for own, one in changes if own == sign for part in parts[one]} for sign in "+-"}
+    every, held = signs["+"] | signs["-"], {"+": letters(text), "-": letters(text, struck=True)}
+
+    def shows(sign, part):
+        said = held[sign]
+        for longer in sorted((one for one in every if part != one and part in one), key=len, reverse=True):
+            said = said.replace(longer, "\0")
+        return part in said
+    return [(sign, one) for sign, one in changes
+            if not all(shows(sign, part) for part in parts[one] if part not in signs["+"] & signs["-"])]
+
+
+def undictated(changes, runtime, path):
+    """Those of `changes` the principal did not type themselves: a sentence put in that stands whole in a line of theirs of the
+    last DRAFT_HOURS, whose other words neither deny nor ask, is theirs, and with it as many of those it takes the place of;
+    so is one taken out that a line of theirs names."""
+    since = time.time() - DRAFT_HOURS * 3600
+    for at, typed, _ in said_rows(runtime, path) if isinstance(path, str) and path else ():
+        if not changes or at is not None and at <= since:
+            break
+        if not typed:
+            continue
+        left = unshown(changes, typed)
+        beside = re.sub(r"「[^」]*」|『[^』]*』|\"[^\"]*\"|“[^”]*”|`[^`]*`", " ", spoken(typed))
+        doubted = bool(DENIAL.search(beside)) or "?" in beside
+        given = [one for one in changes if one not in left and not (doubted and one[0] == "+")]
+        out = sum(sign == "+" for sign, _ in given)  # what they replace
+        kept = []
+        for one in changes:
+            if one in given:
+                continue
+            if one[0] == "-" and out > 0:
+                out -= 1
+                continue
+            kept.append(one)
+        changes = kept
+    return changes
+
+
+def takes_part(runtime, payload, project):
+    """True while the principal takes part in the work of the conversation that calls: its Card's state is `rally`
+    (card_state), a moment of theirs is known (PRESENT_FILE), and somebody is at the screen of this one (nobody_there)."""
+    return iso_seconds((brief_object(PRESENT_FILE) or {}).get("at")) is not None and not nobody_there(runtime, payload) \
+        and card_state(runtime, payload, project)[0] == "rally"
+
+
+def pitches(project):
+    """True where a Card can go on as a pitch: the project runs as Symphony and its notebook's `## GitHub` names the
+    repository that takes its Cards and pull requests."""
+    return project.get("runs") not in DECISION_RUNS and bool(github_section(
+        notebook_file_text(project, project_root(project)))[0])
+
+
+def card_state(runtime, payload, project):
+    """(`rally` or `pitch`, why) of the Card the conversation that calls works on (HANDED_KIND's header). Why it is a pitch:
+    `mode`, the pitch mode holds here (mode_holds); `left`, the principal said that they leave, or was nowhere while a
+    question ran out (principal_left); `away`, they typed and clicked nowhere for AWAY_SECONDS, but not where they asked from
+    outside to see what waits (still_shows); else what this conversation's
+    own lines say since their last one here (own_pitch). `mode` and its own lines count where a pitch can be (pitches).
+    `rally` too where no moment of theirs is known, in OpenCode, and in a run nobody watches."""
+    session, present = payload.get("session_id"), brief_object(PRESENT_FILE) or {}
+    at = iso_seconds(present.get("at"))
+    if at is None or in_opencode(runtime, payload) or nobody_there(runtime, payload):
+        return "rally", None
+    root = ledger_root(project)
+    why = "mode" if mode_holds(root, runtime, session) is not None else None
+    if why is None:
+        if principal_left(runtime, session) is not None:
+            return "pitch", "left"
+        if time.time() - at >= AWAY_SECONDS and not still_shows(present.get("left"), runtime, session, time.time()):
+            return "pitch", "away"
+        why = (own_pitch(root, runtime, session) or {}).get("kind")
+    return ("pitch", why) if why and pitches(project) else ("rally", None)
+
+
+def pitch_lines(root, runtime, session, kinds):
+    """The ledger lines of `kinds`, PITCHED_KIND among them, of the conversation (runtime, session) within DRAFT_HOURS, the
+    latest first, read no further than they are asked for: up to its last work on a Card whose guess the principal turned
+    down since, in any conversation (a PITCHED_KIND line {card, why: PITCH_DECLINED}, tell_decided), which makes nothing
+    here a pitch any more."""
+    declined = set()
+    for event in ledger_back(root, tuple('"kind":"{}"'.format(kind) for kind in kinds), time.time() - DRAFT_HOURS * 3600):
+        kind, card = event.get("kind"), event.get("card")
+        if kind == PITCHED_KIND and event.get("why") == PITCH_DECLINED:
+            declined.add(card)
+        elif kind in kinds and (event.get("host"), event.get("session")) == (runtime, session):
+            if card is not None and card in declined:
+                return
+            yield event
+
+
+def own_pitch(root, runtime, session):
+    """The ledger line that makes the Card of the conversation (runtime, session) a pitch, the latest since the principal's
+    last line or answer there: HANDED_KIND, PITCHED_KIND, or RAN_KIND for a question that only shapes the work
+    (PITCHED_ASKS); None when they spoke last. The ledger is read from its end up to the line that decides."""
+    kinds = ("prompt", "answered", HANDED_KIND, PITCHED_KIND, RAN_KIND)
+    for event in pitch_lines(root, runtime, session, kinds):
+        kind = event["kind"]
+        if event.get("rule"):
+            continue
+        if kind == "prompt" or kind == "answered" and not event.get("timeout") and (
+                event.get("words") or type(event.get("choice")) is int):
+            return None
+        if kind in (HANDED_KIND, PITCHED_KIND) or kind == RAN_KIND and event.get("question") in PITCHED_ASKS:
+            return event
+    return None
+
+
+def note_pitched(root, runtime, payload, project, note):
+    """Keep what a call that passed because its Card is a pitch leaves (`note`, set by the two guards of an agreement): once
+    until the principal's next line here, that the Card whose branch it works on (pitch_tree) is one (`pitched`: why), and
+    the sentences of its commit nobody said yes to (`guessed`)."""
+    card, session = branch_card(pitch_tree(runtime, payload, project)[1]), payload.get("session_id")
+    if note.get("pitched") not in (None, "corrected"):
+        last = own_pitch(root, runtime, session) or {}
+        if last.get("kind") != PITCHED_KIND or card and last.get("card") != card:
+            ledger_event(root, runtime, session, PITCHED_KIND, card=card, why=note["pitched"])
+    if note.get("guessed"):
+        ledger_event(root, runtime, session, GUESSED_KIND, card=card, sentences=note["guessed"])
+
+
+def guessed_there(root, repo, branch, head, below=None):
+    """What the pull request of the Card branch `branch` of `repo` holds at the commit `head` that nobody said yes to, beside
+    what was agreed: {agreed, guessed: [[sign, sentence]] (sentence_changes), plan: true when its plan is a guess too}. On
+    the branch of a Card built as a pitch (PITCHED_KIND, GUESSED_KIND) only a change some agreed text shows whole
+    (agreed_texts, unshown) is agreed; every other one is a guess, whoever brought it and whatever source the history
+    gives. On any other branch a guess is one that a pitch below it brought. The plan is one while a conversation that built
+    the Card as a pitch heard no yes to a plan, nor any since it began (plan_guessed). None for a branch without either, and
+    where the ledger or Git cannot tell."""
+    try:
+        card = card_of(branch) if isinstance(branch, str) and CARD_BRANCH.fullmatch(branch) else None
+        every = [] if card is None else [event for event in ledger_rows(root, tuple(
+            '"kind":"{}"'.format(kind) for kind in (GUESSED_KIND, PITCHED_KIND)))
+            if event.get("kind") in (GUESSED_KIND, PITCHED_KIND) and event.get("why") != PITCH_DECLINED]
+        if not every:
+            return None
+        rows = [event for event in every if event.get("card") == card]
+        changes = sentence_changes(root, repo, head, below if isinstance(below, str) and PR_BRANCH.fullmatch(below) else None) or []
+        left = changes
+        if not rows:
+            brought = {(sign, letters(one)) for event in every for sign, one in event.get("sentences") or ()}
+            left = [change for change in changes if (change[0], letters(change[1])) in brought]
+        if left:
+            open_ = changes
+            for text in agreed_texts(root):
+                open_ = unshown(open_, text)
+                if not open_:
+                    break
+            left = [change for change in left if change in open_]
+        plan = bool(rows) and plan_guessed(root, card, rows)
+    except Exception:
+        return None
+    return {"agreed": [list(change) for change in changes if change not in left], "guessed": [list(change) for change in left],
+            "plan": plan} if left or plan else None
+
+
+def plan_guessed(root, card, rows):
+    """True when the plan of Card `card` is a guess, by the ledger lines `rows` that say it was built as a pitch: the
+    conversation of the latest of them said yes to no plan of it (the question `plan`, `card`), and to nothing since, and no
+    conversation to a pull request of it that showed its plan as a guess."""
+    last = max(rows, key=lambda event: event.get("ts") or "")
+    for event in agreed_lines(root, time.time() - AGREED_DAYS * 86400):
+        if event.get("question") == "pr" and (event.get("ts") or "") >= (last.get("ts") or ""):
+            try:
+                record = load_report(str(event.get("id"))[2:], event.get("host"))
+                if (record.get("guesses") or {}).get("plan") and pull_request_card(
+                        root, record["pr"]["number"], record["pr"]["head"]) == card:
+                    return False
+            except Exception:
+                pass  # what cannot be read agrees to nothing
+        if (event.get("host"), event.get("session")) != (last.get("host"), last.get("session")):
+            continue
+        if (event.get("ts") or "") > (last.get("ts") or ""):
+            return False
+        if event.get("question") in ("plan", "card"):
+            try:
+                asked = pitch_mark(load_report(str(event.get("id"))[2:], event.get("host"))) or {}
+            except Exception:
+                asked = {}  # a plan said yes to in words names no Card
+            if asked.get("card") in (None, card):
+                return False
+    return True
+
+
+def guess_lines(guesses, language, short=False):
+    """The lines that tell what was agreed from what is a guess in `guesses` (guessed_there), in `language` (`ja` or `en`):
+    each part under its label (GUESS_LABELS), a sentence a line; with `short`, as the question holds it, a part a line."""
+    words = GUESS_PARTS[language]
+
+    def part(changes, plan):
+        said = ([words["plan"]] if plan else []) + [words["-"].format(one) if sign == "-" else one for sign, one in changes]
+        return " / ".join(said) or words["none"] if short else "\n".join("- " + one for one in said or [words["none"]])
+    parts = part(guesses["agreed"], False), part(guesses["guessed"], guesses["plan"])
+    return "\n".join(label + ":" + (" " if short else "\n") + said for label, said in zip(GUESS_LABELS[language], parts))
+
+
+def unmarked_guess(body, guesses):
+    """True when `body`, a pull request's, does not hold what `guesses` (guessed_there) names as a guess below the label that
+    says so (GUESS_LABELS), in either language, compared by their words (bare_words), or holds one of them in the part it
+    calls agreed."""
+    held = bare_words(body)
+    if guess_called_agreed(body, guesses):
+        return True
+    for labels in GUESS_LABELS.values():
+        at = held.rfind(bare_words(labels[1]))
+        if at >= 0 and bare_words(labels[0]) in held:
+            below = held[at:]
+            return not all(bare_words(one) in below for _, one in guesses["guessed"]) or guesses["plan"] and not any(
+                bare_words(words["plan"]) in below for words in GUESS_PARTS.values())
+    return True
+
+
+def guess_called_agreed(body, guesses):
+    """True when what `body` puts under the label of what was agreed (GUESS_LABELS: a line that begins with it) holds a
+    sentence, or the plan, that `guesses` names as a guess and no agreed sentence holds. Such a part ends with the next label
+    or heading, or where a paragraph follows its list."""
+    labels = [re.compile("(?:{})(?:[:：]|$)".format("|".join(re.escape(bare_words(one[at])) for one in GUESS_LABELS.values())), re.I)
+              for at in (0, 1)]
+    part, blank, held = None, False, []
+    for line in body.splitlines():
+        said = bare_words(re.sub(r"^[#>*\s-]+", "", line))
+        if labels[0].match(said):
+            part = []
+        elif labels[1].match(said) or line.startswith("#") or blank and part and re.match(r"[^\s*>-]", line):
+            part = None
+        if part is not None and said:
+            part.append(said)
+            held.append(said)
+        blank = not line.strip()
+        if blank and part and len(part) == 1:
+            blank = False  # a blank line below the label alone
+    text = "".join(held)
+    for _, one in sorted(guesses["agreed"], key=lambda change: -len(change[1])):
+        text = text.replace(bare_words(one), "\0")
+    return any(bare_words(one) in text for _, one in guesses["guessed"]) or guesses["plan"] and any(
+        bare_words(words["plan"]) in text for words in GUESS_PARTS.values())
+
+
+def unmarked_create(root, repo, branch, options, sent, cwd, runtime, payload):
+    """The refusal (GUESS_UNMARKED) of a `gh pr create` of `branch`, by its `options`, whose body, given in it or in a file
+    (body_sent; `sent`: those the same call writes, `cwd`: where it runs), does not tell a guess apart (unmarked_guess);
+    None for any other, and where no body is named: its pitch asks for the same. A yes an older gate heard in this
+    conversation is kept first (keep_older)."""
+    body, path = ((options.get(name) or [None])[-1] for name in ("--body", "--body-file"))
+    if path == "-":
+        return None
+    guesses = guessed_there(root, repo, branch, "refs/heads/" + branch, (options.get("--base") or [None])[-1]) \
+        if branch and isinstance(body or path, str) else None
+    if guesses:
+        keep_older(runtime, payload, root)
+        guesses = guessed_there(root, repo, branch, "refs/heads/" + branch, (options.get("--base") or [None])[-1])
+    if not guesses:
+        return None
+    if body is None:
+        body = body_sent(os.path.join(cwd, os.path.expanduser(path)), sent, WATCH_BODY_BYTES)
+    ja = JAPANESE_WORDS.search(body + "".join(one for _, one in guesses["guessed"]))
+    return GUESS_UNMARKED.format(guess_lines(guesses, "ja" if ja else "en")) if unmarked_guess(body, guesses) else None
+
+
+def pitch_talked(runtime, payload, root, prompt):
+    """PITCH_TALKED for a line the principal typed in the conversation of a pitch that waits in the list (guessed_pull): its
+    question leaves the list (take_marker), while its pull request and its branch stay as they are. A conversation that
+    waits with several, or leads the Turn (leads_turn), works for many Cards: there the line is about the one whose pull
+    request or Card it names. None for any other line, and for a typed command."""
+    if not isinstance(prompt, str) or re.match(r"\s*[/$][a-z]", prompt):
+        return None
+    session, key = payload.get("session_id"), project_key(root)
+    waits = [record for record in open_markers(key).values() if record.get("pull")
+             and (record.get("host"), record.get("session")) == (runtime, session) and guessed_pull(record["current"], runtime)]
+    if len(waits) > 1 or waits and leads_turn(runtime, payload, root):
+        named = {int(number) for number in re.findall(r"#(\d{1,9})", prompt)}
+        waits = [record for record in waits if named & {record["pull"], pull_request_card(
+            root, record["pull"], guessed_pull(record["current"], runtime)["head"])}]
+    gone = ["#{}".format(record["pull"]) for record in waits if take_marker(key, record["current"])]
+    return PITCH_TALKED.format(" ({})".format(", ".join(gone))) if gone else None
+
+
+def pitch_remarked(runtime, session, root, ident, said):
+    """PITCH_REMARKED when the principal answered the question of a pitch (guessed_pull) in words that are neither of its
+    answers (`said`): it leaves the list as it does for a line in its conversation (pitch_talked), and that conversation,
+    when it is another one, hears so too. None for any other question."""
+    pull = guessed_pull(ident, runtime)
+    if not pull:
+        return None
+    own, key = report_project(load_report(ident[2:], runtime), root)
+    marker = next((record for record in open_markers(key).values() if ident in record["ids"]), {})
+    take_marker(key, ident)
+    text = PITCH_REMARKED.format("#{}".format(pull["number"]), shown(said, EVENT_TEXT_LIMIT))
+    holder = marker.get("host"), marker.get("session")
+    if all(holder) and holder != (runtime, session):
+        notice(own, *holder, "decided", text)
+    return text
+
+
+def guessed_pull(ident, runtime):
+    """The mark `pr` of the prepared question `ident` when it pitches a pull request built on a guess, else None."""
+    try:
+        record = load_report(ident[2:], runtime) if ident.startswith("R-") else {}
+        return record.get("pr") if record.get("guesses") else None
+    except Exception:
+        return None
+
+
+def unagreed_commit(runtime, payload, project, note):
+    """The refusal (UNAGREED_SENTENCE) of a `git commit` on a Card's branch that puts in, rewords or takes out a sentence of
+    the notebook's `## Experience` no text the principal said yes to shows whole (unagreed_sentences) and no line of theirs
+    in this conversation gives (undictated), while they take part (takes_part); on a Card that is a pitch it passes, and
+    `note` keeps what it guesses. None for any other call, for one the gate cannot read, in OpenCode and in Aria."""
+    command = shell_command(payload.get("tool_input"))
+    if not isinstance(command, str) or "commit" not in command or project.get("runs") == "aria" \
+            or in_opencode(runtime, payload):
+        return None
+    try:
+        part = takes_part(runtime, payload, project)
+        why = None if part else card_state(runtime, payload, project)[1]
+        if not part and not (why and pitches(project)):
+            return None
+        left = unagreed_sentences(project, command, call_cwd(payload))
+        if left:
+            keep_older(runtime, payload, ledger_root(project))
+            left = unagreed_sentences(project, command, call_cwd(payload))
+        left = undictated(left, runtime, payload.get("transcript_path")) if left else left
+        decided = bool(why) and decisions_changed(mandate_git_command(command, call_cwd(payload), [], [])[0])
+    except Exception:
+        return None  # the commit's own rules say what is wrong with it
+    if decided:
+        note["rule"] = "agreed-sentences"
+        return deny(PITCH_DECIDES)
+    if why:  # a pitch: it passes, and what it guesses is kept for its pull request (note_pitched)
+        note.update(pitched=why, guessed=[[sign, sentence] for sign, sentence in left])
+        return None
+    if not left:
+        return None
+    note["rule"] = "agreed-sentences"
+    sign, sentence = min(left, key=lambda one: one[0] != "+")  # of a reworded one, as it becomes
+    return deny(for_host(UNAGREED_SENTENCE, runtime).format(UNAGREED_SIGNS[sign], shown(sentence, 300)))
+
+
+def unagreed_sentences(project, command, cwd):
+    """The changed sentences (changed_sentences) of the notebook in the commit `command` makes, those the history says the
+    source of aside (unsourced), that no agreed text of the project shows (agreed_texts, unshown); one taken out counts only
+    where it stands on the default branch (on_default): one nobody agreed to goes freely. [] for a call that
+    is no plain commit on a Card's branch of this project, for the end of a merge, and where a line of the same call writes
+    the notebook, which nobody can read yet. A file its `git add` names is read as it stands on disk, any other as staged."""
+    adds, writes = [], []
+    here, kind, args, ctx = mandate_git_command(command, cwd, adds, writes)
+    if kind != "commit" or ctx or plain_commit(args, str(here)) is None:
+        return []
+    top = os.path.realpath(git_repo(str(here)))
+    common, root = git_common_directory(top), ledger_root(project)
+    if not common or os.path.realpath(os.path.dirname(common)) != root:
+        return []
+    branch = git_text(str(here), "symbolic-ref", "--quiet", "HEAD", optional=True) or ""
+    if not PR_BRANCH.fullmatch(branch.removeprefix("refs/heads/")) \
+            or (pathlib.Path(git_text(str(here), "rev-parse", "--absolute-git-dir")) / "MERGE_HEAD").exists():
+        return []
+    names = notebook_names(Place(project_decision(top), top))
+    files = [os.path.realpath(os.path.join(top, name)) for name in names]
+    if any(os.path.realpath(path) in files for _, _, path in writes):
+        return []
+    added = [os.path.realpath(os.path.join(str(here), path)) for path in adds]
+    notebook, history = (None if inside(path, added) else "" for path in files)
+    changes = changed_sentences(top, names[0], "HEAD", notebook, planned=True)
+    changes = unsourced(changes, file_text(top, history, names[1])) if changes else []
+    if any(sign == "-" for sign, _ in changes):
+        stands = on_default(top, names[0])
+        changes = [(sign, one) for sign, one in changes if sign == "+" or letters(one) in stands]
+    for text in agreed_texts(root) if changes else ():
+        changes = unshown(changes, text)
+        if not changes:
+            break
+    return changes
+
+
+def decisions_changed(cwd):
+    """True when the notebook staged in the work tree of `cwd`, on a Card's branch, changes the Binding Decisions or the
+    `## Turn` section of its last commit; the end of a merge brings main's in and changes none."""
+    top = os.path.realpath(git_repo(cwd))
+    if (pathlib.Path(git_text(top, "rev-parse", "--absolute-git-dir")) / "MERGE_HEAD").exists():
+        return False
+    name = notebook_names(Place(project_decision(top), top))[0]
+    return any(section_lines(top, "HEAD", name, heading) != section_lines(top, "", name, heading)
+               for heading in ("## Binding Decisions", "## Turn"))
+
+
+def on_default(top, notebook):
+    """The sentences (letters) that `## Experience` of the file `notebook` holds on the default branch, here or as fetched
+    (default_tips), of the repository at `top`."""
+    return {letters(one) for tip in default_tips(top)
+            for one in built_sentences(section_lines(top, tip, notebook, "## Experience"), True).values()}
+
+
+def unsourced(changes, history):
+    """Those of `changes` (changed_sentences) whose source the `history` does not name: neither an `- Added: … (use: …)` or
+    `(code: …)` line (added_sources) nor a row of its Out table (swap_rows). Where each sentence put in has such a source,
+    those taken out are what it came from, and pass with it."""
+    came = {words for words, _, source in added_sources(history) if source.startswith(("use", "code"))}
+    left = [(sign, one) for sign, one in changes if sign == "-" or added_words(one) not in came]
+    if len(left) < len(changes) and not any(sign == "+" for sign, _ in left):
+        return []
+    if left and "|" in history:
+        run = run_module()
+        rows = run.swap_rows(history)
+        gone = {key for keys, _, _ in rows for key in keys} | {run.swap_key(carrier) for _, _, carrier in rows}
+        left = [(sign, one) for sign, one in left if run.swap_key(one) not in gone]
+    return left
+
+
+def unplanned_edit(runtime, payload, project, note):
+    """The refusal (UNAGREED_PLAN) of an edit, or a shell write the gate can place, of a project file (built_file) before the
+    principal said yes to a plan here, while they take part (takes_part) and the conversation waits for one (plan_awaited).
+    None for any other call, in OpenCode and in Aria. It is asked where no mandate answered the call; a conversation an
+    active mandate reaches is let go, whatever the call is. A yes the record holds and no hook has recorded yet, as at the
+    first call after it, is recorded first (observe_answers)."""
+    if project.get("runs") == "aria" or in_opencode(runtime, payload):
+        return None
+    try:
+        places = (write_places(runtime, payload) or ([], True))[0]
+        path = next(filter(None, (built_file(project, place) for place in places if isinstance(place, str))), None)
+        if path and not takes_part(runtime, payload, project):
+            why = card_state(runtime, payload, project)[1]
+            if why and pitches(project) and plan_awaited(runtime, payload, project):
+                keep_older(runtime, payload, ledger_root(project))
+                note["pitched"] = why if plan_awaited(runtime, payload, project) else None
+            return None
+        if not path or active_grants(project, payload, runtime) or not plan_awaited(runtime, payload, project):
+            return None
+        if os.path.exists(asked_marker(payload.get("session_id"))):
+            observe_answers(runtime, payload, ledger_root(project))
+        keep_older(runtime, payload, ledger_root(project))
+        if not plan_awaited(runtime, payload, project):
+            return None
+    except Exception:
+        return None
+    note["rule"] = "agreed-plan"
+    talked = pitched_here(ledger_root(project), runtime, payload.get("session_id"))
+    return deny(for_host(TALKED_PLAN if talked else UNAGREED_PLAN, runtime).format(shown(path, 200)))
+
+
+def built_file(project, place):
+    """The path of the file `place` (resolved) from the top of its work tree, when an edit of it builds something: it lies in
+    the project or in a Card's work tree of it, and is neither the notebook or its history, below the ledger directory or
+    Git's, nor what Git ignores. None otherwise."""
+    root = ledger_root(project)
+    top = card_tree(place, root) or next((os.path.realpath(one) for one in (project_root(project), root)
+                                          if one and relative_parts(place, os.path.realpath(one))), None)
+    parts = relative_parts(place, top) if top else None
+    if not parts or LEDGER in parts or in_git_directory(top, parts):
+        return None
+    name = "/".join(parts)
+    if name.casefold() in notebook_files(Place(project if top == os.path.realpath(project_root(project)) else
+                                               project_decision(top), top)):
+        return None
+    try:
+        ignored = git_read(top, "check-ignore", "-q", "--", name, optional=True) is not None
+    except (OSError, subprocess.SubprocessError, ValueError):
+        ignored = False  # a project Git does not keep
+    return None if ignored else name
+
+
+def plan_awaited(runtime, payload, project):
+    """True while the conversation waits for the principal's yes to a plan: the latest command they typed there, in force
+    (typed_in_force), is `/draft`, a `/ddl` that drafts (typed_kind) or `/realize`, or they typed none and said yes to a
+    draft's question there within DRAFT_HOURS, and no yes to a plan (`plan`, `card`) came since. In Sonata any yes of theirs
+    since is that one. Never for a member of a Run (session_members), whose plan was agreed, nor for a Turn or a Watch
+    (typed_work), nor for a pitch they came back to and said yes in (corrected_pitch)."""
+    root, session, now = ledger_root(project), payload.get("session_id"), time.time()
+    if corrected_pitch(root, runtime, session):
+        return False
+    typed = typed_in_force(runtime, payload.get("transcript_path"))
+    if typed and typed[0] != "realize" and typed_kind(typed, project) != "Draft" or session_members(payload):
+        return False
+    asked = [event.get("question") for event in agreed_lines(root, typed[2] if typed else now - DRAFT_HOURS * 3600)
+             if (event.get("host"), event.get("session")) == (runtime, session)]
+    if any(kind in ("plan", "card") for kind in asked) or asked and project.get("runs") in DECISION_RUNS:
+        return False
+    return bool(typed) or "draft" in asked and typed_work(root, runtime, session, now) not in ("Turn", "Watch")
+
+
+def plan_waived(runtime, payload, project, line, typed):
+    """True when `line`, which the principal typed in the conversation at `typed` (seconds) and its caller has read, takes the
+    place of their yes to a plan it still waits for (plan_awaited): it wants none (PLAN_NONE), or orders the build and says
+    more than that (BUILD_ORDER, not BUILD_BARE, no yes or no alone and no question), and they typed it after their yes to the draft
+    there, or since the `/realize` in force."""
+    line = spoken(line or "")
+    if typed is None or not PLAN_NONE.search(line) and (
+            not BUILD_ORDER.search(line) or line.endswith("?") or any(
+                one.fullmatch(line) for one in (BUILD_BARE, NO_ALONE)) or says_yes(line)):
+        return False
+    if not plan_awaited(runtime, payload, project):
+        return False
+    begun = typed_in_force(runtime, payload.get("transcript_path"))
+    if begun and begun[0] == "realize" and typed >= begun[2]:
+        return True
+    since = begun[2] if begun else time.time() - DRAFT_HOURS * 3600
+    return any((event.get("host"), event.get("session")) == (runtime, payload.get("session_id"))
+               and (iso_seconds(event.get("ts")) or typed) < typed for event in agreed_lines(ledger_root(project), since))
+
+
 # --- the decision: what the guards read, and one table from it to the answer --------------------------------------
 # A tool call's decision is one table over the composition axes (GATE_AXES). The reading part is the guards: each
 # reads one axis, the first time a row of the table asks for it, and its own answer is kept beside the axis's value,
@@ -31390,8 +33064,15 @@ GATE_AXES = (  # (axis, its values, what the gate reads, the function that reads
      "composition"),
     ("draft-mandate", ("none", "allows", "refuses"), "what a typed `/draft` says of a call no mandate allows",
      "draft_call", "composition"),
-    ("own-reading", ("no", "yes"), "one call of the gate alone that only reads or prepares a question, from the "
-     "conversation itself", "own_reading", "composition"),
+    ("own-reading", ("no", "yes"), "one call of the gate alone that only reads, prepares a question or keeps a yes, from "
+     "the conversation itself", "own_reading", "composition"),
+    ("pitch-card", ("none", "refuses"), "the call works on a Card that is not its conversation's own, while the work there is "
+     "a pitch and no mandate the principal gave reaches it", "pitch_elsewhere", "composition"),
+    ("agreed-sentences", ("none", "refuses"), "a commit on a Card's branch, while the principal takes part, that changes a "
+     "sentence of `## Experience` they never said yes to", "unagreed_commit", "composition"),
+    ("agreed-plan", ("none", "refuses"), "an edit of a project file but the notebook, while the principal takes part, under "
+     "a typed `/draft` or `/realize` or after a yes of theirs, before they said yes to a plan", "unplanned_edit",
+     "composition"),
     ("sandbox-escape", ("no", "yes"), "the call asks to run outside the host's sandbox or with more permissions",
      "escalated", "composition"),
     # The questions and the STOP: the axes their guards' own tables read (QUESTION_TABLE, PROVISIONAL_TABLE,
@@ -31734,6 +33415,9 @@ FACT_READERS = {
     "mandate": fact_mandate,
     "draft-mandate": lambda f: as_answer(draft_call(f.runtime, f.payload, f.project, f.note)),
     "own-reading": lambda f: as_yes(own_reading(f.runtime, f.payload, f.project)),
+    "pitch-card": lambda f: as_refusal(pitch_elsewhere(f.runtime, f.payload, f.project, f.note)),
+    "agreed-sentences": lambda f: as_refusal(unagreed_commit(f.runtime, f.payload, f.project, f.note)),
+    "agreed-plan": lambda f: as_refusal(unplanned_edit(f.runtime, f.payload, f.project, f.note)),
 }
 
 
@@ -31832,7 +33516,7 @@ def outgrown_hint(facts):
 
 def review_refusal_with_hint(facts):
     """The Git review's refusal, or the refusal commit_allow noted in its place (`commitRefusal`: nothing is staged, or
-    what stands before the commit); for a protected file a grant names, staged in another work tree (commit_allow), with
+    what stands before the commit), or that of a pitch's commit with paths outside its mandate (`pitchOutside`); for a protected file a grant names, staged in another work tree (commit_allow), with
     the hint to commit from its own work tree, or else with the staged paths no glob of the grant covers and those
     outside the /draft mandate in force (draft_git), or with the hook that keeps the commit out of the mandate, or with
     the mandate that is older than the contract (outgrown_hint)."""
@@ -31840,6 +33524,8 @@ def review_refusal_with_hint(facts):
     facts.note["rule"] = "git-review"
     if facts.note.get("commitRefusal"):  # no Git review would let it through, or it needs none
         return deny(facts.note.pop("commitRefusal"))
+    if facts.note.get("pitchOutside"):  # nor is one asked in a pitch
+        return deny(facts.note.pop("pitchOutside"))
     hint = outgrown_hint(facts)
     if hint:
         return deny(git_review["hookSpecificOutput"]["permissionDecisionReason"] + hint)
@@ -31927,8 +33613,13 @@ GATE_TABLE = (
     ("an-exit-inside-keep-is-refused", {"shell": "yes", "keep-exit": "yes"}, "deny", "keep-refusal"),
     ("a-watch-card-that-carries-what-it-watches-is-refused", {"watch-scan": "refuses"}, "deny", "watch-scan"),
     ("a-matched-review-lets-its-exit-through", {"review": "matched"}, "allow", "review"),
-    # An exit no reviewed proposal matches: with the record open, a mandate's commit, a Card push or the proposal
-    # of a typed /draft may answer it, in that order; else the Git review refuses it.
+    # A pitch works on its own Card alone, whatever its mandate or a typed /draft would let through.
+    ("a-pitch-works-on-its-own-card-alone", {"record": "open", "pitch-card": "refuses"}, "deny", "pitch-card"),
+    # An exit no reviewed proposal matches: with the record open, a commit of a sentence nobody said yes to stops first;
+    # then a mandate's commit, a Card push or the proposal of a typed /draft may answer it, in that order; else the Git
+    # review refuses it.
+    ("a-sentence-nobody-agreed-to-is-not-committed", {"review": "unmatched", "record": "open",
+                                                      "agreed-sentences": "refuses"}, "deny", "agreed-sentences"),
     ("a-commit-inside-the-mandate-needs-no-review", {"review": "unmatched", "record": "open",
                                                      "commit-mandate": "allows"}, "allow", "commit-mandate"),
     ("a-card-push-inside-the-mandate-needs-no-review", {"review": "unmatched", "record": "open",
@@ -31957,7 +33648,7 @@ GATE_TABLE = (
     # work before the principal; their
     # answer Approve lets its one merge form pass, grant or no grant; bringing main in and the gate's `queue` answer
     # for themselves; then the active grants, a typed /draft for what no grant allows, and the gate's own calls that
-    # only read or prepare a question; everything else is the host's.
+    # only read or prepare a question; an edit before its plan is agreed stops; everything else is the host's.
     ("a-held-card-stays-with-its-holder", {"holder": "refuses"}, "deny", "holder"),
     ("unfinished-work-opens-no-pull-request", {"unfinished": "refuses"}, "deny", "unfinished"),
     ("a-merge-answer-needs-no-mandate", {"merge-answer": "allows"}, "allow", "merge-answer"),
@@ -31974,6 +33665,8 @@ GATE_TABLE = (
     ("a-mandate-refusal-stands", {"mandate": "refuses", "draft-mandate": "none"}, "deny", "mandate-answer"),
     ("the-gates-own-reading-needs-no-mandate", {"mandate": "none", "draft-mandate": "none", "own-reading": "yes"},
      "allow", "own-reading-allow"),
+    ("nothing-is-built-before-its-plan-is-agreed", {"mandate": "none", "draft-mandate": "none", "own-reading": "no",
+                                                    "agreed-plan": "refuses"}, "deny", "agreed-plan"),
     ("nothing-answers-then-the-host-decides", {"mandate": "none", "draft-mandate": "none", "own-reading": "no"}, "host",
      "mandate-answer"),
 )
@@ -33147,7 +34840,9 @@ def with_mail(runtime, event, payload, result):
                lambda: go_missing_for(runtime, payload) if event == "pre-tool-use" else None,
                lambda: clock_for(runtime, payload, event), lambda: seam_notice(runtime, payload, event),
                lambda: None if verdict(result) == "deny" else memory_notice(runtime, payload, event))
-    for at in range(8) if room is None else (2, 3, 4, 5, 6, 7, 0, 1):  # behind a handover, first what cannot come later
+    # behind a handover, first what cannot come later; with a question's own result only what holds since it closed
+    for at in (2,) if event == "post-tool-use" and question_result(runtime, payload) is not None \
+            else range(8) if room is None else (2, 3, 4, 5, 6, 7, 0, 1):
         try:
             texts[at] = readers[at]()
         except Exception:
@@ -34960,16 +36655,24 @@ def tell_decided(body, runtime, session):
     """After the person's answer to a pitch was recorded (`body`, proved_answer's) in the conversation (runtime, session):
     the holder of its Card, the proposal's or its pull request's, when it is another conversation, is told the answer
     (HOLDER_NOTICES decided, proposed), which counts for its own calls too (pull_answer, card_answer), and that a Card
-    whose work goes on (Approve, Don't approve, Go, Revise) is the lead's again (moving, `moving-card`). What follows Don't
-    approve (HOLDER_NOTICES declined) is told to whoever carries it out: that holder, else this conversation at its next
-    hook (say_words), each call then with the `cd` to the project it was asked for from another one (askedIn)."""
+    whose work goes on (Approve, Don't approve, Looks good, Revise) is the lead's again (moving, `moving-card`). What follows Don't
+    approve (HOLDER_NOTICES declined, GUESS_DECLINED for what was built on a guess) is told to whoever carries it out:
+    that holder, else this conversation at its next hook (say_words), each call then with the `cd` to the project it was
+    asked for from another one (askedIn)."""
     root, now, proposal = body["root"], time.time(), "card" in body
     card = body["card"] if proposal else pull_request_card(root, body["number"], body["head"])
     holder = card_holder_lines(root, now, repo=body["repo"] if proposal else None).get(card) if card else None
     asked, here = body.get("askedIn") if isinstance(body.get("askedIn"), str) else root, not holder or (
         holder["host"], holder["session"]) == (runtime, session)
-    declined = HOLDER_NOTICES["declined"].format(body["number"], body["repo"], "cd {} && ".format(shlex.quote(
-        root)) if here and asked != root else "") if body["action"] == "decline" else None
+    try:
+        guessed = body["action"] == "decline" and load_report(body["id"][2:], runtime).get("guesses")
+    except Exception:
+        guessed = None
+    if guessed:  # what was built on it is a pitch no more, wherever it was built
+        ledger_event(root, runtime, session, PITCHED_KIND, card=card, why=PITCH_DECLINED)
+    declined = (GUESS_DECLINED if guessed else HOLDER_NOTICES["declined"]).format(
+        body["number"], body["repo"], "cd {} && ".format(shlex.quote(root)) if here and asked != root else "") \
+        if body["action"] == "decline" else None
     if here:
         return say_words(session, declined and "DDL: " + declined)
     said = HOLDER_NOTICES["proposed" if proposal else "decided"].format(
@@ -35311,7 +37014,7 @@ def readied_next(runtime, payload, project, root, words, texts, place):
     if not named:  # gh reads GH_REPO, else the work tree's
         named = gh_repository(*place, ran=True)
     if not repo or not isinstance(named, str) or named.casefold() != repo.casefold() \
-            or not visibility_fits(repo, repo_visibility(repo), notebook_file_text(project, project_root(project))):
+            or not visibility_fits(repo, read_visibility(repo), notebook_file_text(project, project_root(project))):
         return []
     number = int(found[2])
     ledger_event(root, runtime, payload.get("session_id"), READIED_KIND, number=number, repo=repo)
@@ -37080,6 +38783,197 @@ CARD_TREE_TABLE = (
 )
 
 
+def usage_module():
+    """tools/ddl_usage.py, the plan's weekly usage and the seats of who makes a Card, imported from beside this file
+    (symbolic links resolved) as run_module is: only for a call that begins a Card, a prompt, the end of a turn that
+    would take Cards, and the end of a conversation."""
+    here = os.path.dirname(os.path.realpath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import ddl_usage
+    return ddl_usage
+
+
+NEW_BRANCH = {"worktree": "bB", "switch": "cC", "checkout": "bB"}
+BRANCH_KEEPS = _Pattern("BRANCH_KEEPS", r"-[ftq]+|--(?:force|(?:no-)?track|track=\w+|quiet|create-reflog|(?:no-)?recurse-submodules)")
+
+
+def new_branch(verb, rest):
+    """The name of the branch that Git's `verb` with the words `rest` makes, or None: the value of its option that makes one
+    (`-b x`, `-qb x`, `-bx`, `--create=x`), and for `branch` its first name, unless an option asks for something else
+    (`--list`, `-d`)."""
+    if verb == "branch":
+        names = [word for word in rest if not word.startswith("-")]
+        return names[0] if names and all(BRANCH_KEEPS.fullmatch(word) for word in rest if word.startswith("-")) else None
+    for at, word in enumerate(rest):
+        found = re.fullmatch(r"(?:--(?:force-)?create|-[A-Za-z]*?[{}])(?:=?(card/.*))?".format(NEW_BRANCH[verb]), word)
+        if found:
+            return found[1] or (rest[at + 1] if at + 1 < len(rest) else None)
+    return None
+
+
+def card_begun(command, payload):
+    """(card-start, [(Card, project), …]) of a shell command's git calls, and its calls of the gate's `take <n>`, each read
+    from the directory it runs in (built_command from the call's, and Git's `-C`): begins with each Card whose first branch
+    `card/<n>-…` one of them makes (new_branch) in a DDL project that runs as Symphony, none there yet, here or fetched;
+    none otherwise, and for a call whose directory or words cannot be read."""
+    if not isinstance(command, str) or not ("card/" in command and re.search(r"\bgit\b", command)
+                                            or "ddl_gate" in command and re.search(r"\btake\b", command)):
+        return "none", None
+    found = []
+
+    def check(words, places):
+        where, args = next(iter(places or ()), None), words[1:]
+        if gate_call(words):
+            at = next(place for place, word in enumerate(words) if os.path.basename(word) in GATE_FILES)
+            taken = re.fullmatch(r"#?([1-9][0-9]{0,8})", words[at + 2]) if words[at + 1:at + 2] == ["take"] and len(words) > at + 2 else None
+            return bool(taken and where and begun(taken[1], where))
+        index = git_command(args)[0] if os.path.basename(words[0]) == "git" else None
+        if index is None or args[index] not in (*NEW_BRANCH, "branch"):
+            return False
+        for at, word in enumerate(args[:index]):
+            if word == "-C" and where:
+                where = None if re.search(r"[$`]", args[at + 1]) else os.path.join(where, os.path.expanduser(args[at + 1]))
+        if not where:
+            return False
+        card = re.match(r"card/([1-9][0-9]{0,8})-", new_branch(args[index], args[index + 1:]) or "")
+        return bool(card and begun(card[1], where))
+
+    def begun(card, where):
+        project = project_decision(where)
+        if not project["ddl"] or project.get("runs"):
+            return False
+        pattern = "card/{}-*".format(card)
+        refs = git_text(where, "for-each-ref", "--count=1", "--format=%(refname)", "refs/heads/" + pattern,
+                        "refs/remotes/*/" + pattern, optional=True)
+        if refs is not None and not refs.strip():
+            found.append((int(card), project))
+        return False
+
+    check.placed = True
+    built_command(command, reject_call=check, cwds=[call_cwd(payload)])
+    return ("begins", found) if found else ("none", None)
+
+
+# A Card waits to be begun while as many conversations of this computer make one as the pace of the week's usage seats
+# (ddl_usage.py): percent used, how it ends, how many are at work, the Card.
+USAGE_WAITS = (
+    "DDL usage: {}% of the week's usage is used, and {}. {} Card{} being made on this computer, so #{} waits; nothing that "
+    "was begun is held, nor are checks, reviews or a pull request. Go on with what you have begun, else end this turn "
+    "without a question. Send this call again at a later turn: it passes once another Card is finished or the pace lasts")
+USAGE_SPENT = (
+    "DDL usage: {}% of the week's usage is used, and {}. The rest is kept for what was begun, its checks, reviews and pull "
+    "requests, and for what the person asks for here, so #{} waits. Go on with what you have begun, else end this turn "
+    "without a question. Send this call again after the reset")
+USAGE_ENDS = {"early": "at this pace it runs out {} before the reset ({})", "lasts": "at this pace it lasts until the reset ({})"}
+
+
+def free_seat(session=None, **card):
+    """Free the seat of the conversation `session`, or of who makes the Card `card` of `repo` (ddl_usage.leave). It never
+    raises: a seat that stays is free once its conversation was quiet for a while."""
+    try:
+        usage_module().leave(session, **card)
+    except Exception:
+        pass
+
+
+def usage_place(root):
+    """The name under which the seats and waits of ddl_usage.py keep a project's Cards: its Card repository, else its
+    folder's name."""
+    return card_places(root)[0] or os.path.basename(root)
+
+
+def usage_ends(week):
+    """How the week's usage ends at the present pace, in words: how long before the reset it runs out, else the reset."""
+    resets = clock_shown(week["resets"])
+    return USAGE_ENDS["early"].format(clock_span(week["resets"] - week["ends"]), resets) if week.get("ends") else \
+        USAGE_ENDS["lasts"].format(resets)
+
+
+def named_here(path, card, project):
+    """True when a line the person typed in the last DRAFT_HOURS in the Claude conversation recorded at `path` names the
+    Card `card` of `project`, in whatever words: `#14`, `Card 14`, `card/14-work`; another repository's (`owner/app#14`)
+    does not, nor one typed in a DDL project whose Cards are elsewhere (usage_place)."""
+    def elsewhere(cwd):
+        there = project_decision(cwd) if isinstance(cwd, str) and os.path.isdir(cwd) else {}
+        return bool(there.get("ddl")) and usage_place(ledger_root(there)) != usage_place(ledger_root(project))
+    since, names = time.time() - DRAFT_HOURS * 3600, re.compile(
+        r"(?<![A-Za-z0-9_./-])(?:#|card[ /#]*|\u30ab\u30fc\u30c9[ #]*){}(?![0-9])".format(card), re.I)
+    for entry, _ in record_rows("claude", path, {"lines": 0, "parsed": 0}) if path else ():
+        if (iso_seconds(entry.get("timestamp")) or since) < since:
+            return False
+        if not entry.get("isSidechain") and is_human_prompt_claude(entry) \
+                and names.search(queued_text(entry) or claude_text(entry)) and not elsewhere(entry.get("cwd")):
+            return True
+    return False
+
+
+def card_start_guard(command, runtime, payload, note):
+    """The deny for the call of a Claude Code conversation that begins a Card (card_begun) while the week's usage seats
+    no more of them (ddl_usage.may_start); a call it lets pass takes the seat. What the person asked for here is not
+    held: a Card made from what they said in the Turn (`turn … card --new`, no Watch's), or one a line they typed names
+    (named_here). What cannot be read holds nobody. CARD_START_TABLE over what they read."""
+    now = time.time()
+
+    def asked(card, project):
+        if any(event.get("card") == card and event.get("made") is True and not event.get("watch")
+               for event in ledger_rows(ledger_root(project), ('"kind":"card"',)) if event.get("kind") == "card"):
+            return True
+        typed = typed_card(runtime, payload, project, bare=True)
+        return bool(typed) and typed[1] == card or named_here(payload.get("transcript_path"), card, project)
+
+    def seat(facts):
+        try:
+            cards = facts.answer("card-start")
+            card, project = own = next((one for one in cards if not asked(*one)), cards[0])  # of several, one that may wait
+            root = ledger_root(project)
+            said = usage_module().may_start(payload.get("session_id"), card, usage_place(root),
+                                            payload.get("transcript_path"), now, asked(*own), root)
+        except Exception:
+            return "free", None
+        return ("full" if said else "free"), (said, card)
+
+    def refusal(facts):
+        said, card = facts.answer("card-seat")
+        note.update(rule="card-start")
+        if not said["seats"]:
+            return deny(USAGE_SPENT.format(said["percent"], usage_ends(said), card))
+        others = len(said["others"])
+        return deny(USAGE_WAITS.format(said["percent"], usage_ends(said), others,
+                                       " is" if others == 1 else "s are", card))
+    if runtime != "claude" or in_opencode(runtime, payload) or payload.get("hook_event_name") != "PreToolUse" \
+            or not isinstance(payload.get("session_id"), str):
+        return None
+    return table_decision(Facts(runtime, payload, None, note, readers={
+        "card-start": lambda f: card_begun(command, payload), "card-seat": seat}), CARD_START_TABLE,
+        {"nothing": no_answer, "refusal": refusal})
+
+
+CARD_START_TABLE = (
+    ("a-call-that-begins-no-card", {"card-start": "none"}, "none", "nothing"),
+    ("a-card-the-weeks-usage-seats", {"card-seat": "free"}, "none", "nothing"),
+    ("a-card-waits-for-a-seat", {"card-seat": "full"}, "refuses", "refusal"),
+)
+
+
+def usage_news(now, root):
+    """What the clock line of a person's prompt says of the week's usage, once after its level changed (ddl_usage.news),
+    or None: the conversation tells them in a line. A Card of another project than the one at `root` is named with it."""
+    try:
+        said = usage_module().news(now)
+        if not said:
+            return None
+        waits, own = said["waits"], usage_place(root)
+        shown_waits = ", ".join("#{}".format(card) if place == own else "{}#{}".format(place, card) for place, card in waits)
+        return USAGE_NEWS.format(said["percent"], usage_ends(said), "Card {} wait{}, and what was begun goes on".format(
+            shown_waits, "" if len(waits) > 1 else "s") if waits else "no Card waits")
+    except Exception:
+        return None
+
+
+USAGE_NEWS = "tell the person in one line, asking nothing: {}% of the week's usage is used, and {}; {}"
+
+
 def peer_guard(runtime, payload, project, note):
     """For a Run's peers, whatever the call's working directory: a session reads and sends mail only as its own peer,
     and never as the lead from a worker or from a session that is not the lead's; a peer's gate call must be literal
@@ -37140,6 +39034,7 @@ def peer_guard(runtime, payload, project, note):
         "turn-event": lambda f: as_refusal(turn_event_guard(command, runtime, payload, note)),
         "watch-event": lambda f: as_refusal(watch_call_guard(command, runtime, payload, note)),
         "card-tree": lambda f: as_refusal(card_tree_guard(command, runtime, payload, note)),
+        "card-begin": lambda f: as_refusal(card_start_guard(command, runtime, payload, note)),
         "membership": lambda f: peer_membership(runtime, payload),
         "gate-state": lambda f: peer_state_write(runtime, payload, f.answer("membership")[0]),
         "gate-words": lambda f: peer_gate_words(command, f.answer("membership")[0], payload),
@@ -37159,9 +39054,9 @@ def peer_guard(runtime, payload, project, note):
 PEER_UNREADABLE = ("DDL: this session's Run membership cannot be read, so a peer's question, Git write or exit waits. Wait a "
                    "moment and make this call again; if it stays so, look at the Run's `peers.json` (`ls -l .ddl/runs/*/`) "
                    "and say to the principal what keeps it from being read.")
-# peer_guard's table: the Turn's and the Watch's calls and the place of a Card's work tree are their guards' answers
-# (turn_event_guard, watch_call_guard, card_tree_guard); `ddl` is whether the call runs in a DDL project. A session no
-# index names that is no runner's worker meets only the Turn's and the Watch's rules, the place of a Card's work tree
+# peer_guard's table: the Turn's and the Watch's calls, the place of a Card's work tree and the seat of a Card that is
+# begun are their guards' answers (turn_event_guard, watch_call_guard, card_tree_guard, card_start_guard); `ddl` is whether the call runs in a DDL project. A session no
+# index names that is no runner's worker meets only the Turn's and the Watch's rules, the place and the seat of a Card
 # and the mail rules.
 PEER_TABLE = (
     ("only-the-turns-lead-records-the-turn", {"turn-event": "refuses"}, "refuses", "turn-event"),
@@ -37171,6 +39066,7 @@ PEER_TABLE = (
      "refuses", "state-refusal"),
     ("a-member-runs-the-gate-in-literal-words", {"gate-words": "unliteral"}, "refuses", "literal-refusal"),
     ("mail-speaks-as-oneself", {"gate-words": "read", "mail-as": "another/lead"}, "refuses", "mail-refusal"),
+    ("a-card-waits-for-a-seat", {"card-begin": "refuses"}, "refuses", "card-begin"),
     ("outside-a-ddl-project-only-a-member-is-held", {"membership": "none", "ddl": "no"}, "none", "nothing"),
     ("a-call-anyone-may-make", {"call-kind": "other"}, "none", "nothing"),
     ("a-session-that-is-no-member", {"membership": "none", "runner": "no"}, "none", "nothing"),
@@ -37370,8 +39266,14 @@ def handle_post_tool_use(runtime, payload):
     (created_holder_line). A merge GitHub refused is told to this conversation, and a plain line added to another's Card
     to its holder (tell_after_call); a pull request marked ready gets its next step (READIED_NEXT). Main brought into a
     Card branch is counted (note_main_intake). A reviewed Field note's sent line gets the issue gh named (note_after), and
-    an approved deletion of a label is used (label_deleted). A shell put in the background gets WAIT_WAKE. It never
-    decides anything."""
+    an approved deletion of a label is used (label_deleted). A shell put in the background gets WAIT_WAKE. After a question
+    on Claude it only says what holds when that closed with nobody's answer (question_over). It never decides anything."""
+    if question_result(runtime, payload) is not None:
+        try:
+            question_over(runtime, payload)
+        except Exception:
+            pass  # the turn's next call, or its end, finds it in the record
+        return None
     joined = None
     try:
         joined = bind_session(runtime, payload)
@@ -37509,7 +39411,7 @@ def handle_pre_tool_use(runtime, payload):
         return decision
 
     def dropped(facts):
-        note.pop("allowed", None)
+        note["dropped"] = note.pop("allowed", None)
         return noted(facts, None, dropped=True)
     return table_decision(Facts(runtime, payload, None, note, readers={
         "project": lambda f: hook_project(payload),
@@ -37645,6 +39547,37 @@ def asks_in_prose(message):
         re.sub(r"(?s)```.*?(?:```|\Z)", "", message)) is not None
 
 
+# The last words of a turn that ask the principal something give the word to them, and no hold of its end puts another
+# question over it. Read more widely than PROSE_QUESTION, which stands for a choice that is on no record: read as asking,
+# what waits is asked one turn's end later; missed, a question cuts off the talk. A closing courtesy (THEM_COURTESY: "let me
+# know if anything is off", "anything else?") waits for no answer, and words that ask for the approval itself (THEM_APPROVAL,
+# with no question word: "before you approve, what looks wrong?" asks them) are the panel's.
+ASKS_THEM = _Pattern("ASKS_THEM", r"(?i)[?？]|(?:です|ます|でしょう|ません|ました|でした)か(?!\w)|(?:教え|聞かせ|知らせ|選ん|決め)[てで]"
+                     r"(?:くだ|下さ|もらえ|いただけ|いただき|頂け|頂き|ほし|欲し|ね|(?!\w))|\b(?:tell me|let me know)\b")
+THEM_COURTESY = _Pattern("THEM_COURTESY", r"(?i)(?:あれば|あったら|ましたら|でしたら|なければ)[^。．.!！?？\n]*?(?:教え|聞かせ|知らせ|言っ|おっしゃっ)[てで]?"
+                         r"|\b(?:let me know|tell me)\s+(?:if|when|whenever|once)\b|\bif\b[^.!?\n]*?\b(?:let me know|tell me)\b"
+                         r"|(?:他|ほか)に[^。．.!！?？\n]*?(?:あり|ござい)ます(?:でしょう)?か[?？]?|\banything else\b[^.!?\n]*\??")
+THEM_APPROVAL = _Pattern("THEM_APPROVAL", r"(?i)^(?!.*(?:どこ|どの|どれ|なぜ|何(?!か)|\b(?:what|which|where|why|how)\b))"
+                         r".*(?:承認|マージ|取り込|\bapprov|\bmerg)")
+LISTED_LINE = _Pattern("LISTED_LINE", r"\s*(?:[-*+・|]|[(（]?[0-9A-Za-z]{1,2}[.)）:：])\s?")
+
+
+def gives_the_word(message):
+    """True when the message that ends a turn asks the principal something in its last paragraph (ASKS_THEM), code blocks,
+    code spans, addresses, a closing courtesy and a request for the approval itself aside; the ways listed under a question
+    belong to it."""
+    if not isinstance(message, str):
+        return False
+    text, last = re.sub(r"(?s)```.*?(?:```|\Z)", "", message), []
+    for part in reversed([part for part in re.split(r"\n[ \t]*\n", text) if part.strip()]):
+        last.append(part)
+        if not all(map(LISTED_LINE.match, filter(str.strip, part.splitlines()))):
+            break
+    text = THEM_COURTESY.sub(" ", UNREAD.sub(" ", "\n".join(last)))
+    return any(ASKS_THEM.search(said) and not THEM_APPROVAL.search(said)
+               for said in re.findall(r"[^。．.!！?？\n]*[。．.!！?？\n]?", text))
+
+
 def note_prose_question(payload, closed):
     """Keep the file that says a turn ended by asking in prose (asks_in_prose), until the person's next prompt takes it
     (prose_told): a later turn that a worker's notice began, and that asks nothing, leaves it. A report that waits for
@@ -37702,6 +39635,15 @@ def handle_stop(runtime, payload):
     except Exception:
         pass
     told = {}
+    # its end asks nothing over a report that waits itself, nor over its own last words that ask them something
+    waits = closed and report_waits(runtime, payload)
+    try:  # Claude: a question closed with nobody's answer, and the turn would end before the model heard what holds
+        told.update(ran_hold(payload) or {})
+        if "decision" in told:
+            marker_path(payload.get("session_id")).unlink(missing_ok=True)
+            return told
+    except Exception:
+        pass
     try:  # a queued question not asked yet is not named here: it waits in the brief, which the person opens
         withdrawn = withdrawn_told(ledger_root(project))
         if withdrawn:
@@ -37714,12 +39656,15 @@ def handle_stop(runtime, payload):
         pass
     try:  # a pull request this conversation marked ready is pitched before its turn ends; a failure lets it end
         if "decision" not in told:
-            told.update(readied_hold(runtime, payload, project, closed) or {})
+            told.update(readied_hold(runtime, payload, project, waits) or {})
     except Exception:
         pass
     try:  # what waits for the principal is asked when they are here or nothing else is left; a failure lets it end
         if "decision" not in told:
-            told.update(ask_hold(runtime, payload, project, closed) or {})
+            told.update(ask_hold(runtime, payload, project, waits or gives_the_word(
+                payload.get("last_assistant_message"))) or {})
+        if closed and "decision" in told:  # the turn goes on, and its report asked nothing
+            marker_path(payload.get("session_id")).unlink(missing_ok=True)
     except Exception:
         pass
     try:  # Codex: a question asked in this turn stays on screen while it waits, for a while; a failure lets it end
@@ -37746,6 +39691,12 @@ def handle_stop(runtime, payload):
             line = summary_told(runtime, payload, project)
             if line:
                 told["systemMessage"] = "\n".join(filter(None, (line, told.get("systemMessage"))))
+        except Exception:
+            pass
+        try:  # where the person stands on the whole way, last; a question that waits carries it itself
+            line = None if closed else way_told(runtime, payload, project)
+            if line:
+                told["systemMessage"] = "\n".join(filter(None, (told.get("systemMessage"), line)))
         except Exception:
             pass
     return told or None
@@ -37870,19 +39821,19 @@ def asks_to_see(prompt):
     return typed_approval(prompt) is not None or said_of_them(SEES_WAITING, prompt, SEES_LATER)
 
 
-def said_of_them(words, prompt, never=None):
+def said_of_them(words, prompt, *never):
     """True for a short line in which the principal says `words` of themselves, not for one that
     says so of somebody else, whom the clause names last before the words (WHO_LEAVES), quotes the words, or holds
-    `never` in the same sentence."""
+    one of `never` in the same sentence."""
     if not isinstance(prompt, str) or len(prompt) > LEAVING_MOST:
         return False
     for found in words.finditer(prompt):
         before = prompt[:found.start()]
         quoted = before.count("「") > before.count("」") or before.count('"') % 2
         who = [named["me"] for named in WHO_LEAVES.finditer(CLAUSE_END.split(before)[-1])]
-        if not quoted and (not who or who[-1]) and not (never and never.search(
-                SPOKEN_END.split(before)[-1] + found[0] + (
-                    "" if SPOKEN_END.search(found[0][-1:]) else SPOKEN_END.split(prompt[found.end():])[0]))):
+        sentence = SPOKEN_END.split(before)[-1] + found[0] + (
+            "" if SPOKEN_END.search(found[0][-1:]) else SPOKEN_END.split(prompt[found.end():])[0])
+        if not quoted and (not who or who[-1]) and not any(other.search(sentence) for other in never):
             return True
     return False
 
@@ -37966,12 +39917,92 @@ def left_told(line, runtime, opencode):
     return for_host(LEFT_TOLD + (LEFT_SHOWS if first else ""), runtime)
 
 
-def principal_here(runtime, session, root, at=None, leaves=False, clicked=False, asks=True):
+def asks_for_pitches(prompt):
+    """True for a line of the principal's that asks for the pitch mode (PITCH_ASKED), not one that says no to it (PITCH_NOT) or
+    asks it for one Card alone (PITCH_ONE); what they quote from elsewhere (QUOTED_LINES) is none of their words."""
+    own = QUOTED_LINES.sub("", prompt) if isinstance(prompt, str) else prompt
+    return said_of_them(PITCH_ASKED, own, PITCH_ONE, PITCH_NOT)
+
+
+def hands_over(prompt):
+    """True for a line that hands the Card of its conversation over (HANDED), or asks for that one alone as a pitch."""
+    own = QUOTED_LINES.sub("", prompt) if isinstance(prompt, str) else prompt
+    return said_of_them(HANDED, own) or said_of_them(PITCH_ASKED, own, PITCH_NOT) and not asks_for_pitches(own)
+
+
+def mode_after(mode, line, by, at):
+    """The pitch mode (PRESENT_FILE's `pitch` {by, at, asked}, None while it is off) after the `line` the principal typed at
+    `at` (seconds) in the conversation `by` ([host, session]). How long it holds is decided here alone, the lead's guess: it
+    was asked for in words and they go on typing instructions in it, so neither their next line nor a click ends it, only
+    words that say they are back or that end it (BACK, PITCH_ENDS), in any conversation. A line that asks for what waits
+    (asks_to_see) lets the conversation it stands in show it for LEAVING_SHOWS (still_shows)."""
+    if asks_for_pitches(line):
+        return mode or {"by": by, "at": utc_stamp(at)}
+    if mode and (coming_back(line) or said_of_them(PITCH_ENDS, line)):
+        return None
+    return dict(mode, asked={"by": by, "at": utc_stamp(at)}) if mode and asks_to_see(line) else mode
+
+
+def keep_mode(runtime, session, root, line):
+    """Keep the pitch mode as it is after `line` (mode_after). What the line did: `asked`, `over`, `shows`, or None when it
+    changed nothing; nothing is written then. A line that asks for it again counts as `asked`."""
+    now = time.time()
+
+    def after(record):
+        mode = record.get("pitch") if isinstance(record.get("pitch"), dict) else None
+        return mode, mode_after(mode, line, [runtime, session], now)
+    before, mode = after(brief_object(PRESENT_FILE) or {})
+    if before != mode:
+        brief_update(PRESENT_FILE, None, lambda record: dict(
+            {key: value for key, value in record.items() if key != "pitch"},
+            **({"pitch": after(record)[1]} if after(record)[1] else {})), root, runtime, session)
+    return "over" if before and not mode else "asked" if mode and asks_for_pitches(line) else \
+        "shows" if before != mode else None
+
+
+def mode_holds(root, runtime, session):
+    """Since when (seconds) the pitch mode holds for the conversation (runtime, session); None while it is off, where they may
+    look at what waits (still_shows), and where they talk about its pitch: a line of theirs there after a sentence was built
+    on a guess or a pull request pitched there, both since the mode began, brings that Card alone back."""
+    mode = (brief_object(PRESENT_FILE) or {}).get("pitch")
+    since = iso_seconds(mode.get("at")) if isinstance(mode, dict) else None
+    if since is None or still_shows(mode, runtime, session, time.time()):
+        return None
+    kinds, spoke = ("prompt", HANDED_KIND, GUESSED_KIND, "prepared"), False
+    for event in ledger_back(root, tuple('"kind":"{}"'.format(kind) for kind in kinds), since):
+        kind = event.get("kind")
+        if (event.get("host"), event.get("session")) != (runtime, session) or event.get("rule"):
+            continue
+        if kind == HANDED_KIND:
+            return since
+        spoke = spoke or kind == "prompt"
+        if kind == GUESSED_KIND or kind == "prepared" and type(event.get("number")) is int:
+            return None if spoke else since
+    return since
+
+
+def mode_here(project, runtime, session):
+    """True where the pitch mode holds (mode_holds) for a conversation of a project whose Cards can be pitches."""
+    return mode_holds(ledger_root(project), runtime, session) is not None and pitches(project)
+
+
+def mode_line(project, host=None, text=PITCH_LINE):
+    """`text` with the time since when the pitch mode holds on this machine, for a project where a Card can be a pitch
+    (pitches); None while it does not hold."""
+    mode = (brief_object(PRESENT_FILE) or {}).get("pitch")
+    since = iso_seconds(mode.get("at")) if isinstance(mode, dict) else None
+    if since is None or not project.get("ddl") or not pitches(project):
+        return None
+    return for_host(text, host).format("{}-{:02d}-{:02d} {}".format(
+        *clock_wall(since, clock_setting()["zone"])[:3], clock_hour(since)))
+
+
+def principal_here(runtime, session, root, at=None, leaves=False, clicked=False, asks=True, fresh=False):
     """Keep in PRESENT_FILE that the principal typed or `clicked` in the conversation (runtime, session) at `at` (seconds;
     now without one), and, with `leaves`, the line that says there that they leave. A click on what they asked to see
     before they go (still_shows) leaves them leaving. How long they had been away, in seconds,
-    when a new stretch of them begins with it: after AWAY_SECONDS without either or after words that they leave, or 0 when
-    nothing was kept yet; else None, also for a moment kept already. Where nothing that waits is asked (OpenCode: `asks`
+    when a new stretch of them begins with it: after AWAY_SECONDS without either, after words that they leave or with a
+    `fresh` one (the pitch mode ended), or 0 when nothing was kept yet; else None, also for a moment kept already. Where nothing that waits is asked (OpenCode: `asks`
     False), no stretch begins: they are no longer out, and their first line elsewhere begins it."""
     at, away = time.time() if at is None else at, []
 
@@ -37984,9 +40015,10 @@ def principal_here(runtime, session, root, at=None, leaves=False, clicked=False,
         if not asks and not leaves:
             back = left and not stays
             return {key: value for key, value in record.items() if key not in ("left", "since")} if back else None
-        if not stays and (last is None or at - last >= AWAY_SECONDS or not record.get("since") or left):
+        if not stays and (last is None or at - last >= AWAY_SECONDS or not record.get("since") or left or fresh):
             away.append(0 if last is None else at - last)
-            record = {"since": utc_stamp(at), "host": runtime, "session": session}
+            record = dict({"since": utc_stamp(at), "host": runtime, "session": session},
+                          **({"pitch": record["pitch"]} if record.get("pitch") else {}))
         return dict(record, at=utc_stamp(at), **dict(
             {"left": {"by": [runtime, session], "at": utc_stamp(at), "shows": bool(SEES_FIRST.search(leaves))}} if leaves else {},
             **({"clicked": {"by": [runtime, session], "at": utc_stamp(at)}} if clicked else {})))
@@ -38047,14 +40079,6 @@ def unwaited(session):
     return (began > ended or state.get("ahead") is True) and not any(map(still_waits, armed_questions(session)))
 
 
-def others_work(root, runtime, session, now):
-    """True while another live conversation of the project at `root` has work to go on with: its turn runs, or
-    work of its own does, in the background too (unwaited, running_work). A Watch reads and has none."""
-    return any((entry["host"], entry["session"]) != (runtime, session) and entry["kind"] != "Watch"
-               and (unwaited(entry["session"]) or running_work(root, entry["host"], entry["session"])[1])
-               for entry in live_conversations(root, live_rows(root, now), now))
-
-
 def answers_at(now):
     """((host, session), busy) of the conversation the principal chose an answer in less than AWAY_SECONDS ago; busy: its
     turn runs, or a question stands on its screen. (None, False) without one."""
@@ -38078,13 +40102,14 @@ def ask_due(runtime, payload, project, when, but=()):
     a child agent or a run nobody watches (nobody_there), while a question of its own stands, at the end of a turn whose
     conversation has work running (running_work, work_ahead), at a Watch's, which goes on reading, unless they answer
     there (its next wake is then no work that goes on), at any while they answer in another that is busy with it
-    (answers_at), or from words that they leave (LEAVING) until they are back."""
+    (answers_at), once they were nowhere for AWAY_SECONDS, from words that they leave (LEAVING) until they are back, or
+    in the pitch mode (mode_holds)."""
     session, root, now = payload.get("session_id"), ledger_root(project), time.time()
     if payload.get("agent_id") or not isinstance(session, str) or not session or not root or nobody_there(runtime, payload):
         return None
     listed = waiting_decisions(root) if when != "day" else ()
     if when == "stop" and not listed or asks_left() == 0 or any(map(still_waits, armed_questions(session))) \
-            or (brief_object(PRESENT_FILE) or {}).get("left"):
+            or (brief_object(PRESENT_FILE) or {}).get("left") or mode_here(project, runtime, session):
         return None
     first = when != "stop" and opens_day(project, when == "prompt")
     if not listed:
@@ -38098,8 +40123,7 @@ def ask_due(runtime, payload, project, when, but=()):
         if (busy or watch) and not answered_here or work_ahead(ends, clock_state(clock_state_path(session)), now)[1] \
                 or running_work(root, runtime, session)[1]:
             return None
-    why = "back" if when == "prompt" else "here" if now - at < AWAY_SECONDS else \
-        None if others_work(root, runtime, session, now) else "idle"
+    why = "back" if when == "prompt" else "here" if now - at < AWAY_SECONDS else None  # nobody is there to be asked
     if why is None:
         return None
     told = set()  # on a screen in this stretch, or the end of a turn was held for it
@@ -38184,9 +40208,9 @@ def ask_text(found, when, runtime):
 
 def ask_hold(runtime, payload, project, waiting):
     """The hold of a turn's end while the principal is to be asked now (ask_due): {decision: block, reason}, with an
-    `ask-now` ledger line; else None. Never while `waiting` (a report of this turn waits for them), nor for a turn that
-    goes on from a Stop hook already."""
-    if waiting or payload.get("stop_hook_active") is True:
+    `ask-now` ledger line; else None. Never while `waiting` (a report or the last words of this turn ask them), nor for a
+    turn that goes on from a Stop hook already, but where that one had the question prepared (after_readied)."""
+    if waiting or payload.get("stop_hook_active") is True and not after_readied(runtime, payload, project):
         return None
     found = ask_due(runtime, payload, project, "stop")
     if not found:
@@ -38195,12 +40219,31 @@ def ask_hold(runtime, payload, project, waiting):
     return {"decision": "block", "reason": ask_text(found, "stop", runtime)}
 
 
+def after_readied(runtime, payload, project):
+    """True when the hold this turn goes on from is readied_hold's: the newest of the conversation's lines, their own words
+    and ask_hold's among them, is its `pitch-owed`. So it holds for one more end of a turn at most."""
+    root, kinds = ledger_root(project), (PITCH_OWED_KIND, ASK_KIND, "prompt")
+    lines = [event for event in ledger_rows(root, tuple('"kind":"{}"'.format(kind) for kind in kinds))
+             if event.get("kind") in kinds and (event.get("host"), event.get("session")) == (runtime, payload.get("session_id"))
+             ] if root else []
+    return bool(lines) and lines[-1]["kind"] == PITCH_OWED_KIND
+
+
+def seats_left(session):
+    """Whether the week's usage seats another Card of this conversation (ddl_usage.room); True when that cannot be told."""
+    try:
+        return usage_module().room(session)
+    except Exception:
+        return True
+
+
 def cards_left(runtime, payload, project, waiting):
     """The hold of the Turn lead's turn end while Cards are left to take (TURN_LEFT): {decision: block, reason}, or
     None. Only the conversation bound as the lead of a Turn Run whose mandate lasts reads Cards (open_cards, fresh each
     time), in a project whose notebook has a ## Turn, while `waiting` (a report of this turn waits for the human) is
-    false, no question it asked is unanswered, it is not held already and none of its work runs; any other Stop calls
-    no gh. Its Card repository is the Run's, else the contract's Card line."""
+    false, no question it asked is unanswered, the week's usage seats another Card (seats_left), it is not held already
+    and none of its work runs; any other Stop calls no gh. Its Card repository is the Run's, else the contract's Card line. A Card that only holds a recorded draft
+    (only_drafted) is not left to take: it waits for the principal's "build it"."""
     session = payload.get("session_id")
     if waiting or payload.get("stop_hook_active") is True or payload.get("agent_id") \
             or not isinstance(session, str) or not session:
@@ -38215,7 +40258,7 @@ def cards_left(runtime, payload, project, waiting):
                 break
         except (OSError, ValueError):
             continue
-    if turn is None or any(map(still_waits, armed_questions(session))):
+    if turn is None or any(map(still_waits, armed_questions(session))) or runtime == "claude" and not seats_left(session):
         return None
     rows = live_rows(root, now)
     own = [event for event in rows if (event.get("host"), event.get("session")) == (runtime, session)]
@@ -38235,11 +40278,32 @@ def cards_left(runtime, payload, project, waiting):
         taken.update(entry["cards"])
     left = sorted(number for number, names in open_cards(repo) if len(names) == 1 and names[0].casefold() in roles
                   and card_turn(roles[names[0].casefold()]) == "takes" and number not in taken)
+    if left:
+        place = Place(project, project_root(project))
+        drafts_in = github_section(text)[0] or repo
+        left = [card for card in left if not only_drafted(place.root, drafts_in, card, place)]
     if not left:
         return None
     ledger_event(root, runtime, session, TURN_LEFT_KIND, run=turn[0], cards=left)
     return {"decision": "block", "reason": for_host(TURN_LEFT, runtime).format(
         ", ".join("#{}".format(card) for card in left), turn[0])}
+
+
+def only_drafted(here, repo, number, place):
+    """True when the Card `number` only holds a recorded draft, as Git here last saw it, asking GitHub nothing: a branch
+    `card/<number>-<slug>` of it, here or fetched, changes the notebook or its history and nothing else (branch_changes).
+    True also where a branch's changes cannot be told, so that no turn is held for a Card that may wait for the principal;
+    False without such a branch, and for one with nothing on it yet."""
+    pattern = "card/{}-*".format(number)
+    try:
+        refs = (git_text(here, "for-each-ref", "--format=%(refname)", "refs/heads/" + pattern, "refs/remotes/*/" + pattern,
+                         optional=True) or "").split()
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+    branches = unique([ref[ref.index("card/"):] for ref in refs])
+    names = notebook_files(place) if branches else ()
+    changed = [branch_changes(here, repo, branch)[0] for branch in branches if PR_BRANCH.fullmatch(branch)]
+    return None in changed or any(changed) and all(path.casefold() in names for paths in changed for path in paths)
 
 
 def open_cards(repo):
@@ -38347,21 +40411,24 @@ def prompt_note(runtime, payload, project, answered, words=None, opened=None):
     typed after it or into its own field (words_answer), it alone stays asked until the record proves the answer. A
     reply whose words chose no option settles nothing: its question waits on, and the conversation hears so
     (words_nothing). `opened` is the Card whose handover a typed command brings (opening_card); the line keeps its
-    number (`card`), and nothing else of the text."""
-    session, root = payload.get("session_id"), ledger_root(project)
+    number (`card`), the name of a typed DDL command (`typed`: way_work) and the Cards the text names as `#<n>` (`names`:
+    cards_worked), and nothing else of the text."""
+    session, root, text = payload.get("session_id"), ledger_root(project), payload.get("prompt")
+    names = unique(int(one) for one in re.findall(r"(?<![\w&/])#([1-9][0-9]{0,8})(?!\w)", text[:4000]))[:9] or None \
+        if isinstance(text, str) and answered is None else None
     if words or answered is None:
         session_file(session, ON_SCREEN).unlink(missing_ok=True)
     if words:
         arm(session, [entry for entry in armed_questions(session) if entry.get("answered") and entry["id"] != words["id"]]
             + [dict(asked_entry(words["id"], words["request"], words["record"]), toolUseId=words["call"], typed=True)])
-        ledger_event(root, runtime, session, "prompt")
+        ledger_event(root, runtime, session, "prompt", names=names)
         return
     if answered is None:
         # A typed prompt retires the asked questions (a queued Git review stays prepared: review_epoch). `reply`: the
         # answer to a question of Codex's that no report prepared, whose words the conversation's record tells.
         retire_questions(runtime, session)
-        ledger_event(root, runtime, session, "prompt", card=opened, reply=bool(
-            runtime == "codex" and codex_git_reply(payload.get("prompt"))) or None)
+        ledger_event(root, runtime, session, "prompt", card=opened, names=names, typed=prompt_command(runtime, text),
+                     reply=bool(runtime == "codex" and codex_git_reply(payload.get("prompt"))) or None)
         return
     label, reply, labels, _ = answered
     choice = labels.index(reply[2]) if reply[2] in labels else None
@@ -38376,6 +40443,7 @@ def prompt_note(runtime, payload, project, answered, words=None, opened=None):
     armed = armed_questions(session)
     own = next((entry for entry in armed if entry["id"] == label), {})
     choice_counted(root, runtime, session, own, choice, reply[2])
+    keep_chosen(runtime, payload, root, label, choice, reply[2])
     if choice != 0 and (choice is None or not own.get("pr") and choice >= own.get("samples", 0)):
         # Any other reply moved the epoch, as typed text does; words choose nothing, so its mandate has no answer yet.
         retire_questions(runtime, session, None if choice is None else label)
@@ -38440,16 +40508,19 @@ def handle_user_prompt_submit(runtime, payload):
         reply = codex_git_reply(prompt) if runtime == "codex" else None  # the question it holds is none of their words
         line = reply[2] if reply else prompt
         leaves = line if not away and leaving(line) else None
-        far = not away and not leaves and not reply and not opencode and bool((brief_object(PRESENT_FILE) or {}).get("left")) \
-            and from_outside(runtime, payload)
+        out = (brief_object(PRESENT_FILE) or {}).get("left")
+        far = not away and not leaves and not reply and not opencode and bool(out) and not out.get("ran") \
+            and from_outside(runtime, payload)  # any line of theirs ends an absence they never announced
         outside = far and not coming_back(line)
         sees = outside and asks_to_see(line)
         if sees:
             asked_outside(runtime, session, ledger_root(project))
+        mode = None if away or reply else keep_mode(runtime, session, ledger_root(project), prompt)
         back = None if away or outside else principal_here(
-            runtime, session, ledger_root(project), leaves=leaves, clicked=bool(reply), asks=not opencode)
+            runtime, session, ledger_root(project), leaves=leaves, clicked=bool(reply), asks=not opencode, fresh=mode == "over")
+        hands = not away and not reply and not opencode and hands_over(prompt) and pitches(project)
     except Exception:
-        back, leaves, outside, far, sees = None, None, False, False, False
+        back, leaves, outside, far, sees, mode, hands = None, None, False, False, False, None, False
     sign_in = sign_in_told(not away and not far)  # words that they are back open no page either, sent from elsewhere
     try:  # a Card's work goes on in another conversation: asked before this prompt's own line is written
         opened = None if opencode else opening_card(runtime, payload, project)  # there `take` tells the Card
@@ -38497,8 +40568,22 @@ def handle_user_prompt_submit(runtime, payload):
         session_file(payload.get("session_id"), ".git-epoch").write_text(str(time.time()))
     try:
         prompt_note(runtime, payload, project, answered, words, opened)
+        if hands or mode == "asked":  # behind the prompt's own line, which says that they spoke here
+            ledger_event(root, runtime, session, HANDED_KIND)
     except Exception:
         pass
+    try:  # a yes of theirs, with what they were shown before it
+        if not away and not reply and not opencode and says_yes(prompt):
+            path = payload.get("transcript_path")
+            _, text, _, asked = yes_covers(root, runtime, session, path, prompt)
+            keep_agreed(root, runtime, session, prompt, text, id=words["id"] if words else None, question=asked)
+    except Exception:
+        pass  # nor does this step change what else a prompt does: `agreed --words` keeps it then
+    try:  # the principal speaks where a pitch was made: it asks nothing more, and they talk
+        talked = None if away or reply or opencode or words or hands or mode or leaves or says_yes(prompt) or coming_back(prompt) \
+            or asks_to_see(prompt) or not pitches(project) else pitch_talked(runtime, payload, root, prompt)
+    except Exception:
+        talked = None  # nor does this step change what else a prompt does
     if words:  # it is told as the answer only where the record shows it already; else the question waits meanwhile
         observe_first(runtime, payload, root)
         if any(entry.get("typed") for entry in armed_questions(session)):
@@ -38523,7 +40608,13 @@ def handle_user_prompt_submit(runtime, payload):
             ask_text(found, "prompt", runtime) if found else
             left_told(leaves, runtime, opencode) if leaves else for_host(OUTSIDE_TOLD + (OUTSIDE_SHOWS if sees else ""), runtime)
             if outside else
-            None if opencode or waiting or away else opened_text(runtime, payload, project))
+            None if opencode or waiting or away or mode_here(project, runtime, session) else
+            opened_text(runtime, payload, project))
+        told = None if opencode or not (mode or hands) or not pitches(project) else \
+            {"asked": PITCH_TOLD, "over": PITCH_OVER, "shows": for_host(PITCH_SHOWS, runtime)}.get(mode, HANDED_TOLD)
+        still = mode_line(project, runtime, PITCH_STILL) if mode in (None, "shows") and (back or 0) >= AWAY_SECONDS \
+            and not opencode else None  # once for each time they come back to it, never on every line of theirs
+        waits = "\n\n".join(filter(None, (talked, told, still, waits))) or None
     except Exception:
         waits = None  # nor does this step change what else a prompt does
     said = [text for text in (older, left, reask, stays, prose, sign_in, capitals, waits) if text]
@@ -40196,6 +42287,12 @@ def handle_session_start(runtime, payload):
             parts.append(live)
     except Exception:
         pass  # nor does this step change what else a start says
+    try:  # the pitch mode asked for in another conversation holds for this one too
+        mode = None if opencode or nobody_there(runtime, payload) else mode_line(project, runtime)
+        if mode:
+            parts.append(mode)
+    except Exception:
+        pass  # nor does this step change what else a start says
     try:  # in DDL's own source, the DDL this machine runs when main has fixes it does not have yet
         behind = behind_line(ledger_root(project))
         if behind:
@@ -40271,6 +42368,7 @@ def handle_session_end(runtime, payload):
     here, reason = ledger_root(project), payload.get("reason")
     rule = reason if isinstance(reason, str) else None
     gave_up(runtime, payload, project, everyone=True)  # one look for a file, where nothing was refused
+    free_seat(session)
     ledger_event(here, runtime, session, SESSION_END, rule=rule)  # next: the host gives this event little time
     try:
         hand_seam(runtime, session, rule)
@@ -40404,14 +42502,100 @@ def seam_on_for(runtime, payload, directory):
     return model is None or seam_helps(kept, directory, model)
 
 
+# How often in a row a conversation of OpenCode's is summed up with nothing changed in between until it comes back to the
+# person, and what the model then reads: a conversation went on looking things up for half a day, and what it had read was
+# gone with each summary (standstill).
+STILL_ROUNDS = 3
+STILL_TEXT = {
+    "en": "This conversation was summed up {} times in a row, and no file changed in between: more of the same brings the work no "
+          "further. Until the person has answered, every tool but `question` is refused. Next: ask them once with the "
+          "`question` tool, in their language: what you found, what is left, and how to go on (`Go on` / `Only the next small "
+          "part` / `Stop here`).",
+    "ja": "この会話は続けて{}回要約され、そのあいだにファイルが1つも変わっていません。同じことを続けても先へ進みません。返事があるまで、"
+          "`question`のほかの道具は断られます。次にすること: `question`で1回だけ聞きます。分かったこと、残っていること、どう進めるか"
+          "（`続ける`／`次の小さな1つだけ進める`／`ここで止める`）を1つの問いに書きます。"}
+
+
+MARK_SECONDS = 5  # how long folder_mark may ask Git, the repositories inside the folder included
+
+
+def folder_mark(folder, end=None):
+    """A short text that is the same as long as nothing changes in the work tree `folder`: its last commit, and the name, the size
+    and the time of every file that no commit holds as it is, whatever wrote it. Of a repository inside it, which Git shows as
+    one line whatever changes there, its own mark, asked for before `end`; "" where it is none of its own after all, and Git
+    answered for the one around it. None where Git cannot tell all of it in time. No program that a repository's settings name
+    is run (network_git): one that came with an unpacked archive is the work of whoever packed it."""
+    within, end = end is not None, end or time.monotonic() + MARK_SECONDS
+    try:
+        top = git_text(folder, "rev-parse", "--show-toplevel")
+        if within and os.path.realpath(top) != os.path.realpath(folder):
+            return ""
+        # Git would look into a submodule by itself, and run what the settings there name: each is asked on its own below.
+        state = network_git(top, ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all"],
+                            end - time.monotonic())
+        held = network_git(top, ["ls-files", "--stage", "-z"], end - time.monotonic())
+        if state is None or held is None:
+            return None
+        said = [git_text(folder, "rev-parse", "-q", "--verify", "HEAD", optional=True) or "-"]
+        modules = ["   " + entry.partition("\t")[2] for entry in held.split("\0") if entry.startswith("160000 ")]
+        for entry in modules + [entry for entry in state.split("\0") if entry]:
+            path = os.path.join(top, entry[3:])
+            if os.path.isdir(path) and not os.path.islink(path):
+                inside = folder_mark(path, end)
+                if inside is None:
+                    return None
+                said.append("{} {}".format(entry, inside))
+                continue
+            try:
+                status = os.lstat(path)
+                said.append("{} {} {}".format(entry, status.st_size, status.st_mtime_ns))
+            except (OSError, ValueError):
+                said.append(entry)  # a file taken away
+        return hashlib.sha256("\n".join(said).encode("utf-8", "surrogateescape")).hexdigest()[:16]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def standstill(session, mark):
+    """How many summaries in a row, with the one that comes now, found the folder of the conversation `session` as `mark` says
+    (folder_mark), since the person typed or chose last: the plugin keeps each one's mark in the record. One without a mark, where
+    the gate gave none, tells nothing and is passed over."""
+    rounds = 1 if mark else 0
+    for entry in iter_entries_reversed(opencode_record(session), {"lines": 0, "parsed": 0}) if mark else ():
+        if is_human_prompt_claude(entry):
+            break
+        if entry.get("isCompactSummary"):
+            earlier = (entry.get("kept") or {}).get("mark")
+            if earlier and earlier != mark:
+                break
+            rounds += bool(earlier)
+    return rounds
+
+
 def handle_pre_compact(runtime, payload):
     """Claude Code is about to replace the conversation by a summary: the text that tells it what the summary keeps
     (SEAM_KEEPS), with one `pre-compact` ledger line that says it was given (`trigger`: auto or manual, as the host
     names it). None, and no line, for a child agent, outside a DDL project, where the project's settings do not hold
-    DDL's value for the conversation's model (seam_on_for), and on Codex, which takes no such text."""
+    DDL's value for the conversation's model (seam_on_for), and on Codex, which takes no such text.
+
+    OpenCode sums up by itself, and its plugin carries over what a summary loses: it gets {mark (folder_mark's of the
+    folder it works in, for the record)}, and, once nothing changed there over STILL_ROUNDS summaries (standstill), what
+    its model is told, with a `standstill` ledger line."""
     if runtime != "claude" or payload.get("agent_id"):
         return None
     project = session_project(payload)
+    if in_opencode(runtime, payload):
+        session, mark = payload.get("session_id"), folder_mark(project["cwd"]) if project["ddl"] else None
+        rounds, root = standstill(session, mark), ledger_root(project)
+        if rounds < STILL_ROUNDS:
+            return {"mark": mark}
+        ledger_event(root, runtime, session, "standstill", rounds=rounds)
+        # `/realize #7` is in no language: then the Card's, which `take` kept in its line, and then the project's.
+        held = [row.get("language") for row in ledger_rows(root, ('"kind":"owner"', json.dumps(session)))
+                if (row.get("kind"), row.get("host"), row.get("session")) == ("owner", runtime, session)][-1:]
+        language = typed_language(root, session) or (held[0] if held and held[0] in STILL_TEXT else note_language(root))
+        said = STILL_TEXT[language].format(rounds)
+        return {"mark": mark, "hookSpecificOutput": {"hookEventName": "PreCompact", "additionalContext": said}}
     if not project["ddl"] or not seam_on_for(runtime, payload, project["cwd"]):
         return None
     trigger = payload.get("trigger")
@@ -40814,6 +42998,344 @@ def summary_told(runtime, payload, project):
     return text["head"].format(text["join"].join(parts))
 
 
+# --- where the person stands on the whole way ---------------------------------------------------------------------------
+# One line for the person: the whole way from the sentences of an experience to its approval, the step they are at, what is
+# to be decided there and what an answer brings (tools/fixtures/rulings/the-way-in-one-line.md). The step is read from what
+# the gates and the Run recorded, never from the assistant's words, and in doubt there is none: a wrong place is worse than
+# no line. The end of a turn says it (way_told); a prepared question carries it as a line of its own (way_asked).
+# `<state dir>/<session>.way`: {step, at, line} of the line last said there, the `end` of its last turn, the `run` it led
+# last and the one that reached `use` (way_told).
+WAY = ".way"
+WAY_STEPS = ("sentences", "outlook", "plan", "build", "use", "close", "approval")
+WAY_BYTES = 4 * 1024 * 1024  # the end of the ledger that is read for it: about two days of a busy project
+WAY_KINDS = frozenset((b"prompt", b"agreed", b"asked", b"answered", b"run-join", b"commit", b"queued", b"owner", b"let-go",
+                       b"readied", b"prepared", b"pr-answered", b"closed", b"merge-refused"))
+WAY_SHARED = frozenset((b"prepared", b"pr-answered", b"closed", b"run-join"))  # read whoever wrote them, or named none
+# And of the many `allowed` and `passed` lines, those of a merge: Codex's own first look at the call leaves the second.
+WAY_MERGE = {b"allowed": b'"allow":"merge"', b"passed": b'"op":"gh pr merge"'}
+# Each step's name, what is to be decided there and what an answer brings; `plan-asked` after `/realize`, `done` after the
+# merge and `pitched` where the Card goes on without an answer (way_pitched).
+WAY_TEXT = {
+    "en": {
+        "head": "Now: ", "back": "Now, {} later: ", "next": " ▸ ", "here": "【{}】", "part": " ｜ ", "done": "done",
+        "names": ("sentences", "outlook", "plan", "build", "use & correct", "close", "approval"),
+        "sentences": ("To decide: what you want to experience", "\"Looks good\" brings: the next step, with these sentences kept"),
+        "outlook": ("To decide: what comes first and what next", "\"Looks good\" brings: this order kept, then the plan"),
+        "plan": ("To decide: whether to start building", "\"Build it\" brings: a plan to agree to"),
+        "plan-asked": ("To decide: how it is built, once the plan is here", "\"Looks good\" to it brings: the building starts"),
+        "build": ("To decide: nothing now", "A remark brings: it goes into the work"),
+        "use": ("To decide: does it feel right in use?", "\"Looks good\" brings: the final checks"),
+        "close": ("To decide: nothing now", "After the final checks: you are asked to approve"),
+        "approval": ("To decide: does this change go in?", "\"Approve\" brings: it goes in, and this work is done"),
+        "pitched": ("To decide: nothing now", "It is built as a guess, and you decide once it is there"),
+        "left": ("Nothing remains", "One more piece of work waits", "{} more pieces of work wait"),
+        "then": ("Say what you want next in your own words, and it starts",
+                 "Say \"go on with the next one\", or what you want instead")},
+    "ja": {
+        "head": "いま: ", "back": "いま（{}ぶり）: ", "next": " ▸ ", "here": "【{}】", "part": " ｜ ", "done": "完了",
+        "names": ("体験の文", "段取り", "計画", "作る", "使って直す", "閉じる", "承認"),
+        "sentences": ("決めること: どんな体験にしたいか", "「いいね」と言うと: この文を残して次へ進む"),
+        "outlook": ("決めること: 何から順に作るか", "「いいね」と言うと: この順番を残して計画へ進める"),
+        "plan": ("決めること: 作り始めるか", "「作って」と言うと: 作り方の計画が届く"),
+        "plan-asked": ("決めること: 届く計画の作り方でよいか", "計画に「いいね」と答えると: 作り始める"),
+        "build": ("決めること: いまは無い", "気づいたことを言うと: 作りながら取り入れる"),
+        "use": ("決めること: 使ってみて、しっくりくるか", "「いいね」と言うと: 仕上げの確認に入る"),
+        "close": ("決めること: いまは無い", "仕上げの確認が終わると: 承認するかを聞く"),
+        "approval": ("決めること: この変更を取り入れるか", "「承認する」と答えると: 取り入れて完了する"),
+        "pitched": ("決めること: いまは無い", "見込みで先に作り、できあがったら見て決められる"),
+        "left": ("残りは無い", "待っている仕事があと1件ある", "待っている仕事があと{}件ある"),
+        "then": ("次にほしいものを、そのまま言葉で言えば始まる", "「続きをやって」か、ほかにほしいものを言えば始まる")}}
+# What a message quotes, which may be in another language than its own.
+WAY_QUOTED = _Pattern("WAY_QUOTED", r"(?s)```.*?```|`[^`\n]*`|「[^」]*」|『[^』]*』|\"[^\"\n]*\"|“[^”]*”")
+
+
+def way_names(step, text, head):
+    """`head` and the names of the whole way in the words `text` (WAY_TEXT), `step` marked."""
+    return head + text["next"].join(
+        [text["here"].format(name) if key == step else name for key, name in zip(WAY_STEPS, text["names"])]
+        + [text["here"].format(text["done"])] * (step == "done"))
+
+
+def way_line(step, language, left=0, back=None):
+    """The line for `step` (way_step) in `language` (`ja` or `en`): the way with that step marked, what is to be decided
+    and what an answer brings; for `done` what remains, `left` pieces of work, and what the person can say next. `back`:
+    the seconds they were away, where it is said again for that."""
+    text = WAY_TEXT[language]
+    parts = (text["left"][min(left, 2)].format(left), text["then"][left > 0]) if step == "done" else \
+        text["pitched" if step.endswith("-pitched") else step]
+    head = text["head"] if back is None else text["back"].format(clock_span(back, language))
+    return text["part"].join((way_names(step.partition("-")[0], text, head), *parts))
+
+
+def way_pitched(runtime, payload, project):
+    """Whether the Card of the conversation goes on as a pitch (card_state)."""
+    return card_state(runtime, payload, project)[0] == "pitch"
+
+
+def way_rows(root, runtime, session):
+    """[(whether the line is this conversation's own, the event)] of the ledger lines that tell where the conversation
+    stands (WAY_KINDS, and a merge the gate allowed), first to last, from the last WAY_BYTES of the ledger: its own, a
+    child agent's aside, and those of WAY_SHARED of everyone."""
+    try:
+        with open(os.path.join(root, LEDGER, "events.jsonl"), "rb") as fh:
+            size = fh.seek(0, os.SEEK_END)
+            fh.seek(max(0, size - WAY_BYTES))
+            lines = fh.read().split(b"\n")
+    except OSError:
+        return []
+    rows, own, word = [], json.dumps(session).encode("ascii"), b'"kind":"'
+    for line in lines[1:] if size > WAY_BYTES else lines:  # the first one may be the rest of a line
+        at = line.find(word) + len(word)
+        kind = line[at:line.find(b'"', at)]
+        shared = kind in WAY_SHARED
+        if not shared and (own not in line
+                           or kind not in WAY_KINDS and (kind not in WAY_MERGE or WAY_MERGE[kind] not in line)):
+            continue
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue  # a torn line
+        if not isinstance(event, dict) or event.get("v") != EVENT_VERSION:
+            continue
+        mine = (event.get("host"), event.get("session")) == (runtime, session) and not event.get("agent")
+        if mine or shared:
+            rows.append((mine, event))
+    return rows
+
+
+def way_work(rows, project, runs=()):
+    """The latest work the ledger's `rows` (way_rows) tell of this conversation, which leads or led the `runs`, {} where they tell of none: `kind` (Draft,
+    Stage, Turn or Watch: what was typed, else what was asked), `step` as far as no Run and no pull request tells it, `at`
+    (its latest line, in seconds), `yes` (the principal agreed to the sentences), `more` (a typed line of theirs came after
+    that yes), and the `pull` request it marked ready
+    or pitched, with its `answer` and whether it is `merged`; beside them `cards`, the Cards it made or holds
+    that are not closed, `asked` (step, moment) of its latest question that carried the way, and `person`, the moment the
+    person last typed or answered here."""
+    work, prepared, cards, asked, person = {}, {}, set(), None, None
+    for mine, event in rows:
+        kind, ident, moment = event.get("kind"), event.get("id"), iso_seconds(event.get("ts")) or 0
+        pull = work.get("pull")
+        if kind == "prepared":
+            prepared[ident] = event
+            if pull and event.get("number") == pull:
+                work.update(answer=None, merged=False)
+        elif kind == "closed":
+            cards.discard(event.get("card"))
+        elif kind == "pr-answered":
+            if pull and prepared.get(ident, {}).get("number") == pull:
+                work.update(answer=event.get("action"), merged=False)
+        elif kind == "run-join":  # its line names no conversation
+            if event.get("run") in runs and event.get("lead") is True:
+                work = {"kind": "Turn" if work.get("kind") == "Turn" else "Stage", "step": None, "at": moment}
+        elif not mine:
+            continue
+        elif kind in ("allowed", "passed"):
+            if work.get("answer") == "merge" and (kind == "passed" or prepared.get(ident, {}).get("number") == pull):
+                work["merged"] = True
+        elif kind == "merge-refused":
+            if event.get("number") == pull:
+                work["merged"] = False
+        elif kind == "let-go":
+            cards.discard(event.get("card"))
+        elif kind == "answered":
+            person = person if event.get("timeout") else moment
+        elif kind == "prompt" and not event.get("rule"):
+            person, name = moment, event.get("typed")
+            if work.get("yes"):
+                work["more"] = True
+            if name == "realize":
+                work = {"kind": "Stage", "step": "plan-asked", "at": moment}
+            elif name and typed_kind((name, ""), project):
+                begun = typed_kind((name, ""), project)
+                work = {"kind": begun, "step": "sentences" if begun == "Draft" else None, "at": moment}
+        elif kind == "readied":
+            if work:
+                work.update(pull=event.get("number"), answer=None, merged=False, at=moment)
+        elif kind == "asked":
+            step, number = prepared.get(ident, {}).get("way"), prepared.get(ident, {}).get("number")
+            if step not in WAY_STEPS:
+                continue
+            asked = (step, moment)
+            if step == "approval":
+                if work and number and number != pull:
+                    work.update(pull=number, answer=None, merged=False, at=moment)
+            elif step in ("sentences", "outlook", "plan"):
+                if not work or work.get("merged"):
+                    work = {"kind": "Stage" if step == "plan" else "Draft"}
+                work.update(step="plan-asked" if step == "plan" else step, at=moment)
+        elif kind == AGREED:
+            question = event.get("question")
+            if question == "draft":
+                work = work if work and not work.get("merged") else {"kind": "Draft"}
+                work.update(step="plan", yes=True, more=False, at=moment)
+            elif question in ("plan", "card") and work:
+                work.update(step=None, at=moment)  # its Run is not there yet
+            elif not question and work.get("kind") == "Draft" and work.get("step") in ("sentences", "outlook"):
+                work.update(step=None, yes=True, more=False, at=moment)  # to what of it, only the Card tells
+        elif kind == "commit" and PR_BRANCH.fullmatch(str(event.get("branch"))) or kind in ("queued", "owner"):
+            if kind != "commit":
+                cards.add(event.get("card"))
+            if kind != "owner" and work.get("kind") == "Draft" and work.get("yes") and not work.get("step"):
+                work.update(step="plan", at=moment)
+    return dict(work, cards=cards, asked=asked, person=person) if work else {}
+
+
+def way_run(root, runtime, payload):
+    """The record of the open Run this conversation leads, {} when it is in none, and None where no line may be said: a
+    member that does not lead, a Turn, another project's Run, or a record that cannot be read."""
+    members = session_members(payload)
+    if not members:
+        return {}
+    if len(members) != 1 or not members[0]["root"] or os.path.realpath(members[0]["root"]) != os.path.realpath(root):
+        return None
+    try:
+        with open(run_paths(root, members[0]["run"])[1], encoding="utf-8") as fh:
+            data = json.load(fh)
+        if not bound_lead(read_peers(root, members[0]["run"]), runtime, payload.get("session_id")):
+            return None
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and isinstance(data.get("items"), list) \
+        and not isinstance(data.get("turn"), dict) else None
+
+
+def way_items(data):
+    """([the items of the Run `data` still to be built], how many are built, whether its closing item began)."""
+    items = [item for item in data.get("items") or () if isinstance(item, dict)]
+    built = [item for item in items if item.get("kind") != "close"]
+    return ([item for item in built if item.get("status") not in ("done", "dropped")],
+            sum(item.get("status") == "done" for item in built),
+            any(item.get("status") in ("running", "done") for item in items if item.get("kind") == "close"))
+
+
+def way_step(work, data, state):
+    """(step, how many pieces of work wait) from the `work` of the conversation (way_work), the Run `data` it leads (way_run)
+    and the `use` it reached before (`state`): one of WAY_STEPS, `plan-asked` once a plan is on its way, or `done` after
+    the merge; None where nothing tells it for certain. A Run is at `build` while something of it is left to build, at `use`
+    once all of it is there, also while a correction follows, and at `close` once its closing item began."""
+    if not work and not data or work.get("kind") in ("Turn", "Watch") \
+            or data and work.get("kind") == "Draft":  # something new is talked over while the Run goes on
+        return None
+    left, built, closing = way_items(data)
+    if work.get("merged"):
+        waits = work["cards"] | {item["card"] for item in left if type(item.get("card")) is int}
+        return "done", max(len(waits), bool(left))
+    if work.get("pull"):
+        answer = work.get("answer")
+        return ("approval", 0) if answer is None else ("use", 0) if answer == "fix" or left and answer == "decline" else None
+    if data:
+        if left:
+            return ("use" if state.get("use") == data["id"] else "build"), 0
+        return ("close" if closing else "use", 0) if built else None
+    if not work.get("step") or time.time() - work["at"] > DRAFT_HOURS * 3600:
+        return None
+    return work["step"], 0
+
+
+def way_state(session):
+    """What `<session>.way` keeps of the line last said there; {} when it is missing or unreadable."""
+    try:
+        state = json.loads(session_file(session, WAY).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
+def way_language(root, payload, data):
+    """`ja` or `en`: the language of the Run `data`, else of the conversation's last message without what it quotes, else
+    the project's (note_language)."""
+    if isinstance(data.get("language"), str):
+        return "ja" if is_japanese(data["language"]) else "en"
+    said = payload.get("last_assistant_message")
+    if isinstance(said, str) and said.strip():
+        return "ja" if JAPANESE_TEXT.search(WAY_QUOTED.sub("", said)) else "en"
+    return note_language(root)
+
+
+def way_told(runtime, payload, project):
+    """The line of where the person stands (way_line), at the end of a turn that gives the conversation back to them; else
+    None. It is said when the step is another than the one last said here, by this line or by a question that carried it,
+    and again, with how long they were away, when they are back after AWAY_SECONDS or more; never the line last said, and
+    after a merge once. None for a worker, a Turn, a Watch, Aria, OpenCode, a run nobody watches, an ordinary conversation,
+    and while the conversation goes on by itself (work_ahead)."""
+    session, root = payload.get("session_id"), ledger_root(project)
+    if payload.get("agent_id") or not isinstance(session, str) or not session or not root \
+            or project.get("runs") == "aria" or in_opencode(runtime, payload) \
+            or clock_state(clock_state_path(session)).get("ahead"):
+        return None
+    data, state = way_run(root, runtime, payload), way_state(session)
+    if data is None:
+        return None
+    work = way_work(way_rows(root, runtime, session), project, {data.get("id"), state.get("run")} - {None})
+    found = way_step(work, data, state)
+    if not found or nobody_there(runtime, payload):
+        return None
+    (step, left), now = found, time.time()
+    if step != "done" and way_pitched(runtime, payload, project):
+        step += "-pitched"
+    said, at, end = state.get("step"), state.get("at") or 0, max(state.get("end") or 0, state.get("at") or 0)
+    if work.get("asked") and work["asked"][1] > at:  # the question carried it
+        said, end = work["asked"][0], max(end, work["asked"][1])
+    kept, line, back = dict(state, end=now), None, None
+    if said:
+        same = said.partition("-")[0] == step.partition("-")[0] and said.endswith("-pitched") == step.endswith("-pitched")
+        back = (work.get("person") or 0) - end if same else None
+    if back is None or back >= AWAY_SECONDS and step != "done":
+        line = way_line(step, way_language(root, payload, data), left, back)
+        line = None if line == state.get("line") else line
+    if line:
+        kept.update(step=step, at=now, line=line)
+    if data:
+        kept.update(run=data["id"], **({"use": data["id"]} if step == "use" else {}))
+    write_whole(str(session_file(session, WAY)), json.dumps(kept))
+    return line
+
+
+def way_asked(runtime, record):
+    """{step, line} of the way for the question of the prepared `record`, which shows the line after its first five
+    (report_question); None for a question that is no step of it, one about another project's pull request or Card, and where
+    the conversation that prepares it is not known or gets no line (way_told). A pull request's stands at `approval`, a
+    plan's and a proposal's at `plan`, the sentences' at `sentences`, or at `outlook` where it follows a yes to them in the
+    same work with no typed line of theirs between, which may change a sentence, and a sample's where the work stands."""
+    session, kind, mark = preparing_conversation(runtime).get("session"), asked_kind(record), pitch_mark(record) or {}
+    if not session or kind not in (*AGREED_ASKED, "sample") or mark.get("project") \
+            or kind == "plan" and record.get("kind") != "plan":  # a mandate for something else
+        return None
+    payload = {"session_id": session, "cwd": os.getcwd()}
+    project = project_decision(payload["cwd"])
+    root = ledger_root(project) if project["ddl"] else None
+    if not root or project.get("runs") == "aria" or in_opencode(runtime, payload) \
+            or runtime == "claude" and nobody_there(runtime, payload):
+        return None
+    data, state = way_run(root, runtime, payload), way_state(session)
+    if data is None or data and kind == "draft":  # new words inside a Run
+        return None
+    work = way_work(way_rows(root, runtime, session), project, {data.get("id"), state.get("run")} - {None})
+    if work.get("kind") in ("Turn", "Watch"):
+        return None
+    if kind == "pr":
+        step = "approval"
+    elif kind == "draft":
+        step = "outlook" if work.get("yes") and not work.get("more") and not work.get("merged") else "sentences"
+    elif kind == "sample" or data:  # a mandate asked again inside a Run
+        step = (way_step(work, data, state) or ("",))[0].partition("-")[0]
+    else:
+        step = "plan"
+    if step not in WAY_STEPS:
+        return None
+    text = WAY_TEXT["ja" if is_japanese(record["language"]) else "en"]
+    return {"step": step, "line": way_names(step, text, text["head"])}
+
+
+def way_carried(ident):
+    """The step the question of the prepared report `ident` (`R-…`) carries (way_asked), for its `prepared` ledger line, or
+    None."""
+    try:
+        return load_report(ident[2:]).get("way", {}).get("step")
+    except Exception:
+        return None
+
+
 def record_names(path, session):
     """What the first line of a record says of `session`: True when it is that session's own (Codex's `session_meta`
     whose `id` is the session), False when it is another's (a `session_meta` with another `id`: a child's fork names
@@ -41042,6 +43564,7 @@ def hook_answer(event, runtime, payload, deadline=None):
     global _deadline, _git_shared, _reader
     _reader = runtime  # whose conversation reads what this event says (reading_host)
     due = note_due(event)
+    _pitch_mandates.clear()
     _run_first.clear()  # only what this event's recording of an approval gives (run_first)
     _start_room.clear()
     _decided.clear()
@@ -41399,15 +43922,16 @@ def run_module():
 # that is ending, the Stop answers block with QUESTION_WAIT (question_hold): the model sleeps (SLEEP_SECONDS, or the
 # time left when that is less, SLEEP_LEAST at the least; the answer arrives in the same turn and ends the sleep at
 # once), ends its reply without text, and the Stop comes again.
-# Each block leaves a HELD_KIND ledger line {id}. HOLD_MINUTES after the question's `asked` line, or after HOLD_CYCLES
-# blocks (a model that does not sleep cannot loop), the turn ends: a CLOSED_KIND line {id} and, once, QUESTION_CLOSED
-# for the person. The question stays among the asked ones, so the person's next prompt that is not its answer hears
-# that it closed and is offered it again (reask_context). A turn that `codex exec` started and a child agent's are
-# never held, and nothing here runs for Claude.
-HOLD_MINUTES = 30  # how long an unanswered question stays on screen in Codex
+# Each block leaves a HELD_KIND ledger line {id}. Once the machine's time (question_minutes) has passed since the question's
+# `asked` line it closes with nobody's answer: a CLOSED_KIND line {id}, and the turn goes on with what holds then
+# (ran_out). After HOLD_CYCLES blocks before that (a model that does not sleep cannot loop), and in Sonata, the turn ends
+# instead, with QUESTION_CLOSED once for the person: that question stays among the asked ones, so the person's next prompt
+# that is not its answer hears that it closed and is offered it again (reask_context). A turn that `codex exec` started and
+# a child agent's are never held, and nothing here runs for Claude.
+HOLD_MINUTES = 30  # how long an unanswered question stays on screen in Codex where the machine's time was not chosen
 SLEEP_SECONDS = 300  # one wait of a held turn, at most
 SLEEP_LEAST = 5  # one wait of a held turn, at least: the Stop that follows it closes a question whose time is up
-HOLD_CYCLES = HOLD_MINUTES * 60 // SLEEP_SECONDS + 2
+HOLD_CYCLES = 2  # the blocks a held turn may take beyond one for each SLEEP_SECONDS of its time
 HELD_KIND, CLOSED_KIND = "question-held", "question-closed"
 QUESTION_WAIT = ("A question you asked is still waiting for the principal's answer. Call your sleep tool once for {} "
                  "seconds (it ends early when the answer comes), then end your reply without writing anything.")
@@ -41477,11 +44001,12 @@ def question_lines(root, session):
 def question_hold(runtime, payload, project):
     """The answer to a Codex conversation's Stop while a question it asked waits (the comment above). A question waits
     while it is one of the session's asked ones (armed_questions) without an answer, was asked in the turn that is
-    ending (live_questions) and has no CLOSED_KIND line since its newest `asked` line. Of those, one asked less than
-    HOLD_MINUTES ago and held fewer than HOLD_CYCLES times since gives {decision: block, reason: QUESTION_WAIT} with a
-    HELD_KIND line, the wait it asks for SLEEP_SECONDS or the time left of the first of them to close when that is
-    less (SLEEP_LEAST at the least), so that the Stop after it comes when that one's time is up; each other gives
-    QUESTION_CLOSED in one systemMessage with a CLOSED_KIND line; None when nothing waits. A question without an
+    ending (live_questions) and has no CLOSED_KIND line since its newest `asked` line. Of those, one whose time is not up
+    (question_minutes) and that was not held too often since (HOLD_CYCLES) gives {decision: block, reason: QUESTION_WAIT}
+    with a HELD_KIND line, the wait it asks for SLEEP_SECONDS or the time left of the first of them to close when that is
+    less (SLEEP_LEAST at the least), so that the Stop after it comes when that one's time is up. Each other gets a
+    CLOSED_KIND line: one whose time is up goes on in the same turn, {decision: block, reason: what ran_out says}, and one
+    held too often, or of Sonata's, gives QUESTION_CLOSED in one systemMessage. None when nothing waits. A question without an
     `asked` line is never held. Nothing for Claude, nor for a child agent's Stop or one of a turn that `codex exec`
     started (codex_prompt_rule)."""
     session = payload.get("session_id")
@@ -41492,27 +44017,34 @@ def question_hold(runtime, payload, project):
     if not root or codex_prompt_rule(payload):
         return None
     live = live_questions(payload.get("transcript_path")) if isinstance(payload.get("transcript_path"), str) else ()
-    lines, now, hold, closed, left = question_lines(root, session), time.time(), None, [], SLEEP_SECONDS
+    lines, now, hold, closed, left = question_lines(root, session), time.time(), None, {}, SLEEP_SECONDS
+    minutes, decides = question_minutes(), project.get("runs") in DECISION_RUNS
     for ident in waiting:
         asked, since = lines.get(ident, (None, []))
         if asked is None or ident not in live or any(event.get("kind") == CLOSED_KIND for event in since):
             continue
         at = iso_seconds(asked.get("ts"))
-        if at is not None and now - at < HOLD_MINUTES * 60 \
-                and sum(event.get("kind") == HELD_KIND for event in since) < HOLD_CYCLES:
+        over = at is None or minutes is not None and now - at >= minutes * 60
+        most = HOLD_CYCLES + int((now - at if minutes is None else minutes * 60) // SLEEP_SECONDS) if not over else 0
+        if not over and sum(event.get("kind") == HELD_KIND for event in since) < most:
             hold = hold or ident
-            left = min(left, HOLD_MINUTES * 60 - (now - at))
+            left = min(left, SLEEP_SECONDS if minutes is None else minutes * 60 - (now - at))
         else:
-            closed.append(ident)
-    told = {}
-    for ident in closed:
+            closed[ident] = over and not decides
+    told, says = {}, []
+    for ident, ran in closed.items():
         ledger_event(root, runtime, session, CLOSED_KIND, id=ident)
-    if closed:
-        told["systemMessage"] = " ".join(QUESTION_CLOSED.format(asked_title(ident)[0]) for ident in closed)
+        if ran:
+            says.append(ran_out(runtime, payload, root, ident))
+    stands = [QUESTION_CLOSED.format(asked_title(ident)[0]) for ident, ran in closed.items() if not ran]
+    if stands:
+        told["systemMessage"] = " ".join(stands)
     if hold:
         ledger_event(root, runtime, session, HELD_KIND, id=hold)
         seconds = max(SLEEP_LEAST, -int(-left // 1))  # the time left in whole seconds, rounded up
-        told.update(decision="block", reason=QUESTION_WAIT.format(seconds))
+        says.append(QUESTION_WAIT.format(seconds))
+    if says:
+        told.update(decision="block", reason="\n\n".join(says))
     return told or None
 
 
@@ -41520,16 +44052,17 @@ def reask_context(project, session, prompt):
     """REASK for the person's prompt in a Codex conversation, before its asked questions are retired, when the time of a
     question it asked was up without an answer (question_hold). Such a question is one of the session's asked ones
     without an answer, not queued (the queue names it again), with a CLOSED_KIND line since its newest `asked` line
-    (question_lines); one still on the screen waits on (words_nothing). None for the reply envelope of a question, and
-    when none closed so."""
+    (question_lines); one still on the screen waits on (words_nothing), and one whose time was up stays closed: the
+    conversation heard then what holds (ran_out). None for the reply envelope of a question, and when none closed so."""
     if isinstance(prompt, str) and prompt.lstrip().startswith("<send_user_message_question_reply>"):
         return None
     waiting = [entry["id"] for entry in armed_questions(session)
                if still_waits(entry) and not entry.get("queued")]
     root = ledger_root(project) if waiting else None
     lines = question_lines(root, session) if root else {}
-    closed = [ident for ident in waiting if any(event.get("kind") == CLOSED_KIND
-                                                for event in lines.get(ident, (None, []))[1])]
+    ran = {event.get("id") for event in ledger_rows(root, ('"kind":"' + RAN_KIND + '"',))} if root else ()
+    closed = [ident for ident in waiting if ident not in ran and any(
+        event.get("kind") == CLOSED_KIND for event in lines.get(ident, (None, []))[1])]
     if not closed:
         return None
     named = [asked_title(ident) for ident in closed]
@@ -41747,7 +44280,7 @@ SONATA_USAGE = {"show": "usage: ddl_gate.py show -m <message> [-m <paragraph>…
                 "record": "usage: ddl_gate.py record G-<review ID>",
                 "words": "usage: ddl_gate.py words [--title <one line>]",
                 "take": "usage: ddl_gate.py take <Card number>, or in OpenCode ddl_gate.py take new <title> or ddl_gate.py take "
-                        "<Card number> [agreed|build]"}
+                        "<Card number> [agreed|build|report <file>…]"}
 SONATA_TEXT = {
     "en": {"none": "This call is for a conversation of Claude, Codex or OpenCode, and none is named here; nothing was "
                    "done. Run it from the conversation itself.",
@@ -42449,6 +44982,15 @@ def named_a_key(value):
     return not (KEY_SAMPLE.search(value) or READS_AS_WORDS.fullmatch(value) or not re.search(r"[A-Za-z]", value))
 
 
+def first_key(words):
+    """Where the first key begins that without_keys would leave out of `words`, and the name that alone tells it for one
+    (NAMED_KEY), "" for a key of a known form; None without one."""
+    found = [(key.start(), "") for key in PRIVATE_KEY.finditer(words)]
+    found += [(key.start(), "") for key in KEY_SHAPE.finditer(words) if not KEY_SAMPLE.search(key[0])]
+    found += [(key.end(1), key[1].strip(" \t\r\n\\\"'`「|>+-:=：＝")) for key in NAMED_KEY.finditer(words) if named_a_key(key[2])]
+    return min(found, default=None)
+
+
 # A message that is a command and nothing else, or with a Card's number or a way to work after it, says nothing of the
 # experience, and who typed it may not be the principal: the history does without it.
 WORDS_BARE = _Pattern("WORDS_BARE", r"\s*[/$](?:ddl|draft|realize)(?:\s+(?:#?[1-9][0-9]{0,8}|(?i:aria|sonata|symphony)))?\s*")
@@ -42544,6 +45086,8 @@ OPENCODE_NEXT = {
                    "look for a hole; when you changed no code, run them now.\n"
                    "5. `ddl_gate.py show -m \"<what people can do now, in one line>\" --try \"<how they open it, what your run "
                    "showed, what you could not run>\"`",
+           "report": "   If only a report is asked for, leave `design.md` as it is; instead of 4 and 5 "
+                     "`ddl_gate.py take {} report <file>…` ends it.",
            "unagreed": "3. Before you write anything, ask once with the `question` tool: show the Card's sentences, word for "
                        "word, what you will make, and what of it is made here already (`Looks good` / `Revise`). Only on "
                        "`Looks good`, put those that `design.md` lacks under `## Experience`, and build what they say and no more.",
@@ -42618,6 +45162,8 @@ OPENCODE_NEXT = {
                    "4. 使う人と同じように動かします。Cardと`AGENTS.md`に書かれたチェックは、次の段で脆弱性を探したあとに実行します。コードを変えていないときは、いま実行します。\n"
                    "5. `ddl_gate.py show -m \"<できるようになったことを1行で>\" --try \"<開き方、動かして確認できたこと、動かせなかった"
                    "こと>\"`を実行してください。",
+           "report": "   頼まれたのがコードでなく報告なら、`design.md`は変えません。報告を上のフォルダのファイルに書き、4と5の代わりに"
+                     "`ddl_gate.py take {} report <ファイル>…`を実行します。全文がCardに載り、Cardが閉じます。",
            "unagreed": "3. 何かを書く前に、`question`ツールで一度だけ聞きます。Cardの文をそのまま見せ、これから作るものと、すでに"
                        "ここにできているものを伝えます（選択肢は「いいね」と「修正」）。「いいね」のときだけ、`design.md`にない文を"
                        "`## Experience`の下に書き、その文が言うものだけを作ります。",
@@ -42729,6 +45275,19 @@ def bare_realize(words):
     """Whether the message `words` a person typed is the command realize with nothing after it."""
     command = PROMPT_COMMAND.match(words)
     return bool(command) and command[1] == "realize" and not words[command.end():].strip()
+
+
+def page_typed(root, session):
+    """The name of the command typed last in the conversation `session` of OpenCode where it is none of DDL's: a project's own,
+    with a page of its own that says what comes after a Card is made. None else."""
+    try:
+        for entry in iter_entries_reversed(conversation_record(root, "claude", session), {"lines": 0, "parsed": 0}):
+            command = PROMPT_COMMAND.match("" if "toolUseResult" in entry else typed_message(entry).strip())
+            if command:
+                return None if command[1] in DDL_COMMANDS else command[1]
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return None
 
 
 def draft_typed(root, session, card=None):
@@ -42925,7 +45484,7 @@ TAKE_TEXT = {
            "unread": "Card #{} was not taken: {} could not be read ({}). Run `ddl_gate.py take {}` again.",
            "pull": "#{} of {} is a pull request, not a Card; nothing was taken. Ask the person for the Card's number.",
            "closed": "Card #{} is closed; nothing was taken. Tell the person, and stop.",
-           "role": {"Choose": "Card #{} was not taken: it still waits for the person's Go (label {}). Tell the person that "
+           "role": {"Choose": "Card #{} was not taken: it still waits for the person's `Looks good` (label {}). Tell the person that "
                               "a Claude Code or Codex conversation settles that, and stop.",
                     "Field": "Card #{} was not taken: its number is being watched to decide something (label {}). Tell the "
                              "person, and stop.",
@@ -42993,26 +45552,27 @@ TAKE_TEXT = {
                     "見せてください。作るのは、合意を得てからです。",
            "comment": "{}のコメント:", "left out": "［ここで{}文字を省略］",
            "rest": "Cardの全文は、次を実行して読んでください: gh issue view {} --repo {} --comments"}}
-TAKE_ROLES = ("Queued", "Building")  # the roles of a Card take_command takes; of Choose only one with an answered Go
+TAKE_ROLES = ("Queued", "Building")  # the roles of a Card take_command takes; of Choose only one answered Looks good
 TAKE_TEXT_LIMIT = 6000  # characters of the Card's text and comment that `take` prints
 TAKE_TITLE = 40  # characters of a branch's slug, made of the Card's title
 # A Card's comment that carries a proposal or its answer, by the words the protocol's own comments use.
-TAKE_COMMENT = _Pattern("TAKE_COMMENT", r"提案|体験|進める|ピッチ|\bGo\b|(?i:\bproposals?\b|\bexperience\b|\bpitch\b)")
-# How a line of a Card says that the person chose Go (card_agreed). It is a statement, so what follows it must end it: with
-# `選んだら`, `選んだ場合`, `合意済みではない` or `合意済みのこと` the line says something else.
-GO_CHOSEN = _Pattern("GO_CHOSEN", r"「(?:進める|Go)(?:（[^（）」]{0,10}）)?」(?:を(?:選んだ|選びました|選択した|選択しました)|"
+TAKE_COMMENT = _Pattern("TAKE_COMMENT", r"提案|体験|進める|いいね|ピッチ|\bGo\b|(?i:\blooks good\b|\bproposals?\b|\bexperience\b|\bpitch\b)")
+# How a line of a Card says that the person chose Looks good, or Go as it was called before (card_agreed). It is a
+# statement, so what follows it must end it: with `選んだら`, `選んだ場合`, `合意済みではない` or `合意済みのこと` the line says
+# something else.
+GO_CHOSEN = _Pattern("GO_CHOSEN", r"「(?:進める|Go|いいね|Looks good)(?:（[^（）」]{0,10}）)?」(?:を(?:選んだ|選びました|選択した|選択しました)|"
                                   r"と(?:答えた|答えました|言った|言いました|回答した|回答しました))(?=[ \t]*(?:$|[。．、（(]))"
                                   r"|(?<!未)合意済み(?:です|だ)?(?=[ \t]*(?:$|[。．（(]))"
-                                  r"|(?i:\b(?:chose|answered))[ \t]+[\"“`*]*Go\b(?!-|[\"”`*]*[ \t]*(?:/|or\b))"
-                                  r"|^[*_]*Go[*_]*[ \t]*[(（](?:(?i:(?:by[ \t]+)?(?:the[ \t]+)?(?:principal|person)),?[ \t]*)?"
+                                  r"|(?i:\b(?:chose|answered))[ \t]+[\"“`*]*(?:Go|Looks good)\b(?!-|[\"”`*]*[ \t]*(?:/|or\b))"
+                                  r"|^[*_]*(?:Go|Looks good)[*_]*[ \t]*[(（](?:(?i:(?:by[ \t]+)?(?:the[ \t]+)?(?:principal|person)),?[ \t]*)?"
                                   r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # What makes a sentence that names it doubtful: a condition, a negation, a question, an example, an open box.
 GO_DOUBTFUL = _Pattern("GO_DOUBTFUL", r"ない|ません|まだ|未|たら|なら|れば|まで|場合|もし|仮に|例えば|たとえば|予定|誤|\[ \]|~~|[?？]|"
                                       r"(?i:\b(?:if|once|when|until|unless|before|after|whether|not|never|nobody|no one|none|"
                                       r"yet|should|must|may|might|example)\b|n['’]t\b)")
 # What says that the choice is still open, was another one, or was taken back.
-GO_OPEN = _Pattern("GO_OPEN", r"(?:(?<![A-Za-z])Go(?![A-Za-z])|「進める」|提案|合意|承認)[^。．]{0,12}"
-                              r"(?:待ち|待つ|待って|まだ|ていない|必要|取り消|撤回)|まだ[^。．]{0,12}(?:Go|「進める」|合意|承認)|回答待ち"
+GO_OPEN = _Pattern("GO_OPEN", r"(?:(?<![A-Za-z])Go(?![A-Za-z])|「(?:進める|いいね)」|提案|合意|承認)[^。．]{0,12}"
+                              r"(?:待ち|待つ|待って|まだ|ていない|必要|取り消|撤回)|まだ[^。．]{0,12}(?:Go|「(?:進める|いいね)」|合意|承認)|回答待ち"
                               r"|「(?:修正|見送り|保留)」(?:を選|と答え|と言|と回答)|未合意|未承認"
                               r"|(?i:\b(?:waits?|waiting)\b[^.]{0,30}\bgo\b|\b(?:chose|answered)[ \t]+[\"“`*]*(?:revise|pass|hold)\b|"
                               r"\bnot (?:yet )?agreed\b|\bgo\b[^.]{0,30}\b(?:withdrawn|revoked|taken back)\b)")
@@ -43041,6 +45601,7 @@ QUOTED_WORDS = _Pattern("QUOTED_WORDS", "「[^」]*」|『[^』]*』|`[^`]*`|\"[
 SENTENCE_LINE = _Pattern("SENTENCE_LINE", r"(?m)^\s*(?:[0-9]{1,3}[.．)、]|[-*・])\s*\S")  # one sentence of a list
 LOOKS_GOOD = ("いいね", "Looks good")  # what approves the sentences of an experience, alone or as the first words of a choice
 BUILD_IT = ("いいね、作り始める", "Looks good, build it")  # and has them built at once
+PUT_DOWN = ("いいね、Cardに置く", "Looks good, put it on a Card")  # and leaves them until the person says so
 SAME_SENTENCE = 0.6  # the share of their letters from which on two sentences are one that changed (paired_sentences)
 SEND_SECONDS = 60  # one gh call that writes, and a fetch
 
@@ -43291,10 +45852,12 @@ def card_sent(text, review, where, commit, lines):
     return 0, lines + [text["opened"].format(said[-1] if said else pull["head"])]
 
 
-def gh_write(args, here):
-    """None when `gh <args>`, which writes, succeeds at `here` within SEND_SECONDS; else why it did not, in one line."""
+def gh_write(args, here, body=None):
+    """None when `gh <args>`, which writes, succeeds at `here` within SEND_SECONDS; else why it did not, in one line. `body` is
+    what it reads from its input: a system may take no such length as one argument."""
+    given = {"stdin": subprocess.DEVNULL} if body is None else {"input": body}
     try:
-        proc = run_within(["gh", *args], SEND_SECONDS, capture_output=True, text=True, stdin=subprocess.DEVNULL, cwd=here)
+        proc = run_within(["gh", *args], SEND_SECONDS, capture_output=True, encoding="utf-8", errors="replace", cwd=here, **given)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         return shown(exc, 160)
     return program_said(proc, "gh " + " ".join(args[:2])) if proc.returncode else None
@@ -43372,7 +45935,7 @@ def card_work_tree(root, repo, card, title, unnamed):
 
 
 def card_agreed(text, issue):
-    """The line of take that quotes the Card `issue` (gh's JSON) where it says that the person chose Go (GO_CHOSEN), with
+    """The line of take that quotes the Card `issue` (gh's JSON) where it says that the person said yes (GO_CHOSEN), with
     the comment's date: the newest of its comments first, each from its last line up, then its body. Only a comment of
     the Card's own side counts (GO_SIDE), and no quotation, table or fenced line. None without one, and where the newest
     line on it is doubtful (GO_DOUBTFUL), says that the choice is open (GO_OPEN) or takes it back (GO_BACK): to ask once
@@ -43438,9 +46001,20 @@ def taken_back(issue, when):
     return False
 
 
+def standing_yes(project, root, session, repo, card, issue, language):
+    """What the person agreed to of Card #`card` (gh's JSON `issue`), as (when in a conversation of OpenCode: drafted_when, when
+    in this one: decided_card, whether they answered Go, whether a comment on the Card took it back since). No yes counts
+    once it was taken back: the Card is decided anew. Without `session`, of another host's, only the Go is read."""
+    yes, decided = (drafted_when(root, repo, card), decided_card(root, session, card)) if session else (None, None)
+    go = dict(proposals_answered(project, repo, {card}, language)).get(card) == answer_label("go", language)
+    undone = bool(session) and taken_back(issue, max((when for when in (yes, decided, go and went_when(project, repo, card)) if when),
+                                                     key=lambda when: iso_seconds(when) or 0, default=None))
+    return (None, None, False, True) if undone else (yes, decided, go, False)
+
+
 def card_text(text, card, repo, issue):
     """The lines of the Card `issue` (gh's JSON) that `take` prints, TAKE_TEXT_LIMIT characters of it at most: its title,
-    its body, and its latest comment that carries a proposal or a Go (TAKE_COMMENT; without one, the latest that is no
+    its body, and its latest comment that carries a proposal or a yes (TAKE_COMMENT; without one, the latest that is no
     mere holder line), each cut where it no longer fits with how much is left out, and then how to read the rest."""
     def said(comment):
         body = str(comment.get("body") or "").strip()
@@ -43466,9 +46040,9 @@ def take_command(argv):
     """`take <n>`: (exit status, the lines to print). It takes Card #n of the repository `## GitHub` names for this
     conversation: its holder line as a comment on the Card (HOLDER_LINE's form) and in the ledger, the label of a Card
     being built, and a work tree on the Card's branch (card_tree); then it prints that folder, the branch, the label,
-    the holder, the person's Go (the gate's own record of it, else what the Card says of it: card_agreed; without either,
+    the holder, the person's yes (the gate's own record of it, else what the Card says of it: card_agreed; without either,
     that the sentences are to be shown before anything is written) and the Card's text (card_text). 1 with nothing taken when the Card cannot be read, is closed, no Card,
-    or in a role this does not take (TAKE_ROLES; one that waits for a Go only once the person answered it, by the
+    or in a role this does not take (TAKE_ROLES; one that waits for a yes only once the person answered it, by the
     gate's own record of the answer), and while another live conversation holds it: read and written under one lock, so
     of two at once the second finds the first. In OpenCode a `/realize #<n>` or `/draft #<n>` the person typed there
     moves the Card from its holder by the rule of holder_guard (opencode_typed, typed_moves): once, and that one is told
@@ -43478,6 +46052,8 @@ def take_command(argv):
     without Cards, a call of no conversation, a repository gh does not report private."""
     if argv[:1] == ["new"] or argv[1:] == ["agreed"]:
         return agreed_card(argv)
+    if argv[1:2] == ["report"]:
+        return report_card(argv)
     number, wanted = argv[0].lstrip("#") if len(argv) == 1 or argv[1:] == ["build"] else "", argv[1:] == ["build"]
     if not re.fullmatch(r"[1-9][0-9]{0,8}", number):
         raise ValueError(SONATA_USAGE["take"])
@@ -43512,13 +46088,7 @@ def take_command(argv):
     mine = [(label, roles[label.casefold()]) for label in labels if label.casefold() in roles]
     # `/draft #7`, typed there: what the Card says is decided anew, whatever became of it, and nothing is built yet.
     asked = opencode_typed(root, session) if said else None
-    decided = decided_card(root, session, card) if said else None  # agreed here, whatever the Card's text shows of it yet
-    yes = drafted_when(root, repo, card) if said else None  # agreed in a conversation of OpenCode, whichever it was
-    go = dict(proposals_answered(project, repo, {card}, language)).get(card) == answer_label("go", language)
-    # On the Card itself, since the latest yes this Mac knows of: no yes counts then, and the Card is decided anew.
-    undone = bool(said) and taken_back(issue, max((when for when in (yes, decided, go and went_when(project, repo, card)) if when),
-                                                  key=lambda when: iso_seconds(when) or 0, default=None))
-    yes, decided, go = (None, None, False) if undone else (yes, decided, go)
+    yes, decided, go, undone = standing_yes(project, root, said and session, repo, card, issue, language)
     named = bool(asked) and asked[:2] == ("draft", card)  # they asked to decide this very Card anew
     opened = named or bool(said) and bool(draft_typed(root, session, card))
     drafting = (opened or undone) and not decided
@@ -43620,6 +46190,8 @@ def take_command(argv):
         steps[TAKE_ASKS] = said["settled"]
     if steps and drafted:
         steps[TAKE_ASKS] = said["drafted"].format("\n".join("   - " + one for one in drafted))
+    if steps:
+        steps[TAKE_ASKS] += "\n" + said["report"].format(card)  # beside the step it takes the place of
     parts = parts_missing(root, path) if steps else []
     if parts:
         steps[TAKE_ASKS - 2] += said["parts"](parts)
@@ -43642,6 +46214,9 @@ NEW_CARD_TEXT = {
     "en": {"unasked": "No Card was made: the person has not chosen `Looks good` on its sentences. Next: ask with the `question` "
                       "tool, its sentences and premises whole in the question (`Looks good, build it` / `Looks good, put it on a Card` / "
                       "`Revise`), and run this again after it.",
+           "unasked page": "No Card was made: the person has not chosen `Looks good` on its sentences. Next: ask as the page of `/{}` "
+                           "says, the sentences whole in the question, and run this again after it.",
+           "page": "Next: tell the person its number and address in one line, and go on at once with what the page of `/{1}` says next.",
            "there": "These sentences stand on Card #{} already: {}",
            "failed": "Nothing was written on GitHub: {}. Tell the person.",
            "other": "Nothing was written on GitHub: Card #{0} is not the one this conversation decides on. Next: `ddl_gate.py take {0}`, "
@@ -43672,10 +46247,13 @@ NEW_CARD_TEXT = {
                     "place of those they change. Say in one line that Card #{0} holds them. When they want them built, in whatever words: "
                     "`ddl_gate.py take {0}`.",
            "sentences": "Experience", "said": "What the principal said",
-           "agreed": "The principal chose Go ({}): `{}` on the sentences above, in a conversation of OpenCode."},
+           "agreed": "The principal chose Looks good ({}): `{}` on the sentences above, in a conversation of OpenCode."},
     "ja": {"unasked": "Cardは作っていません。文への「いいね」がまだ選ばれていません。次にすること: `question`ツールで、体験の文と前提の"
                       "全部を質問に入れて聞きます（選択肢は「いいね、作り始める」「いいね、Cardに置く」「修正」）。選ばれたら、もう一度これを"
                       "実行してください。",
+           "unasked page": "Cardは作っていません。文への「いいね」がまだ選ばれていません。次にすること: `/{}`のページのとおりに、文の全部を"
+                           "質問に入れて聞きます。選ばれたら、もう一度これを実行してください。",
+           "page": "次にすること: 番号とアドレスを1行で伝えて、そのまま`/{1}`のページの続きへ進みます。",
            "there": "この文は、もうCard #{}にあります: {}",
            "failed": "GitHubには何も書いていません: {}。そのことを伝えてください。",
            "other": "GitHubには何も書いていません。この会話で文を決めているのは、Card #{0}ではありません。次にすること: "
@@ -43711,12 +46289,12 @@ NEW_CARD_TEXT = {
 def agreed_sentences(root, session, others=False):
     """(the question whole, the choice, its entry's time) of the latest question the person answered in the conversation
     `session` of OpenCode, where they chose a `Looks good` (LOOKS_GOOD) on a list of sentences; None for any other answer, also
-    words of their own, for a question the gate prepared, and for an answer given before the `/draft` or `/ddl` typed last:
-    that one was on other sentences. With `others`, one that offers no `Looks good` is passed over."""
+    words of their own, for a question the gate prepared, and for an answer given before the command typed last, but
+    `/realize`, which asks to build what was agreed: that one was on other sentences. With `others`, one that offers no `Looks good` is passed over."""
     for entry in iter_entries_reversed(conversation_record(root, "claude", session), {"lines": 0, "parsed": 0}):
         result = entry.get("toolUseResult")
         command = PROMPT_COMMAND.match("" if "toolUseResult" in entry else typed_message(entry).strip())
-        if command and command[1] in ("draft", "ddl"):
+        if command and command[1] != "realize":
             return None
         if entry.get("isSidechain") or not isinstance(result, dict) or not isinstance(result.get("answers"), dict):
             continue
@@ -43852,7 +46430,8 @@ def agreed_card(argv):
     conversation decides on (drafting_card). Where they chose to have it built (BUILD_IT) it is taken in the same call. They go there as they stood on the person's screen, never as the model types them:
     with what the person typed for them below, whole, and a line that says they are agreed (GO_CHOSEN), by which `take` builds
     them without asking again. Put on a Card, it is labeled Choose: when it is built is the person's to say, and no Turn takes
-    it before. One that another conversation has taken since is left as it is. One answer is written once (the ledger's
+    it before; made under a command of the project's own (page_typed) it is at work here already, and that command's page goes
+    on. One that another conversation has taken since is left as it is. One answer is written once (the ledger's
     `made-card`). Only in a repository gh reports private (github_grant). ValueError (exit 2) as in take_command."""
     number = argv[0].lstrip("#") if argv[0] != "new" else None
     title = " ".join(" ".join(argv[1:]).split()) if not number else ""
@@ -43878,16 +46457,27 @@ def agreed_card(argv):
     repo = github_grant(["card"], notebook, named if found == "PRIVATE" else None)[0]
     if number and agreed_sentences(root, session) and drafting_card(root, session) != int(number):
         return 1, [said["other"].format(number)]
-    agreed = agreed_for(root, session, int(number) if number else None)
+    agreed, page = agreed_for(root, session, int(number) if number else None), page_typed(root, session)
     if not agreed:
-        return 1, [said["unasked"]]
+        return 1, [said["unasked page"].format(page) if page else said["unasked"]]
     asked, choice, when = agreed
     build = choice in BUILD_IT or build_typed(root, session)
+    page = None if choice in PUT_DOWN else page  # chosen to wait, no page goes on with it
 
     def then(card, lines):
-        """What follows once the Card holds them: the Card taken and how to build it, or what to say."""
+        """What follows once the Card holds them: the Card taken and how to build it, or what to say. One at work under a
+        command of the project's own has this conversation for its holder first; the same call again makes up for one that
+        could not be written."""
+        holding = card_holders(root, host, session)[1] if page and not build else None
+        if holding and not card_at(holding["holders"], card_place(repo, holding["places"]), card):
+            name = "Stage · " + host_name(host, session)
+            why = gh_write(["issue", "comment", str(card), "--repo", repo, "--body",
+                            ("担当: " if language == "ja" else "Owner: ") + name], root)
+            if why:
+                return 1, lines + ["", text["uncommented"].format(card, why, "{} agreed".format(number) if number else "new \"{}\"".format(title))]
+            ledger_event(root, host, session, "owner", card=card, repo=repo, work="Stage", line=name, language=language)
         if not build:
-            return 0, lines + ["", said["saved" if number else "next"].format(card)]
+            return 0, lines + ["", said["page" if page else "saved" if number else "next"].format(card, page)]
         status, more = take_command([str(card)])
         return status, lines + [""] + more
     mark = agreed_mark(asked, when)
@@ -43910,7 +46500,7 @@ def agreed_card(argv):
         words = typed_message(entry)
         typed += [words] if words.strip() else []
         command = PROMPT_COMMAND.match(words.strip())
-        if command and command[1] in ("draft", "ddl"):
+        if command and command[1] != "realize":
             break
     given = ["\n".join(lines[first:]).rstrip(), *(one for one in reversed(typed) if not WORDS_BARE.fullmatch(one))]
     given = [title, *given]
@@ -43921,7 +46511,7 @@ def agreed_card(argv):
     now = "{:04d}-{:02d}-{:02d} {:02d}:{:02d}".format(*clock_wall(time.time(), clock_setting()["zone"])[:5])
     body = "\n\n".join(["## " + said["sentences"], sentences,
                         *(["## " + said["said"], *quotes] if quotes else []), said["agreed"].format(now, choice)]) + "\n"
-    role = "Queued" if build else "Choose"  # built at once it is taken just below
+    role = "Queued" if build else "Building" if page else "Choose"  # built at once it is taken just below
     label = role_label(notebook, role)
     if number:
         lock = os.open(os.path.join(ledger_directory(root), "take.lock"), os.O_WRONLY | os.O_CREAT | NOFOLLOW, 0o600)
@@ -43937,7 +46527,7 @@ def agreed_card(argv):
                 return 1, [said["failed"].format(why)]
             ledger_event(root, host, session, "made-card", id=mark, card=int(number), repo=repo, **left_out)
             left = None if build else card_relabeled(root, repo, number, notebook, label, role)
-            if not build:  # it is no one's until the person says so, in this conversation or in another
+            if not build and not page:  # it is no one's until the person says so, in this conversation or in another
                 ledger_event(root, host, session, "let-go", card=int(number), repo=repo)
             if not build and not left:
                 ledger_event(root, host, session, "relabel", card=int(number), repo=repo)
@@ -43953,6 +46543,165 @@ def agreed_card(argv):
         return 1, [said["failed"].format(why)]
     ledger_event(root, host, session, "made-card", id=mark, card=int(made[2]), repo=repo, **left_out)
     return then(int(made[2]), [said["made"].format(made[2], made[1])] + keyed)
+
+
+REPORT_CHARS = 60000  # of one comment of a report: GitHub takes 65,536
+REPORT_FILE = _Pattern("REPORT_FILE", r"(?i)(?:[^./][^/]*/)*[^./][^/]*\.(?:md|txt)")  # below the project, or below a Card's folder
+REPORT_TEXT = {
+    "en": {"other": "Nothing was written: this conversation has not taken Card #{}. Next: see whether the number is right; if it "
+                    "is, `ddl_gate.py take {}` first.",
+           "held": "Nothing was written: another conversation is at work on Card #{} ({}). Tell the person.",
+           "waits": "Nothing was written: Card #{} is not being worked on (label {}). Next: see whether the number is right; if it "
+                    "is, `ddl_gate.py take {}` begins it.",
+           "shut": "Nothing was written: Card #{} is closed. Next: see whether the number is right, and tell the person.",
+           "undone": "Nothing was written: the yes to Card #{} was taken back on it. Next: `ddl_gate.py take {}`, and ask as it says.",
+           "file": "Nothing was written: `{}` {}. Mend that, then run the same call again.",
+           "unread": "Nothing was written: Card #{} could not be read ({}). Next: tell the person, and run the same call again later: "
+                     "it writes only what is not there.",
+           "kind": "is no report: a report is an `.md` or `.txt` file, in no folder whose name begins with a dot",
+           "outside": "is no file inside this project's folder", "empty": "is empty", "words": "is no text in UTF-8",
+           "long": "has {} characters, more than the {} one comment takes: split it",
+           "key": "holds what looks like a key (line {}): leave it out",
+           "named": "holds what looks like a key (line {}, after `{}`): leave it out, or, when it is no key, write it whole without "
+                    "that name right before it",
+           "left": "{} of {} files stand on Card #{}. Not written: {} ({}). Next: tell the person, and run the same call again later: "
+                   "it writes only what is not there.",
+           "open": "The whole report stands on Card #{}, but {}. Next: run the same call again: it writes nothing twice.",
+           "ended": "Closed: the whole report is on this Card.",
+           "closing": "it could not be closed: {}", "label": "its label could not be taken off: {}",
+           "done": "The whole report stands on Card #{}, and it is closed: {}\nNext: tell the person the address in one line."},
+    "ja": {"other": "何も書いていません。この会話は、Card #{}を引き受けていません。次にすること: 番号が合っているかを見ます。合っていれば、"
+                    "先に`ddl_gate.py take {}`を実行します。",
+           "held": "何も書いていません。Card #{}は、ほかの会話が進めています（{}）。そのことを伝えてください。",
+           "waits": "何も書いていません。Card #{}は、進めている仕事ではありません（ラベル{}）。次にすること: 番号が合っているかを見ます。"
+                    "合っていれば、`ddl_gate.py take {}`で始めます。",
+           "shut": "何も書いていません。Card #{}は閉じています。次にすること: 番号が合っているかを見て、そのことを伝えます。",
+           "undone": "何も書いていません。Card #{}の合意は、Cardで取り消されています。次にすること: `ddl_gate.py take {}`を実行し、"
+                     "出たとおりに聞きます。",
+           "file": "何も書いていません。`{}`は{}。直してから、もう一度同じ呼び出しを実行してください。",
+           "unread": "何も書いていません。Card #{}を読めませんでした（{}）。次にすること: そのことを伝えて、あとで同じ呼び出しを実行します。"
+                     "まだ載っていないものだけが書かれます。",
+           "kind": "報告のファイルではありません。報告は`.md`か`.txt`のファイルで、名前が点で始まるフォルダには置きません",
+           "outside": "このプロジェクトのフォルダの中のファイルではありません", "empty": "空です", "words": "UTF-8の文章ではありません",
+           "long": "{}文字あり、1つのコメントに載る{}文字を超えています。分けてください",
+           "key": "鍵に見えるものを含んでいます（{}行目）。消してください",
+           "named": "鍵に見えるものを含んでいます（{}行目の`{}`のあと）。鍵なら消し、鍵でなければ、その言葉をすぐ前に置かずに全部を書いてください",
+           "left": "{1}つのファイルのうち{0}つが、Card #{2}に載っています。書けていないもの: {3}（{4}）。次にすること: そのことを伝えて、"
+                   "あとで同じ呼び出しを実行します。まだ載っていないものだけが書かれます。",
+           "open": "報告の全文がCard #{}に載りましたが、{}。次にすること: 同じ呼び出しをもう一度実行します。二度書かれるものはありません。",
+           "ended": "閉じた: 報告の全文がこのCardに載った。",
+           "closing": "Cardを閉じられませんでした（{}）", "label": "ラベルを外せませんでした（{}）",
+           "done": "報告の全文がCard #{}に載り、Cardは閉じました: {}\n次にすること: アドレスを1行で伝えます。"}}
+def report_file(root, card, name):
+    """The resolved path of the file `name` that `take <card> report` names. A Card is built in a folder of its own, and there
+    a relative name means the file in that folder, also where the call itself stands in the project's folder: an older report
+    of the same name lies there and is not this Card's. A name that begins with the way to that folder means the same file."""
+    folder, here, top = next(iter(card_trees(root, [card])), None), os.path.realpath(os.getcwd()), os.path.realpath(root)
+    if os.path.isabs(name) or not folder or card_tree(here, root) == folder:
+        return os.path.realpath(name)
+    way = os.path.relpath(folder, top) + os.sep
+    return os.path.realpath(os.path.join(top if os.path.normpath(name).startswith(way) else folder, name))
+
+
+def report_card(argv):
+    """`take <n> report <file>…`, in OpenCode, for work that ends in words and no code: (exit status, the lines to print). Each
+    file becomes one comment on Card #n, in the order given and word for word, and with all of them there a line says why the
+    Card closes, it is closed and its role label is taken off. What stands on the Card already, by its text on GitHub, is not written again, so a call that
+    stopped halfway is finished by the same call; one comment stands for one file, and two files with the same words are two.
+    Nothing is written when one of the files cannot be (REPORT_TEXT) or is no report (REPORT_FILE), nor on a Card this
+    conversation has not taken, one whose yes was taken back since (standing_yes), one nobody is to work on yet (put down
+    until the person says so) or one that is closed. Only in a repository gh reports private. ValueError (exit 2) as in take_command."""
+    number, names, (root, _) = argv[0].lstrip("#"), argv[2:], cwd_ledger()
+    if not re.fullmatch(r"[1-9][0-9]{0,8}", number) or not names:
+        raise ValueError(SONATA_USAGE["take"])
+    card, (host, session) = int(number), calling_conversation()
+    language = root and (session and typed_language(root, session) or note_language(root)) or "en"
+    text = for_host(TAKE_TEXT[language], host)
+    if not root or cards_repository(root) is None:
+        raise ValueError(text["project"])
+    if not session:
+        raise ValueError(text["none"])
+    if not opencode_next(host, session, language):
+        raise ValueError(SONATA_USAGE["take"])
+    project, said = project_decision(root), for_host(REPORT_TEXT[language], host)
+    notebook = notebook_file_text(project, project_root(project))
+    named = github_section(notebook)[0]
+    found = repo_visibility(named) if named else None
+    if named and found is None:
+        return 1, [said["unread"].format(card, "gh cannot see {}".format(named))]
+    repo = github_grant(["card"], notebook, named if found == "PRIVATE" else None)[0]
+    parts, inside = [], os.path.realpath(root) + os.sep
+    for name in names:
+        path, fault = report_file(root, card, name), None
+        try:
+            with open(path if path.startswith(inside) and os.path.isfile(path) else "", encoding="utf-8", newline="") as fh:
+                body = fh.read()
+        except UnicodeDecodeError:
+            fault = said["words"]
+        except OSError:
+            fault = said["outside"]
+        else:
+            # Any other file is no report: settings (`.env.local`) and what the gate keeps (`.ddl`) hold what no one reads.
+            own = next((folder for folder in card_trees(root, [card]) if path.startswith(folder + os.sep)), os.path.realpath(root))
+            place = os.path.relpath(path, own)  # another Card's folder holds what is not agreed on this one
+            key = first_key(body)
+            fault = said["kind"] if not REPORT_FILE.fullmatch(place) else said["empty"] if not body.strip() else said["long"].format(len(body), REPORT_CHARS) if len(body) > REPORT_CHARS \
+                else said["named" if key[1] else "key"].format(body.count("\n", 0, key[0]) + 1, shown(key[1], 60)) if key else None
+        if fault:
+            return 1, [said["file"].format(shown(name, 120), fault)]
+        parts.append((name, body))
+    lock = os.open(os.path.join(ledger_directory(root), "take.lock"), os.O_WRONLY | os.O_CREAT | NOFOLLOW, 0o600)
+    try:
+        take_lock(lock)
+        holding, held = card_elsewhere(root, host, session, repo, card)
+        at = card_at(holding["holders"], card_place(repo, holding["places"]), card)
+        if held:
+            return 1, [said["held"].format(card, held[0])]
+        issue = gh_list(["issue", "view", number, "--repo", repo, "--json", "title,body,state,labels,url,comments"], shape=dict)
+        if isinstance(issue, str):
+            return 1, [said["unread"].format(card, issue)]
+        said = for_host(REPORT_TEXT[card_language(issue)], host)  # as take speaks it: the line that says why it closed stands on the Card
+
+        def plain(words):
+            return str(words or "").replace("\r\n", "\n").strip()
+        comments = [one for one in issue.get("comments") or () if isinstance(one, dict)]
+        there, left = [plain(one.get("body")) for one in comments], []
+        for name, body in parts:
+            if plain(body) in there:
+                there.remove(plain(body))
+            else:
+                left.append((name, body))
+        roles = card_roles(notebook)
+        worn = [name for name in card_labels(issue) if name.casefold() in roles]
+        if issue.get("state") != "OPEN" and left:
+            return 1, [said["shut"].format(card)]
+        if issue.get("state") == "OPEN" and "Building" not in [roles[name.casefold()] for name in worn]:
+            return 1, [said["waits"].format(card, ", ".join(worn) or "-", card)]
+        if issue.get("state") == "OPEN" and not (at and holding["holders"][at][0] == (host, session)):
+            return 1, [said["other"].format(card, card)]
+        own = {plain(body) for _, body in parts}  # what a report tells of a yes is not said to this Card
+        if issue.get("state") == "OPEN" and standing_yes(project, root, session, repo, card, dict(
+                issue, comments=[one for one in comments if plain(one.get("body")) not in own]), language)[3]:
+            return 1, [said["undone"].format(card, card)]
+        for done, (_, body) in enumerate(left):
+            why = gh_write(["issue", "comment", number, "--repo", repo, "--body-file", "-"], root, body)
+            if why:
+                return 1, [said["left"].format(len(parts) - len(left) + done, len(parts), card,
+                                               ", ".join(shown(name, 120) for name, _ in left[done:]), why)]
+        if issue.get("state") == "OPEN":
+            why = None if any(plain(REPORT_TEXT[one]["ended"]) in there for one in ("en", "ja")) else \
+                gh_write(["issue", "comment", number, "--repo", repo, "--body", said["ended"]], root)
+            why = why or gh_write(["issue", "close", number, "--repo", repo, "--reason", "completed"], root)
+            if why:
+                return 1, [said["open"].format(card, said["closing"].format(why))]
+        if issue.get("state") == "OPEN" or at and holding["holders"][at][0] == (host, session):  # also closed by a call cut off
+            ledger_event(root, host, session, "closed", card=card, repo=repo)
+        why = gh_write(["issue", "edit", number, "--repo", repo, "--remove-label", ",".join(worn)], root) if worn else None
+        if why:
+            return 1, [said["open"].format(card, said["label"].format(why))]
+    finally:
+        os.close(lock)
+    return 0, said["done"].format(card, issue.get("url")).split("\n")
 
 
 def card_relabeled(root, repo, number, notebook, label, role):
@@ -44218,6 +46967,7 @@ def subcommand(argv) -> int:
                                               ("replaces", data.get("replaces") or result.get("replaces")),
                                               ("provisional", True if data.get("provisional") else None),
                                               ("turn", True if data.get("turn") is True else None),
+                                              ("way", way_carried(result["reportId"])),
                                               ("by", asker if data.get("turn") is True or card else None))
                 + ((("number", pull.get("number")), ("head", pull.get("head")))
                    if pull and "project" not in pull else ())

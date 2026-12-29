@@ -169,7 +169,7 @@
       {"t": ["Cardに着手", "take a Card"], "s": ["mainからブランチを1本", "one branch from main"], "who": "git"},
       {"t": ["デザインだけを書く", "write the experience"], "who": "ddl"},
       {"t": ["提案", "proposal"], "s": ["見せる場所はCard: 変わる体験の文が、前と後で", "Where you see it is the Card: the sentences, before and after"], "who": "git"},
-      {"t": ["①進める", "1 Go"], "s": ["あなたが判断", "you decide"], "who": "you"},
+      {"t": ["①いいね", "1 Looks good"], "s": ["あなたが判断", "you decide"], "who": "you"},
       {"t": ["タスクごとに実装、別のモデルがレビュー", "build item by item, checked by another model"], "s": ["同じブランチで。PRはまだ無い", "on the same branch; no pull request yet"], "who": "ddl"},
       {"t": ["実装のピッチ", "build pitch"], "s": ["見せる場所はPR: できあがったもの", "Where you see it is the Pull request: finished work"], "who": "git"},
       {"t": ["②承認する", "2 Approve"], "s": ["あなたが判断", "you decide"], "who": "you"},
@@ -334,8 +334,8 @@
    {"name": ["過去に是認", "Endorsed before"], "groups": [
     {"h": ["4. 過去に意識的に是認したからこそ、そこにある", "4. Consciously endorsed in the past, and there because of it"], "note": ["論文が挙げる特徴: “consciously endorsed at some point in the past, and indeed is there as a consequence of this endorsement”", "The feature the paper names: “consciously endorsed at some point in the past, and indeed is there as a consequence of this endorsement”"], "as": "list", "items": [
       {"t": ["Ottoのノート", "Otto's notebook"], "s": ["自分で確認し、自分で書きました", "He checked it himself and wrote it himself"], "who": "field"},
-      {"t": ["デザイン", "The design"], "s": ["人間が合意した内容だけがあります。提案がmainのデザインに入るのは人間が提案を見て回答したあとです。非公開のGitHubリポジトリを使う場合、ドラフトはCardのブランチに置き、変わる体験の文をCardに並べて見せます", "It holds only what the principal agreed to. A proposal enters main's design after the principal has been shown it and has answered. With a private GitHub repository, the draft is kept on the Card's branch, and the experience sentences that change are shown on the Card"], "who": "strong"},
-      {"t": ["デザインでそれを支える仕組み", "The mechanism that supports it in the design"], "s": ["承認は用意した質問と人間の回答で証明するので、AIが書いた文章は承認になりません", "Approval is proven by a prepared question and the principal's answer. The AI's own text is not an approval"], "who": "ddl"},
+      {"t": ["デザイン", "The design"], "s": ["人間が合意した内容だけがあります。ドラフトがmainのデザインに入るのは、人間が全文を見て合意したあとです。非公開のGitHubリポジトリを使う場合、ドラフトはCardのブランチに置き、合意した体験の文をCardに残します", "It holds only what the principal agreed to. A draft enters main's design only after the principal has been shown it whole and has agreed. With a private GitHub repository, the draft is kept on the Card's branch, and the experience sentences agreed on are kept on the Card"], "who": "strong"},
+      {"t": ["デザインでそれを支える仕組み", "The mechanism that supports it in the design"], "s": ["承認は見せた内容と人間自身の言葉や選択で証明するので、AIが書いた文章は承認になりません", "Approval is proven by what was shown and the principal's own words or choice. The AI's own text is not an approval"], "who": "ddl"},
       {"t": ["ハーネスのメモリ", "A harness's memory"], "s": ["書くのはエージェントなので、人間にとっては多くの場合当てはまりません。保存時に承認を求める製品もありますが、求めない場面も残ります", "For the human, it usually does not hold. The agent writes it. Some products ask for approval when saving, but there remain situations where they do not"]}]}]}]},
 {
   "page": "philosophy",
@@ -421,7 +421,7 @@
 {
   "page": "philosophy",
   "n": 8,
-  "foot": ["色の付いた箱は人間が判断する場面です。/draftで始める作業では、Principalが判断する場面は2回あります。何も実装しないうちにCardで提案を見る場面と、できあがったものをPRで見る場面です。ただし実装するものがない変更（文言だけの修正）では、できあがったPRを1回だけ見て判断します。「進める」という判断は計画と委任の承認を兼ね、「承認する」という判断でそのCardは完了します。", "The coloured boxes are where people decide. For work that starts with /draft, the principal decides at two points: on the proposal, on its Card, before anything is built, and on the finished work, in a pull request. A change with nothing to build (wording only) is asked once, as a finished pull request. The decision “Go” also approves the plan and its mandate, and the decision “Approve” ends that Card."],
+  "foot": ["色の付いた箱は人間が判断する場面です。/draftで始める作業では、Principalが判断する場面は3つあります。体験の文と見通しを見る場面、計画を見る場面、できあがったものをPRで見る場面です。まだ決まっていないものには、まとめて答えられます。ただし実装するものがない変更（文言だけの修正）では、できあがったPRを1回だけ見て判断します。計画への「いいね」は委任の承認を兼ね、「承認する」という判断でそのCardは完了します。", "The coloured boxes are where people decide. For work that starts with /draft, the principal decides at three points: on the experience sentences with their outlook, on the plan, and on the finished work, in a pull request. What stands open may be answered at once. A change with nothing to build (wording only) is asked once, as a finished pull request. “Looks good” to the plan also approves its mandate, and the decision “Approve” ends that Card."],
   "left_out": [],
   "tabs": [
    {"name": ["PEP", "PEP"], "groups": [
@@ -439,10 +439,10 @@
       {"t": ["6週間で実装", "Build in six weeks"]},
       {"t": ["クールダウン（2週間）", "Cool-down (two weeks)"]}]}]},
    {"name": ["DDL", "DDL"], "groups": [
-    {"note": ["人間が2回判断する", "The principal decides twice"], "as": "flow", "items": [
-      {"t": ["Card", "Card"]},
-      {"t": ["体験を書く", "Write the experience"], "s": ["デザインと履歴だけ", "design and history only"]},
-      {"t": ["Cardで提案", "Proposal on the Card"], "s": ["進める、修正、見送り、保留", "Go, Revise, Pass, Hold"], "who": "you"},
+    {"note": ["人間が関われないあいだは、見込みでPRまで作り、実装のピッチで判断する", "While the principal cannot take part, it is built as a guess up to a PR and decided at the build pitch"], "as": "flow", "items": [
+      {"t": ["体験を話す", "Talk over the experience"], "s": ["しっくりくるまで直す", "until it feels right"]},
+      {"t": ["体験の文と見通し", "Sentences and outlook"], "s": ["いいね、修正", "Looks good, Revise"], "who": "you"},
+      {"t": ["計画", "Plan"], "s": ["いいね、修正、見送り、保留", "Looks good, Revise, Pass, Hold"], "who": "you"},
       {"t": ["同じブランチで実装", "Build on the same branch"]},
       {"t": ["できたらPRを立てる", "Open the PR once it is finished"]},
       {"t": ["実装のピッチ", "Build pitch"], "s": ["承認する、承認しない", "Approve, Don't approve"], "who": "you"},
@@ -473,7 +473,7 @@
    {"name": ["使う水準", "Levels DDL uses"], "note": ["水準10がいちばん自動で、水準1では人間がすべてを担います", "Level 10 is the most automatic. At level 1 the human does everything"], "groups": [
     {"as": "list", "items": [
       {"t": ["水準7: 自動で実行し、必ず人間に伝える", "Level 7: Executes automatically, then necessarily informs the human"], "s": ["DDLでは: 委任の範囲内の作業です。確認なしで実行し、コミットと拒否を記録して、最後の報告で集計します", "In DDL: Work inside the mandate. It is carried out without asking, commits and denials are recorded, and the final report counts them"], "who": "ddl"},
-      {"t": ["水準5: 人間が承認すれば、その提案を実行する", "Level 5: Executes its suggestion if the human approves"], "s": ["DDLでは: 体験の保存、計画と委任、ピッチ、リリースです", "In DDL: Saving an experience, a plan and its mandate, a pitch, a release"], "who": "you"},
+      {"t": ["水準5: 人間が承認すれば、その提案を実行する", "Level 5: Executes its suggestion if the human approves"], "s": ["DDLでは: 体験の文と見通し、計画と委任、ピッチ、リリースです", "In DDL: The experience sentences and their outlook, a plan and its mandate, a pitch, a release"], "who": "you"},
       {"t": ["水準4: 案を1つ提案する", "Level 4: Suggests one alternative"], "s": ["DDLでは: 報告の形式で、推奨案を1つ示します", "In DDL: The shape of a report: it shows one recommendation"], "who": "ddl"},
       {"t": ["水準3: 選択肢を少数に絞る", "Level 3: Narrows the selection down to a few"], "s": ["DDLでは: 報告の形式で、両立する選択肢を重要なリスクが分かる短い一覧にまとめます", "In DDL: The shape of a report: it gathers the compatible choices in a short list where the material risks can be seen"], "who": "ddl"}]}]},
    {"name": ["使わない水準", "Levels not used"], "note": ["水準10がいちばん自動で、水準1では人間がすべてを担います", "Level 10 is the most automatic. At level 1 the human does everything"], "groups": [
@@ -481,7 +481,7 @@
       {"t": ["水準10: すべてを決定し、人間を無視して自律的に行動する", "Level 10: Decides everything and acts autonomously, ignoring the human"]},
       {"t": ["水準9: コンピューターが伝えると決めたときだけ、人間に伝える", "Level 9: Informs the human only if the computer decides to"]},
       {"t": ["水準8: 求められたときだけ、人間に伝える", "Level 8: Informs the human only if asked"]},
-      {"t": ["水準6: 人間が拒否できる制限時間を設け、過ぎると自動で実行する", "Level 6: Allows the human a restricted time to veto before executing automatically"], "s": ["時間切れでは何も決まらず、未回答は承認とみなされません", "A timeout decides nothing, and no answer is not approval"]},
+      {"t": ["水準6: 人間が拒否できる制限時間を設け、過ぎると自動で実行する", "Level 6: Allows the human a restricted time to veto before executing automatically"], "s": ["承認には使いません。未回答は承認とみなされません。体験の文や計画の質問が時間切れになると、見込みで作業を進めますが、PRで止めてPrincipalが判断します", "Not used for approval: no answer is never a yes. When a question about the experience sentences or the plan times out, the work goes on as a guess, and only as far as a pull request, where the principal decides"]},
       {"t": ["水準2: 決定と行動の選択肢を、すべて示す", "Level 2: Offers a complete set of decision and action alternatives"]},
       {"t": ["水準1: 何も支援しない。人間がすべての決定と行動を担う", "Level 1: Offers no assistance: the human makes all decisions and takes all actions"]}]}]}]},
 {
@@ -614,7 +614,7 @@
       {"t": ["長時間動くエージェントのハーネス", "A harness for long-running agents"], "s": ["記事には記載がありません", "The article does not say"], "who": "field"},
       {"t": ["エージェントがコードを書く開発（OpenAIの報告）", "Development written by agents (OpenAI's report)"], "s": ["人間がPRを見ることもありますが、必須ではありません", "People may look at a pull request, but do not have to"], "who": "field"},
       {"t": ["ハーネスの自動メモリ", "A harness's automatic memory"], "s": ["ありません。コンテキストとして読み込まれますが、その内容に従うことは強制されません", "Nowhere. It is treated as context, not as enforced configuration"], "who": "field"},
-      {"t": ["DDL", "DDL"], "s": ["提示された提案への回答、計画と委任、実装のピッチ", "The answer to the proposal shown, the plan and its mandate, the build pitch"], "who": "strong"}]}]},
+      {"t": ["DDL", "DDL"], "s": ["体験の文と見通し、計画と委任、実装のピッチ", "The experience sentences and their outlook, the plan and its mandate, the build pitch"], "who": "strong"}]}]},
    {"name": ["実装後", "After the build"], "groups": [
     {"as": "list", "items": [
       {"t": ["仕様駆動開発", "Spec-driven development"], "s": ["形態によって、破棄する、維持し続ける、仕様だけを編集する", "Depending on the form: thrown away, kept up, or the only thing people edit"], "who": "field"},
@@ -683,9 +683,9 @@
       {"t": ["converge", "converge"], "s": ["コードを仕様と照合", "checks code against spec"]}]}]},
    {"name": ["DDL", "DDL"], "groups": [
     {"as": "flow", "items": [
-      {"t": ["Card", "Card"]},
       {"t": ["draft", "draft"], "s": ["体験、確定事項、完了条件", "experience, binding decisions, done criteria"]},
-      {"t": ["提案", "Proposal"], "s": ["体験、計画、委任を1回で判断し、記録に残す", "experience, plan and mandate decided at once, and recorded"], "who": "you"},
+      {"t": ["体験の文", "Sentences"], "s": ["「いいね」で合意し、Cardに残す", "agreed with the outlook, kept on the Card"], "who": "you"},
+      {"t": ["計画", "Plan"], "s": ["委任の承認も兼ねる", "also approves the mandate"], "who": "you"},
       {"t": ["実装", "Build"]},
       {"t": ["別モデルのレビュー", "Another model checks"], "s": ["実装の会話を見ない", "without seeing the writer's conversation"]},
       {"t": ["Close", "Close"], "s": ["デザインに反映。終わった分は履歴へ", "into the design; what is finished, to the history"]},
@@ -781,10 +781,10 @@
       {"t": ["15万を超えるスターが付くユーザー基盤とGitHubの社員によるメンテナンスがあります", "It has a user base with more than 150,000 stars, and maintenance by GitHub's staff"], "who": "field"}]}]},
    {"name": ["DDLだけ", "Only in DDL"], "groups": [
     {"h": ["DDLだけの特徴", "Only in DDL"], "as": "list", "items": [
-      {"t": ["人間の承認を質問と回答の記録として残し、計画は範囲と期限のある委任とともに承認します", "It keeps the principal's approval as a record of question and answer. A plan is approved together with a mandate that has a scope and an expiry"], "who": "ddl"},
+      {"t": ["人間の承認を、見せた内容と人間の答えの記録として残し、計画は範囲と期限のある委任とともに承認します", "It keeps the principal's approval as a record of what was shown and what they answered. A plan is approved together with a mandate that has a scope and an expiry"], "who": "ddl"},
       {"t": ["機械的にチェックできるルールをゲートが強制し、質問、待ち時間、拒否を集計します", "The gate enforces the rules that can be checked mechanically, and counts questions, waiting and denials"], "who": "ddl"},
       {"t": ["バージョンを提供するたびにレビューコマンドを実行し、原則として別のホストのモデルがレビューします", "The review command is run for each delivered version, and as a rule the other host's model reads it"], "who": "ddl"},
-      {"t": ["作業はCard 1枚、ブランチ1本、PR 1本で進めます。/draftで始める作業は実装前にCardで提案を見て判断し、Turnで伝えた小さな修正は提案なしで実装します", "Work goes as one Card, one branch and one pull request. Work that starts with /draft is decided as a proposal on its Card before it is built. A small fix said in a Turn is built without a proposal"], "who": "ddl"},
+      {"t": ["作業はCard 1枚、ブランチ1本、PR 1本で進めます。/draftで始める作業は実装前に体験の文と計画に合意し、Turnで伝えた不具合は確認なしで修正します", "Work goes as one Card, one branch and one pull request. Work that starts with /draft has its experience sentences and its plan agreed before it is built. A defect said in a Turn is fixed without asking first"], "who": "ddl"},
       {"t": ["使って分かったことを小さなバージョンでループに戻すTurnと、使われ方を読んでCardを作成するWatchがあります", "It has the Turn, which brings what use teaches back into the loop in small versions, and Watch, which reads how it is used and raises Cards"], "who": "ddl"},
       {"t": ["判断が必要な事項を1つの朝のブリーフにまとめ、夜間は何もマージしません", "It gathers decisions in one morning brief and merges nothing at night"], "who": "ddl"},
       {"t": ["作業を完了する手順として、終了した段階と条件を履歴に移すことが決まっています", "It makes moving finished stages and conditions to the history a fixed step of closing the work"], "s": ["実装済みの体験の本文もそこで移せます", "The body of an experience that has been built can move there too"], "who": "ddl"}]}]}]},
@@ -803,12 +803,12 @@
     {"h": ["Copilotのクラウドエージェント", "Copilot's cloud agent"], "as": "list", "items": [
       {"t": ["計画は依頼すれば作成されますが、必須の手順ではありません", "A plan comes if you ask for one. It is not a required step"], "who": "field"}]},
     {"h": ["DDLのリード", "DDL's lead"], "as": "list", "items": [
-      {"t": ["/draftで始める作業は実装前にCardで提案を見て判断し、Turnで伝えた小さな修正は提案なしで実装します", "Work that starts with /draft is decided as a proposal on its Card before it is built. A small fix said in a Turn is built without a proposal"], "who": "ddl"}]}]},
+      {"t": ["/draftで始める作業は実装前に体験の文と計画に合意し、Turnで伝えた不具合は確認なしで修正します", "Work that starts with /draft has its experience sentences and its plan agreed before it is built. A defect said in a Turn is fixed without asking first"], "who": "ddl"}]}]},
    {"name": ["レビューと検証", "Review and verification"], "groups": [
     {"h": ["Copilotのクラウドエージェント", "Copilot's cloud agent"], "note": ["PRをレビュー可能にする", "Marking a pull request ready for review"], "as": "list", "items": [
       {"t": ["できません", "It cannot"], "who": "field"}]},
     {"h": ["DDLのリード", "DDL's lead"], "note": ["PRをレビュー可能にする", "Marking a pull request ready for review"], "as": "list", "items": [
-      {"t": ["ドラフトPRを使わないので、この操作はありません", "There is nothing to mark, because DDL uses no draft pull request"], "s": ["「進める」と判断された提案を実装し、できあがってからPRを立てて承認を求めます", "The lead builds a proposal decided \"Go\" and opens a pull request once the work is finished, to ask for approval"], "who": "ddl"}]},
+      {"t": ["ドラフトPRを使わないので、この操作はありません", "There is nothing to mark, because DDL uses no draft pull request"], "s": ["合意した計画を実装し、できあがってからPRを立てて承認を求めます", "The lead builds the agreed plan and opens a pull request once the work is finished, to ask for approval"], "who": "ddl"}]},
     {"h": ["Copilotのクラウドエージェント", "Copilot's cloud agent"], "note": ["検証", "Verification"], "as": "list", "items": [
       {"t": ["Copilotコードレビューがもう1つの意見を示しますが、コードを書いたモデルと別のモデルであることは保証されていません", "Copilot code review gives a second opinion. It is not guaranteed that the model differs from the one that wrote the code"], "who": "field"}]},
     {"h": ["DDLのリード", "DDL's lead"], "note": ["検証", "Verification"], "as": "list", "items": [
@@ -847,7 +847,7 @@
     {"h": ["カスタム指示（AGENTS.mdなど）", "Custom instructions (AGENTS.md and others)"], "as": "list", "items": [
       {"t": ["ファイルの変更として人間がマージします", "A person merges it as a change to a file"]}]},
     {"h": ["DDLのデザイン", "DDL's design"], "as": "list", "items": [
-      {"t": ["提示された提案に人間が回答することで承認し、その回答が記録に残ります", "The principal approves by answering the proposal shown, and the answer stays in the record"], "s": ["mainのデザインに入るのはそのあとです", "Only then does it enter main's design"], "who": "ddl"}]}]},
+      {"t": ["全文を見せたドラフトに人間が答えることで承認し、その回答が記録に残ります", "The principal approves by answering the draft shown whole, and the answer stays in the record"], "s": ["mainのデザインに入るのはそのあとです", "Only then does it enter main's design"], "who": "ddl"}]}]},
    {"name": ["どこまで共有されるか", "How far it reaches"], "groups": [
     {"h": ["Copilot Memory", "Copilot Memory"], "as": "list", "items": [
       {"t": ["Copilotの製品間で共有され、リポジトリに関する事実は共同作業者とも共有されます", "It is shared among Copilot's products. Facts about a repository are shared with collaborators too"], "who": "field"}]},
@@ -899,7 +899,7 @@
     {"h": ["エージェントに許可されること（lever）", "What the agent may do (lever)"], "as": "list", "items": [
       {"t": ["ブランチにプッシュし、ドラフトPRを開く", "Push to a branch and open a draft pull request"], "who": "field"}]},
     {"h": ["DDLで対応するもの", "Its counterpart in DDL"], "as": "list", "items": [
-      {"t": ["Draftです", "Draft"], "s": ["デザインだけをブランチにプッシュし、ドラフトPRは開かずにCardで提案します。Watchが作成したCardと人間が不在の間のCardの修正は、できあがったPRの段階で止めます", "It pushes only the design to the branch and proposes it on the Card, with no draft pull request. A Card that Watch raised, and a fix of a Card while the principal is away, stop at a finished pull request"], "who": "ddl"}]}]},
+      {"t": ["Draftです", "Draft"], "s": ["体験を話し合い、合意したデザインだけをブランチにプッシュし、ドラフトPRは開きません。Watchが作成したCardと人間が不在の間のCardの修正は、できあがったPRの段階で止めます", "It talks the experience over and pushes only the agreed design to the branch, with no draft pull request. A Card that Watch raised, and a fix of a Card while the principal is away, stop at a finished pull request"], "who": "ddl"}]}]},
    {"name": ["L0", "L0"], "note": ["提案", "Propose"], "groups": [
     {"h": ["エージェントに許可されること（lever）", "What the agent may do (lever)"], "as": "list", "items": [
       {"t": ["コメント、Issue、報告", "Comments, Issues, reports"], "s": ["プッシュはしない", "No push"], "who": "field"}]},
@@ -928,7 +928,7 @@
     {"h": ["squad", "squad"], "as": "list", "items": [
       {"t": ["エージェントは受信トレイに書き、コーディネーターが受け入れたものを記録します", "Agents write to an inbox, and the coordinator records what it accepts"], "who": "field"}]},
     {"h": ["DDL", "DDL"], "as": "list", "items": [
-      {"t": ["人間だけというルールで（指示として守ります）、承認は用意した質問と人間の回答で証明します", "By rule, only the principal (kept as an instruction). Approval is proven by a prepared question and the principal's answer"], "who": "ddl"}]}]},
+      {"t": ["人間だけというルールで（指示として守ります）、承認は見せた内容と人間自身の言葉や選択で証明します", "By rule, only the principal (kept as an instruction). Approval is proven by what was shown and the principal's own words or choice"], "who": "ddl"}]}]},
    {"name": ["誰が理由を書くか", "Who writes the reason"], "groups": [
     {"h": ["Chopin", "Chopin"], "as": "list", "items": [
       {"t": ["エージェントが1文の理由のドラフトを自動で書き、人間が修正できます", "An agent automatically drafts a reason of one sentence, which people can correct"], "who": "field"}]},
@@ -946,7 +946,7 @@
     {"h": ["squad", "squad"], "as": "list", "items": [
       {"t": ["確認した範囲では、記載がありません", "Not stated within what was read"], "who": "field"}]},
     {"h": ["DDL", "DDL"], "as": "list", "items": [
-      {"t": ["確定事項に関わる場合は、作業を止めて確認し、任された選択は未決定として表の下に記載します", "Where a binding decision is concerned, the work stops and asks. A delegated choice is listed under the table as undecided"], "who": "ddl"}]}]},
+      {"t": ["確定事項に関わる場合は、作業を止めて確認し、任された選択は未決定として表の下に記載します。Principalが関われない間、ほかは見込みで実装し、まだ合意していないと示してPRで止めます", "Where a binding decision is concerned, the work stops and asks. A delegated choice is listed under the table as undecided. While the principal cannot take part, the rest is built as a guess marked as not agreed yet, up to a pull request"], "who": "ddl"}]}]},
    {"name": ["計画が守られる保証", "What guarantees that the plan is followed"], "groups": [
     {"h": ["Chopin", "Chopin"], "as": "list", "items": [
       {"t": ["ありません", "Nothing"], "who": "field"}]},
@@ -984,7 +984,7 @@
       {"t": ["実装し終えた体験の本文を履歴ファイルに移せる", "Being able to move the body of an experience that has been built to the history"], "s": ["4つの方法の1つは、仕様を保守の対象から外します", "One of its four ways takes the spec out of maintenance"]}]},
     {"h": ["見当たらない", "Not found"], "as": "list", "items": [
       {"t": ["実装していないモデルによる検証", "Verification by a model that did not write"]},
-      {"t": ["Issue、ブランチ、PRと、2回の判断", "Issue, branch and pull request, with two decisions"], "s": ["中核の機能はコミットもPRの作成も行いません", "The core makes neither commits nor pull requests"]},
+      {"t": ["Issue、ブランチ、PRと、実装前の合意、実装後の承認", "Issue, branch and pull request, with agreement before the build and approval after it"], "s": ["中核の機能はコミットもPRの作成も行いません", "The core makes neither commits nor pull requests"]},
       {"t": ["使われ方をもとに自分の進め方を修正する", "Fixing its own way of working from how it is used"]}]}]},
    {"name": ["Copilot本体", "Copilot itself"], "note": ["DDLの要素がCopilot本体にあるか", "Is each element of DDL found in Copilot itself?"], "groups": [
     {"h": ["あり", "Yes"], "as": "list", "items": [
@@ -994,7 +994,7 @@
       {"t": ["作る前に、人間が承認した文書がある", "A document a human approved, before building"], "s": ["計画は依頼すれば作成されます", "A plan comes if you ask for one"]},
       {"t": ["承認の証拠と、期限付きの範囲", "Evidence of approval, and a scope with an expiry"], "s": ["依頼した人は承認できず、ルールセットが適用されます", "The person who asked cannot approve, and rulesets apply"]},
       {"t": ["実装していないモデルによる検証", "Verification by a model that did not write"], "s": ["コードレビューで意見が加わりますが、別のモデルである保証はありません", "Code review adds an opinion. It does not guarantee another model"]},
-      {"t": ["Issue、ブランチ、PRと、2回の判断", "Issue, branch and pull request, with two decisions"], "s": ["IssueからPRまで対応し、判断は1回です", "From Issue to pull request, with one decision"]},
+      {"t": ["Issue、ブランチ、PRと、実装前の合意、実装後の承認", "Issue, branch and pull request, with agreement before the build and approval after it"], "s": ["IssueからPRまで対応し、判断は1回です", "From Issue to pull request, with one decision"]},
       {"t": ["使われ方をもとに自分の進め方を修正する", "Fixing its own way of working from how it is used"], "s": ["Dreamingと、学習する自動化。指示と自動化の変更は人間が承認し、記憶は承認なしで更新されます", "Dreaming and automations that learn. People approve changes to instructions and automations; memory changes without approval"]},
       {"t": ["複数のハーネスで同じものが動作する", "The same thing running on several harnesses"], "s": ["ClaudeとCodexは公開プレビュー", "Claude and Codex in public preview"]}]},
     {"h": ["見当たらない", "Not found"], "as": "list", "items": [
@@ -1008,7 +1008,7 @@
     {"h": ["一部", "Partly"], "as": "list", "items": [
       {"t": ["承認の証拠と、期限付きの範囲", "Evidence of approval, and a scope with an expiry"], "s": ["自律レベルと、出典と期限の記録", "Levels of autonomy, and records of source and expiry"]},
       {"t": ["実装していないモデルによる検証", "Verification by a model that did not write"], "s": ["複数のモデルの意見が一致した点を見ます", "It looks at what several models agree on"]},
-      {"t": ["Issue、ブランチ、PRと、2回の判断", "Issue, branch and pull request, with two decisions"], "s": ["親のIssueと、レーンごとの子Issue", "A parent Issue, and a child per lane"]}]},
+      {"t": ["Issue、ブランチ、PRと、実装前の合意、実装後の承認", "Issue, branch and pull request, with agreement before the build and approval after it"], "s": ["親のIssueと、レーンごとの子Issue", "A parent Issue, and a child per lane"]}]},
     {"h": ["初期段階", "Early stage"], "as": "list", "items": [
       {"t": ["拡張の仕組みと、幅広い利用者", "A mechanism for extensions, and a wide user base"]}]},
     {"h": ["ない", "None"], "as": "list", "items": [
@@ -1024,7 +1024,7 @@
     {"h": ["一部", "Partly"], "as": "list", "items": [
       {"t": ["承認の証拠と、期限付きの範囲", "Evidence of approval, and a scope with an expiry"], "s": ["決定の記録。エージェントも決定を確定できます", "A record of decisions. An agent can settle one too"]},
       {"t": ["実装していないモデルによる検証", "Verification by a model that did not write"], "s": ["PDD Kitでは検証器に加え、実装したモデルとは別の2系統のモデルが証明を崩せないか試します", "Besides the verifier, PDD Kit has two model families other than the writer's try to break the proof"]},
-      {"t": ["Issue、ブランチ、PRと、2回の判断", "Issue, branch and pull request, with two decisions"], "s": ["計画からPRまで", "From plan to pull request"]},
+      {"t": ["Issue、ブランチ、PRと、実装前の合意、実装後の承認", "Issue, branch and pull request, with agreement before the build and approval after it"], "s": ["計画からPRまで", "From plan to pull request"]},
       {"t": ["人が決めることを形だけにしない", "Keep what people decide from becoming a formality"], "s": ["レビューの対象をコードから意図に移します", "It moves review from the code to the intent"]},
       {"t": ["複数のハーネスで同じものが動作する", "The same thing running on several harnesses"], "s": ["外部のエージェントを接続できます", "Outside agents can be connected"]}]},
     {"h": ["試作", "Prototype"], "as": "list", "items": [
@@ -1056,8 +1056,8 @@
       {"a": {"t": ["あなた", "You"], "who": "you"}, "b": {"t": ["Turn", "Turn"], "who": "ddl"}, "via": ["使って気づいたこと", "what you notice in use"]}]}]},
    {"name": ["会話", "Conversations"], "note": ["どれも、担当作業のリード", "each the lead of its own work"], "groups": [
     {"as": "list", "items": [
-      {"t": ["Draft", "Draft"], "s": ["体験を書いて、Cardで提案する", "Writes the experience, proposes it on a Card"], "who": "ddl"},
-      {"t": ["Stage", "Stage"], "s": ["承認された提案を実装する。担当のワーカーは2〜4", "Builds a proposal decided Go, with two to four writers"], "who": "ddl", "ideas": [4]},
+      {"t": ["Draft", "Draft"], "s": ["体験を話し合い、文にして合意する", "Talks the experience over, agrees on it"], "who": "ddl"},
+      {"t": ["Stage", "Stage"], "s": ["合意した計画を実装する。担当のワーカーは2〜4", "Builds an agreed plan with two to four writers"], "who": "ddl", "ideas": [4]},
       {"t": ["Turn", "Turn"], "s": ["伝えられた点を修正し、小さな更新で反映", "Fixes what is said, delivers it in small versions"], "who": "ddl", "ideas": [5]},
       {"t": ["Watch", "Watch"], "s": ["フィールドを見て、Cardを作る", "Looks at the field, raises Cards"], "who": "ddl", "ideas": [6]}]}]},
    {"name": ["DDLの土台", "Foundation"], "groups": [
@@ -1072,7 +1072,7 @@
       {"t": ["ハーネス", "Harness"], "s": ["Claude Code、Codex（フック、指示のインポート、エージェント定義）", "Claude Code, Codex (hooks, instruction-file imports, agent definitions)"], "who": "ddl"}]}]},
    {"name": ["GitとGitHub", "Git, GitHub"], "note": ["非公開ソース", "private source"], "groups": [
     {"as": "flow", "items": [
-      {"t": ["Card（Issue）", "Card (Issue)"], "s": ["提案", "proposal"], "who": "git"},
+      {"t": ["Card（Issue）", "Card (Issue)"], "s": ["合意した内容", "agreement"], "who": "git"},
       {"t": ["ブランチ", "Branch"], "who": "git"},
       {"t": ["PR", "PR"], "s": ["実装のピッチ", "build pitch"], "who": "git", "ideas": [3]},
       {"t": ["main", "main"], "who": "git"},

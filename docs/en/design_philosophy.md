@@ -28,7 +28,7 @@ The samples of the screen come from a real run in this order. Where they are lon
 
 [Once DDL is installed](../../README.md#install), make a new folder, open it in Claude Code or Codex, and type `/ddl`. In Codex it is `$ddl`, and the other words below that start with `/` start with `$` there too.
 
-The agent looks into the folder and then asks its first question. On the way, Claude Code or Codex may ask whether it may read or write a file. Look at what it asks, allow it, and the work goes on.
+The agent looks into the folder and then asks its first question. The first time on this machine, it asks one thing before that, once: how long a question stays on the screen, "10 minutes (Recommended)", "5 minutes" or "Never closes". On Claude Code the time holds in projects without DDL too, and `/ddl 5m`, for example, changes it later. On the way, Claude Code or Codex may ask whether it may read or write a file. Look at what it asks, allow it, and the work goes on.
 
 ### Choose One of Three
 
@@ -68,7 +68,7 @@ Read the sentences that came back and say what is not as you meant it. In the ex
 
 ### Save It With "Looks Good"
 
-When the sentences are there, the whole draft is shown, and you are asked whether to save it.
+When the sentences are there, the whole draft is shown, with the outlook, what comes in which order, and you are asked whether to save it.
 
 ```text
 Decision: Save this draft of the day-out packing page as the design?
@@ -78,9 +78,11 @@ Consequence: Looks good writes it to design.md in this folder, including the thi
 
 Read all of it. What you left open is filled with the agent's proposals, and it says which those are, so look at them closely. Choose "Looks good" when it is what you want, or "Revise" and say what to change. "Looks good" saves the sentences in `design.md` in your folder.
 
+Words typed instead of a choice are neither "Looks good" nor "Revise": the talk goes on, and you are asked again with the sentences put right. A question that closes when its time is up has not been answered either. In Aria and Sonata nothing is saved and nothing is built, and it waits until you speak again.
+
 ### Have It Built
 
-Say "build it", or type `/realize`. Before it starts, you are asked once about the plan.
+Say "build it", or type `/realize`. Before anything is built, the plan comes back: what is built in which order, when you can see it, and what the agent may decide without asking. For small work it is a line or two.
 
 ```text
 Decision: Build the day-out packing page as designed?
@@ -88,7 +90,7 @@ Recommendation: Looks good, because one file you open in a browser gives you eve
 [Looks good / Revise]
 ```
 
-On "Looks good", the agent builds the page, runs it and checks it. In the example this took a little over a minute.
+You can correct it by words, as you did the sentences. On "Looks good", the agent builds the page, runs it and checks it. In the example this took a little over a minute.
 
 ### Open It and Use It
 
@@ -102,7 +104,7 @@ Now use it as if you meant it. The page of the example has buttons for the beach
 
 ### Say What Bothers You, and Close With "OK"
 
-Say what you noticed, as it comes. In the example it was: "The letters are small. I press with one hand while I pack, so make the list and the places to press bigger." The sentences in `design.md` and the page are put right together.
+Say what you noticed, as it comes. In the example it was: "The letters are small. I press with one hand while I pack, so make the list and the places to press bigger." When an experience sentence changes, it comes back first, before and after. On your "Looks good", the sentences in `design.md` and the page are put right together. When none changes, it is put right at once.
 
 > The page is bigger now; reload `index.html` to see it:
 >
@@ -115,7 +117,7 @@ You may also be given two choices, "OK" and "Say more". Choose "Say more" and sp
 You speak, correct, have it built, use it and have it put right in the same order, whichever you choose. This is what each adds:
 
 - **Sonata**: A history of the changes is kept. The folder is managed with Git, a tool that keeps the history of changes, and your last "OK" makes what was built one entry in it. The files set up at the start are shown and recorded the same way.
-- **Symphony**: Several conversations run side by side, and the thing gets better every day. The sentences that change and the plan stand on a Card, a GitHub issue, and the building starts when you choose "Go". What was built becomes a pull request, and goes in when you answer "Approve". At the start you settle only the name of a private GitHub repository, a place that holds the files with their history. The default settings go into `design.md`, so even before anything is built you can open `/turn`, which fixes what you notice in use, and `/watch`, which looks at how the thing is used.
+- **Symphony**: Several conversations run side by side, and the thing gets better every day. The sentences and the outlook you agreed to stay on a Card, a GitHub issue. What was built becomes a pull request, and goes in when you answer "Approve". Work goes on while you are away: what you have not answered is built as the agent's guess, marked as not agreed yet, and waits for you as a pull request. At the start you settle only the name of a private GitHub repository, a place that holds the files with their history. The default settings go into `design.md`, so even before anything is built you can open `/turn`, which fixes what you notice in use, and `/watch`, which looks at how the thing is used.
 
 ## Background: The Session Discontinuity Problem
 
@@ -214,7 +216,7 @@ Draft gives back what it heard as experience sentences in the conversation, and 
 
 **Intent:** Manifest the experience written in design.md as working code.
 
-`/realize` manifests the experience written in the design as working code, honoring its Binding Decisions. It follows the documented principles and Direction, and says so when there is a reason to leave Direction. It stops at the human gates, and asks during the work only when the work would leave the approved scope or go against a Binding Decision.
+`/realize` manifests the experience written in the design as working code, honoring its Binding Decisions. It starts once the plan has its "Looks good". It follows the documented principles and Direction, and says so when there is a reason to leave Direction. It stops at the human gates, and asks during the work only when the work would leave the approved scope or go against a Binding Decision.
 
 ### Reflect
 
@@ -375,8 +377,8 @@ The workflow page ([`experience/index.html`](https://snowlightpath.github.io/DDL
 
 There are four kinds of conversation, and the principal starts each by typing its command. Every conversation is the lead of its own work.
 
-- A **Draft** (`/draft`) writes an experience and proposes it. Any number can be open.
-- A **Stage** (`/realize`) builds an approved proposal. Any number can be open.
+- A **Draft** (`/draft`) talks an experience into sentences and keeps what was agreed on a Card. Any number can be open.
+- A **Stage** (`/realize`) brings back the plan and builds the agreed experience. Any number can be open.
 - A **Turn** (`/turn`) fixes what the principal notices in use and delivers it. A project has one.
 - A **Watch** (`/watch`, closed with `/watch close`) reads how the thing is used and finds what to fix. It only raises Cards and decides nothing. A project has one.
 
@@ -396,15 +398,15 @@ The handover can also happen by itself right after a summary. For that, write DD
 
 In Symphony, work goes as one Card, one branch (`card/<number>-<short-name>`) and one pull request. They are kept in the one private repository that design.md's `## GitHub` section names. A Card is as large as one block of experience the principal can try and decide in five minutes. The Card is the record of the talk, and the pull request is how the design and the code reach main; neither replaces the design. Whichever conversation did the work, it enters main only when its pull request is merged. So the design on main holds only what was built and merged, and the design not yet built is on the Card's branch.
 
-The principal is asked to decide twice, and each time is called a pitch: a proposal on the Card before building, and a request for approval in the pull request once the work is finished. Of the three decisions, the two on the draft and the plan are joined in the one proposal and decided by "Go", and the last "OK" becomes "Approve". A small fix said in a Turn needs no proposal, and when it meets the conditions for arriving without asking, its pull request is not asked about either.
+The experience sentences and the outlook that got a "Looks good" in the conversation stay on the Card. After that the principal is asked to decide twice: on the plan, on the Card before building, and on the finished work, in its pull request. Showing finished work and asking to approve it is called a pitch. The plan is decided by "Looks good", and the last "OK" becomes "Approve". A small fix said in a Turn needs no proposal, and when it meets the conditions for arriving without asking, its pull request is not asked about either.
 
 **One Card, through two decisions, into main**
 
-![One Card goes through one branch and one pull request. The proposal is asked on the Card, with the experience sentences that change, before and after. On Go, the work is built on the same branch, with no pull request meanwhile. Once it is finished, a pull request goes up as the build pitch: Approve takes it into main, and the Card closes. On Don’t approve the pull request closes: to fix it, the work is fixed and the same one is opened again; to stop, the Card closes with the reason, and the work ends there.](../../assets/guide/card.en.svg)
+![One Card goes through one branch and one pull request. The proposal is asked on the Card, with the experience sentences that change, before and after. On Looks good, the work is built on the same branch, with no pull request meanwhile. Once it is finished, a pull request goes up as the build pitch: Approve takes it into main, and the Card closes. On Don’t approve the pull request closes: to fix it, the work is fixed and the same one is opened again; to stop, the Card closes with the reason, and the work ends there.](../../assets/guide/card.en.svg)
 
 ### Proposal
 
-When design.md names a private GitHub repository, Draft makes the Card, branches from main and commits only design.md and the history file. On the Card it sets every experience sentence that changes, before and after, with the changes to Binding Decisions, the Direction, and the mandate it asks for (how far the work may go without asking). What Draft added and the principal did not say is set apart as "assumptions".
+When design.md names a private GitHub repository, Draft makes the Card once the sentences and the outlook have their "Looks good", branches from main and commits only design.md and the history file. On the Card it sets every experience sentence that changes, before and after, with the changes to Binding Decisions and the Direction. What Draft added and the principal did not say is set apart as "assumptions". When the principal says "build it", the plan is asked there, with the mandate it needs (how far the work may go without asking).
 
 ```
 Proposal, Card #32 · card/32-undo · 2 files (design.md, design-history.md)
@@ -412,10 +414,11 @@ Before: The last action can be undone once
 After: Actions can be undone any number of times
 Added: An undone action can be redone
 Changes no Binding Decision. 4 items, mandate inside src and tests, until 18:00 today
-[Go / Revise / Pass / Hold]
+No answer in 10 minutes: built as a guess, up to a pull request
+[Looks good / Revise / Pass / Hold]
 ```
 
-"Go" approves the plan and its mandate at once, and a Stage starts building on the same branch. On "Revise", the lead asks for a short note, corrects the sentences and asks again. On "Pass", it closes the Card with the reason. On "Hold", it leaves the Card as it is.
+"Looks good" approves the plan and its mandate at once, and a Stage starts building on the same branch. On "Revise", the lead asks for a short note, corrects the plan or the sentences and asks again. On "Pass", it closes the Card with the reason. On "Hold", it leaves the Card as it is.
 
 A Stage commits item by item, and each item passes the checks and is verified by a reviewer (a model that did not write the change).
 
@@ -424,6 +427,8 @@ A Stage commits item by item, and each item passes the checks and is verified by
 Only once the work has been brought back into the design and verified does the pull request go up. Its body and the question that asks for approval both begin with the experience sentences it adds and changes. The body then says, for each experience sentence, whether it was realized and the evidence, how to try it in five minutes, what the lead decided itself (Lead's call), and what changed in the design. The principal decides by trying the result instead of reading the diff.
 
 The question names which branch goes where, and the answer is only "Approve" or "Don't approve". On "Approve" the lead merges exactly the version the principal saw, and the Card closes. This merge is the Close. On "Don't approve" the lead asks briefly whether to fix it, and what, or to stop, and closes the pull request so that it leaves the list. To fix, it adds commits on the same branch, reopens the pull request under the same number and asks again. When nothing is said, it is taken as a fix. To stop, it closes the Card with the reason, then deletes the branch. A pull request with no answer stays in the list, and you are asked about it again the next time you become active.
+
+For what was built while the principal could not take part, the body and the question set "Agreed" apart from "A guess, not agreed yet". "Approve" agrees to the guesses too. On "Don't approve", neither their sentences nor their form stays, in the design or in what is used. When the principal says what differs from a guess, the changed sentences get their "Looks good" and it is fixed, with no second plan.
 
 For either pitch, the lead opens the page of the Card or the pull request in the principal's browser before the question.
 
@@ -445,7 +450,7 @@ A Turn needs a Turn contract in design.md: the `## Turn` section the principal a
 
 The lead spends its time on examining and fixing the problems real use showed, and does not ask the principal to reproduce them. It first writes one failing test from the record real use left behind (Field record), then fixes. Instead of proving more and more, it delivers small versions that can be undone. Every version passes checks that end within minutes (Turn gate), and the undo operation (Rollback) brings back the version before in seconds.
 
-The lead decides how to build it, the tests, the details of wording and the edge cases, and records each on the Card in one line as a Lead's call. The principal's "no" reverts it. The lead stops to ask before building only for a fix that changes a Binding Decision, and for what cannot be undone. For a fix that changes the experience, it first writes the changed experience sentences on the Card, before and after, then builds and pitches it.
+The lead decides how to build it, the tests, the details of wording and the edge cases, and records each on the Card in one line as a Lead's call. The principal's "no" reverts it. The lead stops to ask before building only for a fix that changes a Binding Decision, and for what cannot be undone. For a fix that changes the experience, it first returns the changed experience sentences, before and after, writes them on the Card once they have their "Looks good", then builds and pitches it.
 
 ### Fixes That Arrive Without Asking
 
@@ -527,7 +532,7 @@ It lists everything that waits for a decision, each line with its project's name
 Morning brief: 4 waiting · 2 projects · 3 to decide today
 Build     DDL PR #32          Stop asking twice (a night Turn made it)   [Approve / Don't approve]
 Build     Project A PR #31    Load faster                                [Approve / Don't approve]
-Proposal  Project A Card #32  Undo any number of times                   [Go / Revise / Pass / Hold]
+Proposal  Project A Card #32  Undo any number of times                   [Looks good / Revise / Pass / Hold]
 Pitches moved to tomorrow 1: Proposal DDL Card #33 decisions in one place
 Said in use of DDL (last 7 days): fixes said again 1 (8% of 12 delivered) · conditions to confirm in use: confirmed 2, open 5 (oldest 2026-12-05) · Verdicts 3 (NG 1)
 Said in use of Project A (last 7 days): fixes said again 0 (0% of 18 delivered) · Verdicts 2 (NG 0)
@@ -548,7 +553,7 @@ The numbers are the ones the gate's `context --observe` last saved in that proje
 
 ### Daytime Turn
 
-The daytime Turn is the principal's own. Say what you find as you use the work; a fixed version arrives within minutes, and you use it again. Say a new experience to a Draft, and it becomes a proposal that waits in the morning brief. A fix that does not meet the conditions for arriving without asking stops once its pull request is made, and becomes a build pitch.
+The daytime Turn is the principal's own. Say what you find as you use the work; a fixed version arrives within minutes, and you use it again. Say a new experience to a Draft, and it comes back as sentences and an outlook. A fix that does not meet the conditions for arriving without asking stops once its pull request is made, and becomes a build pitch.
 
 ### Release
 
@@ -556,7 +561,7 @@ Nothing reaches the public until the principal says "release it". The lead shows
 
 ### Night Watch and Turn
 
-At night, Watch reads the field and the project's conversations and raises Cards. The Turn, left open, takes the Cards nobody has taken (their label is Away) through a branch, commits, review and checks to a pull request. The night Turn merges nothing. When no work is left to go on with, it asks about everything that waits at once, and the question stays on the screen.
+At night, Watch reads the field and the project's conversations and raises Cards. The Turn, left open, takes the Cards nobody has taken (their label is Away) through a branch, commits, review and checks to a pull request. The night Turn merges nothing. It puts no question on the screen either: what waits is listed in the morning brief.
 
 > **How it relates to earlier work**
 >
@@ -564,17 +569,19 @@ At night, Watch reads the field and the project's conversations and raises Cards
 
 ## Ask the Principal Only What the Principal Decides
 
-The more questions there are, the more each decision becomes a formality. Companies that make agents report that most permission prompts are approved. And the tendency to rely too much on an automated aid's output cannot be prevented by training or instructions. So rather than asking the principal to be careful, DDL keeps its questions to the experience, the Binding Decisions, the mandate, and what goes out. In Symphony it asks when a Turn opens, at a pitch, at a change to a Binding Decision, at a Card whose problem keeps coming back, and at a release.
+The more questions there are, the more each decision becomes a formality. Companies that make agents report that most permission prompts are approved. And the tendency to rely too much on an automated aid's output cannot be prevented by training or instructions. So rather than asking the principal to be careful, DDL keeps its questions to the experience, the Binding Decisions, the mandate, and what goes out. In Symphony it asks about the experience sentences and the outlook, when a Turn opens, at a pitch, at a change to a Binding Decision, at a Card whose problem keeps coming back, and at a release.
 
 ### When It Asks
 
-The lead never interrupts the principal. Proposals and finished pull requests wait silently in the morning brief. Work goes on while they wait. Everything that waits is asked together, when no work is left to go on with and when the principal becomes active. The principal becomes active by writing in any conversation at the start of their day or after a while away. What is finished while they are active is asked by a conversation that has finished its work, for the other conversations too; one with work left asks nothing and goes on. This is so that the principal decides at their own pace, instead of answering whatever came first. Work that does not fit the limit still moves on in its branch. When the principal says "ask me now", it is asked there and counts, and a plan the principal typed (`/realize`) never waits.
+The sentences, the outlook and the plan of the conversation the principal is in are asked there, on the screen. When the principal says they are leaving, hands it over ("you take it from here"), writes in no conversation for 30 minutes, or a question closes when its time is up, they cannot take part, and only the work goes on. After a closed question, that is its own Card alone. Sentences and plans without an answer are built as a guess, stop at a pull request and wait silently in the morning brief. Merging, publishing, sending, spending and deleting wait until the principal chooses. When they speak again, the talk goes on from there: what was built stays as a draft and is changed to fit what is agreed. It is the same by day and by night, whoever found it and however small it is.
+
+Everything that waits is asked together, when no work is left to go on with and when the principal becomes active. The principal becomes active by writing in any conversation at the start of their day or after a while away. What is finished while they are active is asked by a conversation that has finished its work, for the other conversations too; one with work left asks nothing and goes on. This is so that the principal decides at their own pace, instead of answering whatever came first. Work that does not fit the limit still moves on in its branch. When the principal says "ask me now", it is asked there and counts, and a plan the principal typed (`/realize`) never waits. When a stage changes and when the principal comes back, one line says where the work is and what to do next.
 
 ### What Counts as Approval
 
 When a decision is needed, the agent recommends one course and puts the compatible choices in a short list with material risks visible. Only an answer actually submitted approves, and it covers only what was shown. A closed screen and no answer are not approval, and a timeout decides nothing. A summary left after a conversation was compacted does not replace the report either. Where the host's native question screen is unavailable, the agent says so and stops.
 
-A question names the items that wait for its answer, so the rest of the work goes on. To go ahead provisionally without waiting, the lead first takes a snapshot (the files at that moment, saved without moving a branch), and nothing leaves this machine until the answer comes. What cannot be undone never goes ahead provisionally.
+A question names the items that wait for its answer, so the rest of the work goes on. To go ahead provisionally on a question in the middle of the work, the lead first takes a snapshot (the files at that moment, saved without moving a branch), and nothing leaves this machine until the answer comes. What cannot be undone never goes ahead provisionally.
 
 The final report of `/realize` shows the number of questions by kind, the time the work waited, the number of the gate's denials and the mandate. For each run of a plan, the `Context` and `Traffic` lines show how much each request held, the `Cost` line what the lead and the workers cost in US dollars at the official prices, and the `Workers` line the model, effort, number and cost of each role. A request to a model without a known price is counted as not measured.
 
@@ -584,7 +591,7 @@ The final report of `/realize` shows the number of questions by kind, the time t
 
 ![Work inside the mandate goes on without asking and is recorded. You are asked about proposals, build pitches, changes to a Binding Decision and releases. The gate refuses edits outside the scope and machines not named.](../../assets/guide/mandate.en.svg)
 
-A mandate lets the agreed experience go on taking form until the principal's next decision. It is the scope, budget and expiry that a plan sets for its work: the paths it may edit, the kinds of command it may run, and the machines and services it may use. Answering "Go" to a proposal, or approving a plan, records it. Until it expires, the gate allows that work without asking, because a question inside the scope would make the work wait for an answer that changes nothing. It refuses edits, commands and machines outside the scope, and leaves a call it cannot classify to the harness. Widening a mandate takes a revised plan. A Turn's mandate is asked only once, when the Turn opens.
+A mandate lets the agreed experience go on taking form until the principal's next decision. It is the scope, budget and expiry that a plan sets for its work: the paths it may edit, the kinds of command it may run, and the machines and services it may use. Answering "Looks good" to a plan records it. Until it expires, the gate allows that work without asking, because a question inside the scope would make the work wait for an answer that changes nothing. It refuses edits, commands and machines outside the scope, and leaves a call it cannot classify to the harness. Widening a mandate takes a revised plan. A Turn's mandate is asked only once, when the Turn opens.
 
 Git operations differ by what leaves the machine.
 

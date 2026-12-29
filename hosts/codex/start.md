@@ -24,8 +24,8 @@ Read once per Codex session after the entry and before the first command step; i
 |---|---|---|
 | In the app `/clear` is a message; a skill picked: `[$<name>](<file>)` | 0.180.0-alpha.5.1 | 2026-12-26 |
 | In `codex exec`, `transcript_path` was set at SessionStart | codex-cli 0.163.0 | 2026-10-18 |
-| With `model_auto_compact_token_limit` lowered in project `config.toml`, three compactions in one `codex exec` turn each fired SessionStart (`compact`), output a developer message | codex-cli 0.180.0 | 2026-12-25 |
-| In `codex exec` (`--dangerously-bypass-hook-trust`) the SessionStart hook injected the whole outline under `# design.md outline (…)`, no scene body | codex-cli 0.171.0 | 2026-11-30 |
+| Three compactions in one `codex exec` turn each fired SessionStart (`compact`), output a developer message | codex-cli 0.180.0 | 2026-12-25 |
+| In `codex exec` the SessionStart hook injected the whole outline, no scene body | codex-cli 0.171.0 | 2026-11-30 |
 | There `@design.md` in an `AGENTS.md`, the project's only instruction file, injected the whole notebook | codex-cli 0.171.0 | 2026-11-30 |
 | Of a 50,000-character shell output about 40,100 reached PostToolUse and the model, head and tail around a truncation mark, no file path | codex-cli 0.171.0 | 2026-11-29 |
 

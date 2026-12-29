@@ -331,10 +331,12 @@ ISO_UTC = r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$"  # every time the gate wri
 
 
 def events(root, **match):
-    """The ledger lines of the project at `root` whose fields equal `match`."""
+    """The ledger lines of the project at `root` whose fields equal `match`. The `agreed` line a yes keeps beside its own
+    line (AgreedBeforeBuiltTest) is among them only when `match` names its kind."""
     path = pathlib.Path(root) / ".ddl" / "events.jsonl"
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.is_file() else []
-    return [row for row in rows if all(row.get(key) == value for key, value in match.items())]
+    return [row for row in rows if all(row.get(key) == value for key, value in match.items())
+            and (row.get("kind") != "agreed" or "kind" in match)]
 
 
 def untimed(rows):
@@ -833,6 +835,7 @@ class SaidTextsTest(unittest.TestCase):
             "run.review_rules": "a reviewer's prompt, which tells it where a list came from and to run nothing"}
     # Texts that begin with `DDL` and leave their reader nothing to do, each with why.
     NO_STEP = {
+        "core.RAN_OPENS": "how each line about a question nobody answered begins, and its rest says one",
         "core.GRANT_ALLOW": "why a call passed", "core.HELD_ALLOW": "why a call passed",
         "core.QUEUE_ALLOW": "why a call passed", "core.READING_ALLOW": "why a call passed",
         "core.DRAFT_ALLOW": "why a call passed", "core.REVIEW_ALLOW_REASON": "why a call passed",
@@ -2571,7 +2574,7 @@ class SessionStartTest(GateTest):
             for text, given in ((template, ()), (old + "\n" + opening.replace(" ", "\n  "), ()),
                                 (old + "\n" + loop, (ways,)), (old + "\n" + ways, (loop,)),
                                 (old + "\n" + opening.rpartition("\n")[0], (ways,)),
-                                (old + "\n" + opening.replace("without waiting", "at once"), (ways,)),
+                                (old + "\n" + opening.replace("once they say yes", "at once"), (ways,)),
                                 (old + "\n" + opening.replace("People decide", "The principal decides"), (loop,))):
                 with self.subTest(runtime=runtime, text=text[-60:]):
                     file.write_text(text, encoding="utf-8")
@@ -6571,6 +6574,7 @@ class GrantReportTest(GateTest):
                                  (3, given, project_key(PROJECT), os.path.realpath(str(PROJECT))))
                 core = ddl_gate.report_core(record)  # the project's root is hashed beside its key
                 self.assertEqual(set(core), set(ddl_gate.REPORT_CORE_KEYS) | {"root"})
+                self.assertEqual(self.stored(plain)["asks"], ddl_gate.ASKS_OTHER)  # it names no kind and carries no grant
                 self.assertLessEqual({"grant", "projectKey"}, set(ddl_gate.REPORT_CORE_KEYS))
                 self.assertEqual(ddl_gate.review_hash(core)[:ddl_gate.ID_HEX_LENGTH], out["reportId"][2:])
                 text = pathlib.Path(out["report"]).read_text(encoding="utf-8")
@@ -7432,16 +7436,18 @@ class GrantRecordTest(GrantFlowTest):
         prepared = self.prepared("claude")
         waiting = ddl_gate.WAITING_REASON.format(prepared["reportId"], prepared["report"])
 
-        def timed_out(rows):
+        def timed_out(rows):  # a time that runs out answers nothing and holds nothing (nobody-answers.md)
             rows[4]["toolUseResult"]["afkTimeoutMs"] = 60000  # the host submitted the selection after the idle wait
 
         def configured(rows):
             rows[4]["permissionDecision"]["source"] = "config"
 
-        for session, change, logged in (("timeout", timed_out, [("answered", prepared["reportId"], 0, True)]),
-                                        ("config", configured, [])):
+        for session, change, logged in (("config", configured, []),
+                                        ("timeout", timed_out, [("answered", prepared["reportId"], 0, True)])):
             with self.subTest(change=session):
-                self.assert_reason(self.approve("claude", prepared, session=session, mutate=change), waiting)
+                told = self.approve("claude", prepared, session=session, mutate=change)
+                self.assert_reason(told, waiting)
+                self.assertEqual(ddl_gate.RAN_OPENS in told.stdout, session == "timeout")  # it hears that nobody answered
                 self.assert_allowed(self.stop("claude", self.flow("claude", prepared, "answered", mutate=change), session))
                 self.assert_no_grant()
                 self.assertEqual([line for line in self.lines(session) if line[0] == "answered"], logged)
@@ -9533,14 +9539,17 @@ class NoticeTest(GrantFlowTest):
         # Each sleep the gate held three times or more and then let pass is a problem DDL notes of its own.
         self.assertEqual([row["kind"] for row in events(self.root, session=session)],
                          ["asked"] + ["denied"] * (denied + 1) + ["trouble"] * len(ddl_gate.SLEEP_TOOLS))
-        # The turn is held while the question waits. Once the time has run out it ends without an answer after all:
-        # one line says so, the marker is written as it always was, and sleep is still a wait.
+        # The turn is held while the question waits. Once the time has run out nobody answered: the turn is held once more
+        # to say what holds now, and ends then. Without a repository nothing can be pitched, so the write is held still.
         self.assertEqual(json.loads(self.stop("codex", record, session).stdout),
                          {"decision": "block", "reason": ddl_gate.QUESTION_WAIT.format(ddl_gate.SLEEP_SECONDS)})
         ddl_gate.ledger_event(os.path.realpath(str(self.root)), "codex", session, "asked", id=ident,
                               ts=ddl_gate.utc_stamp(time.time() - ddl_gate.HOLD_MINUTES * 60 - 1))
-        self.assertEqual(self.assert_warning(self.stop("codex", record, session)), ddl_gate.QUESTION_CLOSED.format(
-            '"{}" ({})'.format(asked_text(prepared).splitlines()[0], ident)))
+        self.assertEqual(json.loads(self.stop("codex", record, session).stdout),
+                         {"decision": "block", "reason": host_text("codex", ddl_gate.RAN_WAITS).format(
+                             '"{}" ({})'.format(asked_text(prepared).splitlines()[0], ident))})
+        self.assertEqual(self.stop("codex", record, session).stdout, "")
+        self.assert_reason(self.tool("codex", record, session), waiting)
         self.assertTrue(self.marker(session).exists())
         for name in ddl_gate.SLEEP_TOOLS:
             self.assert_allowed(self.tool("codex", fixture("codex_open.jsonl"), session, name, {"duration_ms": 1}))
@@ -9870,8 +9879,10 @@ class TurnMemoryTest(GrantFlowTest):
         """The cost of the one reading, in lines of the record: a human's turn starts, 50,000 rows follow, and at the
         record's end a question is asked and answered in that same turn (Codex holds a turn open while it waits). The
         first hook call reads the record once from its beginning, and from its end what the gate read before it
-        placed any turn (PARENT_LINES); every call after it reads only that from the end, also one that proves the
-        answer. A short record costs the same from its end."""
+        placed any turn (PARENT_LINES); every call after it reads only that from the end. The one call that proves a yes
+        reads back twice more, to what was shown since the turn's command: that is what the yes is to (keep_chosen). A
+        short record costs the same from its end. An edit reads at most two lines more, however long the record is: whether
+        a `codex exec` turn sent it, before a plan is asked for and before a pitch is held to its Card (nobody_there)."""
         prepared = self.prepared("codex")
         asked, answer = self.rows("codex", prepared, "asked"), self.rows("codex", prepared, "answered")[8:]
         envelope = answer[1]["payload"]["item"]["content"][0]["text"]
@@ -9894,7 +9905,8 @@ class TurnMemoryTest(GrantFlowTest):
                 self.assertEqual([[kind for kind, _, _, _ in self.lines(session)][:2] for session in sessions],
                                  [["asked", "answered"]] * 2)
                 self.assertEqual((first["forth"], later["forth"], proof["forth"]), (len(rows), 0, 0))
-                self.assertEqual((first["back"], later["back"], proof["back"]), self.PARENT_LINES)
+                for read, before, shown in zip((first["back"], later["back"], proof["back"]), self.PARENT_LINES, (2, 0, 2)):
+                    self.assertIn(read - before, range(shown * len(rows) + 3))
 
 
 class MidTurnMessageTest(GrantFlowTest):
@@ -17648,6 +17660,23 @@ class TurnPullRequestTest(GrantAnswers):
             self.start(runtime, opened, name, session)
         time.sleep(0.01)
 
+    def test_the_seat_of_the_pitched_card_alone_is_free_and_only_once_its_question_is_saved(self):
+        """While the week's usage seats few (ddl_usage.py): the seat goes with the Card, whoever prepares its pitch."""
+        head = self.commit_on("card/12-args", {"tools/x.py": "x\n"})
+        self.seen_on_github(31, head, headRefName="card/12-args")
+        self.git("checkout", "-q", "-f", "main")
+        (self.root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+        place, seats = ddl_gate.usage_place(os.path.realpath(str(self.root))), pathlib.Path(self.grants) / "seats.json"
+        seats.parent.mkdir(parents=True, exist_ok=True)
+        made = {name: {"card": card, "repo": place, "at": time.time(), "record": None, "root": None}
+                for name, card in (("one", 12), ("claude", 13))}
+        seats.write_text(json.dumps({"seats": made, "waits": {}}))
+        with self.assertRaises(Exception):
+            self.presented("claude", 31, head, queue="soon")
+        self.assertEqual(json.loads(seats.read_text())["seats"], made)
+        self.presented("claude", 31, head, queue=True)
+        self.assertEqual(sorted(json.loads(seats.read_text())["seats"]), ["claude"])
+
     def waiting_pitch(self, runtime, number=31, branch="card/12-args", **fields):
         """The queued pitch of `number` at a new commit of `branch`, which the remote has too, and that commit."""
         head = self.commit_on(branch, {"tools/x.py": "x = {!r}\n".format(time.time())})
@@ -19411,16 +19440,102 @@ class TurnPullRequestTest(GrantAnswers):
         self.assertEqual([(row["why"], row["ids"]) for row in events(self.root, kind="ask-now")],
                          [("here", [pitch["reportId"]])])
 
-    def test_with_the_principal_away_the_last_conversation_with_work_asks_and_no_other(self):
-        """Nobody spoke for hours. While another conversation works, this one ends its turn quietly; once nothing goes on
-        anywhere, the last one asks."""
+    def end_of(self, runtime, said, record=None, **extra):
+        """What the gate answers at the end of a turn of the conversation `runtime` whose last message is `said`."""
+        proc = self.run_gate("stop", runtime, payload(runtime, "stop", record or fixture(runtime + "_open.jsonl"), runtime, self.cwd,
+                                                      last_assistant_message=said, **extra))
+        return json.loads(proc.stdout) if proc.stdout.strip() else {}
+
+    def test_a_turn_whose_last_words_ask_them_something_puts_no_question_over_it(self):
+        """They called what waits wrong, and the model asks what is off: the word is theirs. Nothing is noted as told, so
+        the next end of a turn that asks nothing asks what waits."""
+        asks = "どのあたりが違いましたか？ 開き方でも、一覧の中身でも、気になったところを一つ教えてください。"
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                shutil.rmtree(self.grants, ignore_errors=True)
+                pitch, _ = self.waiting_pitch(runtime)
+                self.here(1, since=2, home=runtime)
+                before = len(events(self.root, kind="ask-now"))
+                self.assertEqual(self.end_of(runtime, asks), {})
+                self.assertEqual(len(events(self.root, kind="ask-now")), before)
+                self.assertEqual(self.end_of(runtime, "直しました。"), {
+                    "decision": "block", "reason": ddl_gate.ask_text(("here", [pitch["reportId"]]), "stop", runtime)})
+        self.assertIn("finds something wrong with what waits, settle that with them before you ask it", self.asks(
+            "back", "prompt", pitch))
+
+    def test_the_last_words_that_ask_them_something(self):
+        for said in ("どこが違いましたか？ 一つ教えてください。", "できました。\n\n使ってみて、気になるところを聞かせてください。", "Tell me what feels off.",
+                     "Done.\n\nWhich one do you want?\n\n- the list\n- the table\n", "どちらにしますか。\n1. 一覧\n2. 表",
+                     "Let me know which one you want.", "どこが違いますか？ ほかにもあれば教えてください。",
+                     "承認の前に、どこが違うか教えてください。", "Before you approve anything: what looked wrong?"):
+            with self.subTest(said=said):
+                self.assertTrue(ddl_gate.gives_the_word(said))
+        for said in (None, "", "Done.", "どうしますか？\n\n直しておきました。", "教えてもらったとおり、並びを変えました。", "See https://x.example/a?b=c",
+                     "Fixed.\n\n```\nwhat?\n```", "一覧に載せました。次は変更を取り込むかの確認です。",
+                     "できました。気になる点があれば教えてください。", "Done. Let me know if anything is off.", "違うところがありましたら、お知らせください。",
+                     "プルリクエストを開きました。承認しますか？", "The pull request is open. Shall I merge it?",
+                     "直しました。他に何かありますか？", "直しました。ほかに直したい所はありますか？", "Fixed. Anything else?",
+                     "何か問題がなければ承認してください。"):
+            with self.subTest(said=said):
+                self.assertFalse(ddl_gate.gives_the_word(said))
+
+    def test_a_report_that_only_tells_what_is_done_lets_the_end_of_the_turn_ask(self):
+        """The turn built what they wait for here, put its question in the list and ends with a report that asks nothing:
+        the question goes on their screen now, and the report holds no call on the way there. A report that asks waits."""
+        told = "+++DDL_REPORT\n\n一覧のページを作りました。 #31\n\nプルリクエストを朝の確認一覧に載せました。次は変更を取り込むかの確認です。"
+        for runtime in ("claude", "codex"):
+            for case, text, asked in (("own", "+++DDL_REPORT\nDecision: merge #31.\nChoices: Approve / Don't approve", True),
+                                      ("asks", "+++DDL_REPORT\nDecision: drop the old column.\nChoices: yes / no", False),
+                                      ("unasked", told, False),
+                                      ("notice", "+++DDL_REPORT\nOutcome: done.\nChoices: none", True), ("told", told, True)):
+                with self.subTest(runtime=runtime, case=case):
+                    shutil.rmtree(self.grants, ignore_errors=True)
+                    pitch, _ = self.waiting_pitch(runtime)
+                    other = self.prepare_report(runtime, cwd=self.cwd) if case == "unasked" else None
+                    self.here(1, since=2, home=runtime)
+                    row = json.loads(pathlib.Path(told_record(self.tmp, runtime, text)).read_text(encoding="utf-8").splitlines()[-1])
+                    rows = self.rows(runtime, other or pitch, "prepared")
+                    record = self.record_of(runtime + "-" + case, (rows[:1] if case in ("notice", "asks") else rows) + [row])
+                    found = self.end_of(runtime, text, record)
+                    self.assertEqual(found, {"decision": "block", "reason": ddl_gate.ask_text(
+                        ("here", [pitch["reportId"]]), "stop", runtime)} if asked else {})
+                    self.assertEqual((pathlib.Path(self.state) / (runtime + ".pending")).exists(), not asked)
+                    for options, passes in ((" brief --ask", asked), (" brief --ask --gone R-" + "a" * 16, case == "notice")):
+                        listed = self.tool(runtime, record, runtime, "Bash", {
+                            "command": 'python3 "$HOME/.{}/hooks/ddl_gate.py"'.format(runtime) + options})
+                        self.assertEqual('"deny"' not in listed.stdout, passes, listed.stdout)
+                    if case == "told":  # the last one: the question is on the screen after it
+                        self.assertNotIn('"deny"', self.tool(runtime, record, runtime, QUESTION_TOOL[runtime],
+                                                             pitch["nativeRequest"], tool_use_id="report-question").stdout)
+
+    def test_the_question_an_end_of_a_turn_had_prepared_is_asked_at_the_next_one(self):
+        """The turn's end has the build pitch prepared for the list, and that turn ends in its turn: the question it put
+        there is asked then, once, though the turn goes on from a hold."""
+        self.draft_project()
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                shutil.rmtree(self.grants, ignore_errors=True)
+                self.here(1, since=2, home=runtime)
+                (self.root / "design.md").unlink()
+                head = self.commit_on("card/12-args", {"tools/x.py": "x = {!r}\n".format(time.time())})
+                self.git("update-ref", "refs/remotes/origin/card/12-args", head)
+                self.pull(31, branch="card/12-args", head=head)
+                (self.root / "design.md").write_text(TurnGrantTest.github_notebook(self.GITHUB), encoding="utf-8")
+                self.readied(runtime)
+                self.assertEqual(self.end_of(runtime, "Done.")["reason"], ddl_gate.READIED_NEXT.format(31))
+                pitch = self.presented(runtime, 31, head, queue=True)
+                self.assertEqual(self.end_of(runtime, "Done.", stop_hook_active=True), {
+                    "decision": "block", "reason": ddl_gate.ask_text(("here", [pitch["reportId"]]), "stop", runtime)})
+                self.assertEqual(self.end_of(runtime, "Done.", stop_hook_active=True), {})
+
+    def test_with_the_principal_away_no_conversation_asks_at_its_end(self):
+        """Nobody spoke for hours: every conversation ends its turn quietly, the last one with work too, and what waits is
+        asked behind the principal's next line."""
         self.prompt("claude", fixture("claude_open.jsonl"), "Go on", "working")
-        pitch, _ = self.waiting_pitch("claude")
+        self.waiting_pitch("claude")
         self.here(180)
-        self.assertEqual(self.ended("done"), {})
-        self.assertEqual(self.ended("working"), {"decision": "block", "reason": self.asks("idle", "stop", pitch)})
-        self.assertEqual(self.ended("working"), {})
-        self.assertEqual(self.ended("done"), {})
+        self.assertEqual([self.ended(name) for name in ("done", "working", "done")], [{}, {}, {}])
+        self.assertEqual(events(self.root, kind="ask-now"), [])
 
     def test_a_conversation_with_work_left_never_asks_and_one_that_is_done_asks_for_all(self):
         """A question on the screen stops its conversation until it is answered. While the principal is here the one
@@ -19434,10 +19549,9 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertEqual(ddl_gate.ask_due("claude", body, project, "prompt")[0], "back")  # they speak to it
             with mock.patch.object(ddl_gate, "typed_work", return_value="Watch"):
                 self.assertIsNone(ddl_gate.ask_due("claude", body, project, "stop"))
-            with mock.patch.object(ddl_gate, "others_work", return_value=True):
-                self.assertEqual(ddl_gate.ask_due("claude", body, project, "stop")[0], "here")
-                self.here(31, since=60, home="elsewhere")  # they went: it waits for them, or for the end of all work
-                self.assertIsNone(ddl_gate.ask_due("claude", body, project, "stop"))
+            self.assertEqual(ddl_gate.ask_due("claude", body, project, "stop")[0], "here")
+            self.here(31, since=60, home="elsewhere")  # they went: it waits for them
+            self.assertIsNone(ddl_gate.ask_due("claude", body, project, "stop"))
 
     def asked_for(self, runtime, session="asker", *words):
         """What `brief --ask`, with `words` after it, prints in the conversation `session` of `runtime`."""
@@ -19509,7 +19623,7 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assert_allowed(self.run_gate("stop", runtime, payload(runtime, "stop", None, "other", self.cwd,
                                                                            last_assistant_message="Done.")))
                 found = self.asked_for(runtime, "other")
-                self.assertEqual((found["ask"], "they were leaving" in found["next"]), ([], True))
+                self.assertEqual((found["ask"], "the principal is out since" in found["next"].lower()), ([], True))
                 for name in ("other", "told"):
                     refused = self.told_no(self.ask(runtime, pitch, name))
                     self.assertIn("nobody answers " + pitch["reportId"] + " now. It stays in the queue", refused)
@@ -19521,8 +19635,8 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertIn("nobody answers a question now. Prepare it", self.told_no(self.tool(
                     runtime, record, "other", QUESTION_TOOL[runtime], plain)))
                 self.assert_allowed(self.tool(runtime, self.record_of("other-refused", self.standing(runtime, pitch)), "other"))
-                self.assertIn("is waiting for the principal", self.told_no(self.tool(  # what waits for its answer waits on
-                    runtime, self.record_of("other-mine", self.standing(runtime, mine)), "other")))
+                # its own was kept off the screen just the same: no queue holds it, and it holds nothing either
+                self.assert_allowed(self.tool(runtime, self.record_of("other-mine", self.standing(runtime, mine)), "other"))
                 self.assertIn(pitch["reportId"], self.heard(self.prompt(runtime, record, "戻りました", "third")))
                 self.assert_allowed(self.ask(runtime, pitch, "third"))
 
@@ -19763,6 +19877,65 @@ class TurnPullRequestTest(GrantAnswers):
                      "承認待ちのPRを見せて", "承認する", "進めて", "OK", None):
             with self.subTest(said=said):
                 self.assertFalse(ddl_gate.coming_back(said))
+
+    def test_the_words_that_ask_for_pitches_and_the_ones_that_hand_one_card_over(self):
+        """Asked for as a way to work, for all of them or for the Card named; a question about it, a quotation, a remark on
+        the mode or on its screen asks for nothing."""
+        for said in ("ピッチモードで動作して下さい", "今日は疲れたので、ピッチ形式で進めてほしい。", "ピッチモードでお願いします", "ピッチモード",
+                     "今日はピッチモードで。#12 を直して、README も更新して", "今日はピッチモードで、#12 を直して", "ピッチモードで動作して下さい。体調が回復したら声をかけます。",
+                     "全部ピッチで", "今日はピッチで進めて", "ピッチモードで進めて、テストは消さないで", "work in pitch mode", "Pitch mode, please.",
+                     "Pitch mode today. Fix #12, then the README.", "Work in pitch mode and do not ask me anything"):
+            with self.subTest(all=said):
+                self.assertTrue(ddl_gate.asks_for_pitches(said))
+        for said in ("あとやっといて", "この件は任せます", "#12 は任せた", "このカードはピッチモードで進めて", "ピッチで進めて", "体調が悪いので任せます",
+                     "work in pitch mode on this card", "take it from here", "finish it without me"):
+            with self.subTest(one=said):
+                self.assertEqual((ddl_gate.asks_for_pitches(said), ddl_gate.hands_over(said)), (False, True))
+        for said in ("ピッチモードとは何ですか？", "ピッチモードの表示を直して", "> ピッチモードで動作して下さい\nこれは何？", "『ピッチモードで進めて』と書いて",
+                     "どのピッチから見ますか", "承認する", "what is pitch mode?", "rename the pitch mode label",
+                     # they say no to it, or only that they come back later, or something else at "a quick pitch"
+                     "don't work in pitch mode", "do not switch to pitch mode", "never go to pitch mode", "the buttons don't work in pitch mode",
+                     "the buttons work in pitch mode now", "ピッチモードで進めないで", "ピッチモードではなく、普通に進めて", "ピッチモードをやめて",
+                     "ピッチモードで動作して下さいと昨日言ったけど、もうやめる", "あとで声をかけます", "回復したら声をかけます", "I'll ping you when the build is green",
+                     "急ピッチで進めて", "ピッチモードで、ボタンの色が変です", None):
+            with self.subTest(none=said):
+                self.assertFalse(ddl_gate.asks_for_pitches(said) or ddl_gate.hands_over(said))
+
+    def test_the_pitch_mode_ends_with_the_words_that_say_so_and_no_other(self):
+        mode = {"by": ["claude", "one"], "at": "2026-12-29T00:00:00Z"}
+        for said in ("#14 も見ておいて", "承認する", "ピッチモードから戻ったら教えて", "回復したら声をかけます", "いいね", "おはよう", "ピッチモードをやめないで",
+                     "ピッチモードをやめるボタンを足して", "ピッチモードは終わりですか", "#12 はピッチじゃなくていい", "このピッチは終わり", "don't stop pitch mode"):
+            with self.subTest(stays=said):
+                self.assertEqual(ddl_gate.mode_after(mode, said, ["codex", "two"], time.time())["at"], mode["at"])
+        for said in ("戻りました", "体調が回復しました", "ピッチモードを終わりにして", "ピッチモードをやめる", "ピッチモードやめて", "ピッチモード終わり",
+                     "ピッチモード解除", "ピッチモードをオフにして", "ピッチモード終了", "ピッチじゃなくていい", "もうピッチはいい", "I'm back", "end pitch mode",
+                     "no more pitch mode", "stop pitch mode", "leave pitch mode", "don't work in pitch mode"):
+            with self.subTest(ends=said):
+                self.assertIsNone(ddl_gate.mode_after(mode, said, ["codex", "two"], time.time()))
+        self.assertIsNone(ddl_gate.mode_after(None, "進めて", ["codex", "two"], time.time()))
+        self.assertEqual(ddl_gate.mode_after(mode, "承認待ちを見せて", ["codex", "two"], time.time())["asked"]["by"], ["codex", "two"])
+
+    def test_the_pitch_mode_is_named_once_when_they_come_back_to_it(self):
+        """A line that ends it not says nothing of it, but for the first one after half an hour without them."""
+        def told(line):
+            sent = payload("claude", "user-prompt-submit", None, "s-mode", self.cwd, prompt=line)
+            out = self.run_gate("user-prompt-submit", "claude", sent).stdout
+            return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+        def last_here(seconds):
+            path = pathlib.Path(self.grants) / "brief" / "present.json"
+            path.write_text(json.dumps(dict(json.loads(path.read_text()), at=ddl_gate.utc_stamp(time.time() - seconds))))
+        self.day_begun()
+        (self.root / "design.md").write_text("# App\n\n## Experience\n\n- One.\n\n## GitHub\n\n- Repository: acme/app\n", encoding="utf-8")
+        self.assertIn("asks for pitches, for every Card", told("ピッチモードで動作して下さい"))
+        for line in ("#14 も見ておいて", "おはよう"):
+            self.assertNotIn("itch mode", told(line))
+        last_here(ddl_gate.AWAY_SECONDS + 60)
+        first = told("おはよう")
+        self.assertIn("the pitch mode is still on, since", first)
+        self.assertIn("戻りました", first)
+        self.assertNotIn("itch mode", told("#14 も見ておいて"))
+        self.assertIn("the pitch mode is over", told("ピッチモードをやめる"))
 
     def test_the_words_that_ask_for_what_waits(self):
         """Now, and for the principal's questions: not later, and not another kind of question, list or document."""
@@ -20007,18 +20180,9 @@ class TurnPullRequestTest(GrantAnswers):
 
     def test_a_conversation_whose_own_work_goes_on_in_the_background_does_not_ask(self):
         """Its tests still run, or it wakes itself at a set time: a question on the screen would keep it from what they
-        bring. The end of a turn tells the gate, and the last one of the project waits for another's tests too."""
+        bring. The end of a turn tells the gate."""
         tests = {"background_tasks": [{"id": "b1", "type": "shell", "status": "running", "description": "Run the tests"}]}
         wake = {"background_tasks": [], "session_crons": [{"id": "c1", "schedule": "17 * * * *", "recurring": True}]}
-        with self.subTest(left="another's"):
-            shutil.rmtree(self.grants, ignore_errors=True)
-            self.day_begun()
-            pitch, _ = self.waiting_pitch("claude")
-            self.prompt("claude", fixture("claude_open.jsonl"), "Go on", "testing")
-            self.here(180)
-            self.assertEqual(self.ended("testing", **tests), {})
-            self.assertEqual(self.ended("done"), {})
-            self.assertEqual(self.ended("testing"), {"decision": "block", "reason": self.asks("idle", "stop", pitch)})
         for name, left in (("tests", tests), ("wake", wake)):
             with self.subTest(left=name):
                 shutil.rmtree(self.grants, ignore_errors=True)
@@ -20089,6 +20253,11 @@ class TurnPullRequestTest(GrantAnswers):
             self.assert_allowed(self.ask("claude", pitch, "mine"))
             self.assertIsNone(ddl_gate.ask_due("claude", body, project, "stop"))
 
+    def said_to_be(self, state):
+        """gh says that the pull requests' repository is `state`, and what it said before is ten minutes old."""
+        (self.bin / "repo-acme_app-prs.json").write_text(json.dumps({"visibility": state}))
+        shutil.rmtree(os.path.join(self.state, ddl_gate.VISIBILITY_KEPT), ignore_errors=True)
+
     def test_no_pull_request_opens_as_a_draft_or_goes_back_to_one_whoever_calls(self):
         """In a DDL project whose notebook names a private repository: with a mandate, under a typed `/draft`, from a
         conversation with neither and from a worker, on either host. In a public one a draft is the host's to allow."""
@@ -20104,7 +20273,7 @@ class TurnPullRequestTest(GrantAnswers):
         def judged(runtime, command, record=None, **extra):
             return (self.outcome(runtime, self.shell(runtime, command), record, **extra) or ("host", ""))
         for state in ("PRIVATE", "PUBLIC"):
-            (self.bin / "repo-acme_app-prs.json").write_text(json.dumps({"visibility": state}))
+            self.said_to_be(state)
             for runtime in ("claude", "codex"):
                 self.turn_grant(lead=runtime)
                 for command, reason in calls:
@@ -20276,8 +20445,8 @@ class TurnPullRequestTest(GrantAnswers):
         return ident
 
     def test_a_proposal_takes_go_revise_pass_and_hold_and_go_records_its_mandate(self):
-        for runtime, language, labels in (("claude", "ja", ["進める", "修正", "見送り", "保留"]),
-                                          ("codex", "en", ["Go", "Revise", "Pass", "Hold"])):
+        for runtime, language, labels in (("claude", "ja", ["いいね", "修正", "見送り", "保留"]),
+                                          ("codex", "en", ["Looks good", "Revise", "Pass", "Hold"])):
             with self.subTest(runtime=runtime):
                 prepared = self.proposal(runtime, language=language)
                 self.assertEqual([option_label(prepared, index) for index in range(4)], labels)
@@ -20286,7 +20455,7 @@ class TurnPullRequestTest(GrantAnswers):
                 self.assertEqual(lines[1], ("Card: acme/app-prs #12（コミット{}）" if language == "ja" else
                                             "Card: acme/app-prs #12 at {}").format(self.tip()[:7]))
                 self.assertEqual([re.sub(r"\d\d:\d\d", "HH:MM", line) for line in lines[2:]], [] if runtime == "claude" else [
-                    "Asked again: the answer at HH:MM was “Go”; nothing changed since"])  # Codex asks it after Claude
+                    "Asked again: the answer at HH:MM was “Looks good”; nothing changed since"])  # Codex asks it after Claude
                 self.told_to_start_the_run(self.approve(runtime, prepared, 0, session=runtime), prepared["reportId"],
                                            runtime)
                 answer = self.answer_record(prepared)
@@ -20328,7 +20497,7 @@ class TurnPullRequestTest(GrantAnswers):
                     self.assertEqual(self.answer_record(prepared)["action"], action)
                     self.assertEqual((self.record(prepared) is not None, confirmation(prepared) is not None),
                                      (action == "go", action == "go"))
-        for text in ("OK", "Go"):  # typed: no part of it passes
+        for text in ("OK", "Looks good"):  # typed: no part of it passes
             with self.subTest(text=text):
                 shutil.rmtree(self.grants, ignore_errors=True)
                 self.day_begun()
@@ -20346,7 +20515,7 @@ class TurnPullRequestTest(GrantAnswers):
     def test_go_typed_in_codexs_terminal_records_a_proposals_mandate(self):
         """The option's name or its line, typed while the question's turn runs: the first call after it finds the
         mandate, as after a click; another answer's line records that answer and no mandate."""
-        for text, action in (("進める", "go"), ("- 進める", "go"), ("OK", "go"), ("- 修正", "fix"), ("見送り", "delete"),
+        for text, action in (("いいね", "go"), ("- いいね", "go"), ("OK", "go"), ("- 修正", "fix"), ("見送り", "delete"),
                              ("- 進めて", None)):
             with self.subTest(text=text):
                 shutil.rmtree(self.grants, ignore_errors=True)
@@ -20388,7 +20557,7 @@ class TurnPullRequestTest(GrantAnswers):
                                  ({"turn": True, "kind": "turn"}, "card takes no turn"),
                                  ({"pr": {"number": 31, "head": self.HEAD}}, "card takes no pr")):
                 with self.subTest(runtime=runtime, fields=sorted(fields)):
-                    self.assertIn(said + ": the gate sets the answers Go, Revise, Pass and Hold (進める, 修正, 見送り, 保留)",
+                    self.assertIn(said + ": the gate sets the answers Looks good, Revise, Pass and Hold (いいね, 修正, 見送り, 保留)",
                                   self.proposal_refused(runtime, **fields))
             said = self.proposal_refused(runtime, card=None, pr={"number": 31, "head": head, "pitch": "proposal"},
                                          grant=grant(**self.PROPOSED))
@@ -20612,7 +20781,7 @@ class TurnPullRequestTest(GrantAnswers):
         counts for its calls and for no other conversation's, and its wait on that question ends."""
         head = self.tip()
         for runtime in ("claude", "codex"):
-            for action, said in (("go", "Decided: the principal answered Go to the proposal of Card #12 at"),
+            for action, said in (("go", "Decided: the principal answered Looks good to the proposal of Card #12 at"),
                                  ("wait", "Decided: the principal answered Hold to the proposal of Card #12 at")):
                 with self.subTest(runtime=runtime, action=action):
                     shutil.rmtree(self.grants, ignore_errors=True)
@@ -21769,7 +21938,7 @@ class TurnPullRequestTest(GrantAnswers):
                 typed = ddl_gate.typed_in_force(runtime, self.drafted(runtime, "/validate"))
                 self.assertEqual(typed[:2], ("validate", ""))  # the person's latest command, which gives no work of its own
                 self.assertIsNone(ddl_gate.typed_kind(typed, ddl_gate.project_decision(self.cwd)))
-        (self.bin / "repo-acme_app-prs.json").write_text('{"visibility":"PUBLIC"}')  # no private repository
+        self.said_to_be("PUBLIC")
         self.assertIsNone(self.outcome("claude", self.shell("claude", create), self.drafted("claude")))
 
     def runs_as(self, name=None):
@@ -21831,7 +22000,7 @@ class TurnPullRequestTest(GrantAnswers):
         self.assertIn("`notes/c.md`", self.outcome("claude", self.shell("claude", commit),
                                                    self.typed_record("claude", "/ddl symphony"))[1])
         self.git("reset", "-q", "notes/c.md")
-        (self.bin / "repo-acme_app-prs.json").write_text('{"visibility":"PUBLIC"}')
+        self.said_to_be("PUBLIC")
         alike("a public repository")
 
     def test_the_ddl_command_gives_a_draft_only_while_the_project_runs_as_symphony(self):
@@ -21969,6 +22138,23 @@ class TurnPullRequestTest(GrantAnswers):
                                   for row in events(self.root, kind="prepared")[-2:]],
                                  [(12, None, self.tip(), "proposal", "draft-" + runtime),
                                   (None, 31, self.HEAD, None, None)])
+
+    def test_a_queued_card_with_no_branch_is_planned_without_card(self):
+        """The principal says to build a Card whose notebook does not change, so no branch of it is on GitHub: the plan's
+        question for the Card says to ask it as `kind: plan`, and in a `/realize` conversation that one is prepared."""
+        self.draft_project()
+        self.card(12)
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime), self.draft_conversation(runtime, "/realize #12"):
+                plan = dict(PrepareReportTest.BASE, kind="plan", grant=grant(**self.PROPOSED))
+                proc = self.subcommand(["prepare-report", "--runtime", runtime],
+                                       dict(plan, card={"number": 12, "head": self.tip()}), self.cwd)
+                self.assertEqual((proc.returncode, proc.stderr),
+                                 (2, "DDL STOP: " + ddl_gate.CARD_UNPUSHED.format(12, self.GITHUB) + "\n"))
+                self.assertIn("prepare the plan without `card`, as `kind: plan` with its `grant`", proc.stderr)
+                proc = self.subcommand(["prepare-report", "--runtime", runtime], plan, self.cwd)
+                self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+                self.assertRegex(json.loads(proc.stdout)["reportId"], r"^R-[0-9a-f]{16}$")
 
     def test_a_confirmation_is_one_by_its_input_whatever_was_typed_last(self):
         self.draft_project()
@@ -22131,7 +22317,7 @@ class TurnPullRequestTest(GrantAnswers):
             with self.draft_conversation(runtime):
                 alone = ddl_gate.SAMPLE_ALONE.format(3)
                 for data, why in [(data, alone) for data in asked if runtime == "claude" or "multiSelect" not in data] + [
-                        (dict(self.SAMPLE, kind=kind), ddl_gate.DRAFT_UNPITCHED) for kind in ("gate", "decision", "draft", None)]:
+                        (dict(self.SAMPLE, kind=kind), ddl_gate.DRAFT_UNPITCHED) for kind in ("gate", "decision", None)]:
                     with self.subTest(runtime=runtime, data=data):
                         proc = self.subcommand(["prepare-report", "--runtime", runtime], data, self.cwd)
                         self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (2, "", "DDL STOP: " + why + "\n"))
@@ -22735,7 +22921,7 @@ class CardsTest(GateTest):
                       .format(field), self.cards("--language", "ja")[1])
 
     def test_a_card_whose_proposal_was_answered_waits_for_no_answer(self):
-        """A Card labelled Choose whose proposal was answered Go or Revise at its branch's commit is the lead's to move:
+        """A Card labelled Choose whose proposal was answered Looks good or Revise at its branch's commit is the lead's to move:
         not one answered Hold, one whose branch went on since, one another repository's Card of that number was answered
         for, nor one that waits under another label."""
         shutil.rmtree(str(self.root / ".git"))
@@ -22764,7 +22950,7 @@ class CardsTest(GateTest):
         self.assertEqual(self.cards("--check"), (1, [
             "Cards 6 (yours 5 · lead's 1 · watched 0)",
             "#8 waits for no answer: its proposal was answered Revise; label it Building",
-            "#9 waits for no answer: its proposal was answered Go; label it Building"], ""))
+            "#9 waits for no answer: its proposal was answered Looks good; label it Building"], ""))
         self.assertIn("#8の提案は回答済みです（修正）。ラベルをBuildingに変更してください", self.cards("--language", "ja")[1])
 
     def test_a_merged_card_branch_whose_card_is_still_building_is_drift(self):
@@ -22917,6 +23103,131 @@ class TurnGoesOnTest(GrantAnswers):
         calls = self.bin / "calls"
         return calls.read_text().splitlines() if calls.exists() else []
 
+    # A Card waits to be begun while the week's usage seats no more of them (ddl_usage.py).
+
+    def usage(self, level="stop", percent=60):
+        """The week's usage as the status line left it a moment ago: at `level`, 72 hours before the reset."""
+        now = time.time()
+        rose = {"spent": 10, "stop": 10, "even": 2}[level]
+        (pathlib.Path(self.grants) / "usage.json").write_text(json.dumps({
+            "week": {"resets": now + 72 * 3600, "percent": percent, "from": [1, now - 90 * 3600], "seen": now,
+                     "points": [[percent - rose, now - 4 * 3600], [percent, now - 60]]}, "sessions": {},
+            "level": {"now": level, "off": 0, "since": now, "resets": now + 72 * 3600}}), encoding="utf-8")
+
+    def begin(self, card, session, runtime="claude", make="git worktree add -b card/{0}-x .ddl/trees/card-{0} main",
+              record=None):
+        """What the gate says of the call by which the conversation `session` (its record at `record`) begins the Card: its
+        refusal, else None."""
+        tool, words = self.shell(runtime, make.format(card))
+        said = self.run_gate("pre-tool-use", runtime, payload(runtime, "pre-tool-use", record and str(record), session, self.cwd,
+                                                              tool_name=tool, tool_input=words)).stdout
+        found = json.loads(said).get("hookSpecificOutput", {}) if said else {}
+        reason = found.get("permissionDecisionReason") or ""
+        return reason if found.get("permissionDecision") == "deny" and "DDL usage" in reason else None
+
+    def test_a_new_card_waits_while_others_are_made_and_the_weeks_usage_would_run_out(self):
+        self.repository()
+        self.usage()
+        self.assertIsNone(self.begin(41, "one"))
+        said = self.begin(42, "two")
+        self.assertIn("60% of the week's usage is used", said)
+        self.assertIn("1 Card is being made on this computer, so #42 waits", said)
+        self.assertEqual(events(self.root, kind="denied")[-1]["rule"], "card-start")
+        for make in ("git switch -c card/{}-x", "git checkout -q -b card/{}-x main", "git branch card/{}-x",
+                     "git switch --create=card/{}-x", "git checkout -bcard/{}-x", "git checkout -qb card/{}-x", "git branch --no-track card/{}-x",
+                     "python3 \"$HOME/.claude/hooks/ddl_gate.py\" take {}"):
+            with self.subTest(make=make):
+                self.assertIsNotNone(self.begin(42, "two", make=make))
+        for make in ("git branch --list card/{}-x", "git branch -d card/{}-x", "git log card/{}-x", "git worktree add ../x card/{}-x"):
+            with self.subTest(make=make):
+                self.assertIsNone(self.begin(42, "two", make=make))
+        self.assertIsNone(self.begin(41, "one"))  # what was begun goes on
+        self.assertIsNone(self.begin(42, "two", "codex"))  # Codex uses another company's limit
+        subprocess.run(["git", "-C", self.cwd, "branch", "card/43-begun"], check=True)
+        self.assertIsNone(self.begin(43, "two"))  # begun before: its branch stands
+        self.assertIsNotNone(self.begin(42, "two", make="git branch card/43-more && git branch card/{}-x"))  # each is read
+        beside = os.path.join(self.tmp, "beside")
+        subprocess.run(["git", "clone", "-q", self.cwd, beside], check=True)
+        subprocess.run(["git", "-C", beside, "branch", "card/42-begun"], check=True)
+        mark_project(pathlib.Path(beside))
+        subprocess.run(["git", "-C", self.cwd, "branch", "card/44-begun"], check=True)
+        there = "cd {} && git switch -c card/{{}}-y".format(shlex.quote(beside))
+        self.assertIsNone(self.begin(42, "two", make=there))  # its branch stands in the project the call goes to
+        self.assertIsNotNone(self.begin(44, "two", make=there))  # and #44's only in the one it leaves
+        looked = "(cd {} && git status) && git switch -c card/{{}}-y".format(shlex.quote(beside))
+        self.assertIsNotNone(self.begin(42, "two", make=looked))  # a subshell's `cd` ends with it
+        self.assertIsNone(self.begin(44, "two", make=looked))
+        for make in ("if true; then git switch -c card/{}-x; fi", "git fetch -q; bash -c 'git switch -c card/{}-x'"):
+            with self.subTest(make=make):
+                self.assertIsNotNone(self.begin(42, "two", make=make))
+        with mock.patch.dict(os.environ, {"HOME": self.tmp}):
+            self.assertIsNone(self.begin(42, "two", make="cd ~/beside && git switch -c card/{}-y"))
+            self.assertIsNotNone(self.begin(44, "two", make="cd ~/beside && git switch -c card/{}-y"))
+        self.usage("even")
+        self.assertIsNone(self.begin(42, "two"))
+        self.usage("spent", 97)
+        self.assertIn("so #46 waits. Go on", self.begin(46, "one"))  # nobody else makes one
+
+    def test_a_card_the_person_asked_for_here_begins_whatever_the_usage(self):
+        self.repository()
+        self.usage()
+        self.assertIsNone(self.begin(41, "one"))
+        run = "N-" + hashlib.sha256(self.ident.encode()).hexdigest()[:12]
+        ddl_gate.ledger_event(os.path.realpath(str(self.root)), None, None, "card", run=run, item="a", card=44, watch=True,
+                              made=True)
+        self.assertIsNotNone(self.begin(44, "two"))  # made from Watch's note
+        ddl_gate.ledger_event(os.path.realpath(str(self.root)), None, None, "card", run=run, item="b", card=45, made=True)
+        self.assertIsNone(self.begin(45, "two"))
+        now = time.time()
+        for card, said, origin, hours, held in ((14, "Card #14を始めます", "human", 1, False), (15, "Start card 15.", "human", 1, False),
+                                                (16, "#160とowner/app#16を見て", "human", 1, True), (17, "Take #17.", "peer", 1, True),
+                                                (18, "Take #18.", "human", 30, True)):
+            with self.subTest(said=said):
+                record = pathlib.Path(self.tmp) / "said-{}.jsonl".format(card)
+                record.write_text("".join(json.dumps(entry) + "\n" for entry in (
+                    {"type": "user", "message": {"role": "user", "content": said}, "origin": {"kind": origin},
+                     "timestamp": ddl_gate.utc_stamp(now - hours * 3600)},
+                    {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "#18, #17"}]},
+                     "timestamp": ddl_gate.utc_stamp(now)})), encoding="utf-8")
+                self.assertEqual(self.begin(card, "three", record=record) is not None, held)
+        beside = pathlib.Path(self.tmp) / "beside"  # another project, whose Card 19 is another one
+        beside.mkdir()
+        mark_project(beside)
+        for cwd, held in ((beside, True), (self.cwd, False), (beside / "gone", False)):
+            record.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "#19を始めて"}, "cwd": str(cwd),
+                                          "origin": {"kind": "human"}, "timestamp": ddl_gate.utc_stamp(now)}) + "\n")
+            self.assertEqual(self.begin(19, "four", record=record) is not None, held, cwd)
+
+    def test_the_turns_end_asks_for_no_card_there_is_no_seat_for(self):
+        self.repository()
+        self.usage()
+        self.assertIsNone(self.begin(9, "other"))
+        self.assertIsNone(self.stop())
+        self.assertEqual(self.gh_calls(), [])
+        self.run_gate("session-end", "claude", payload("claude", "session-end", None, "other", self.cwd, reason="other"))
+        self.assertEqual(self.stop()["decision"], "block")  # the other one closed: its seat is free
+
+    def test_the_person_hears_once_that_the_usage_would_run_out_and_what_waits(self):
+        self.repository()
+        self.usage()
+        self.begin(41, "one")
+        self.begin(42, "two")
+        seats = pathlib.Path(self.grants) / "seats.json"
+        found = json.loads(seats.read_text())
+        found["waits"]["three"] = {"card": 7, "repo": "elsewhere/app", "at": time.time()}
+        seats.write_text(json.dumps(found))
+        told = [self.run_gate("user-prompt-submit", "claude", payload(
+            "claude", "user-prompt-submit", None, "claude", self.cwd, prompt="Go on.")).stdout for _ in range(2)]
+        self.assertIn("60% of the week's usage is used", told[0])
+        self.assertIn("Card #42, elsewhere/app#7 wait, and what was begun goes on", told[0])
+        self.assertNotIn("usage is used", told[1])
+
+    def repository(self):
+        """The project as a repository with one commit on main."""
+        for words in (["init", "-q", "-b", "main"], ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit",
+                                                     "-q", "--allow-empty", "-m", "base"]):
+            subprocess.run(["git", "-C", self.cwd, *words], check=True, capture_output=True)
+
     def test_the_turns_lead_is_held_once_while_a_queued_card_no_one_takes_is_left(self):
         root = os.path.realpath(str(self.root))
         run = "N-" + hashlib.sha256(self.ident.encode()).hexdigest()[:12]
@@ -22973,6 +23284,39 @@ class TurnGoesOnTest(GrantAnswers):
                                            "number,title,labels,stateReason,body,updatedAt"] * 4)
 
 
+    def test_the_lead_is_not_held_for_a_card_that_only_holds_a_recorded_draft(self):
+        """A Card whose branch changes the notebook alone waits for the principal's "build it": it holds no turn. One whose
+        branch changes something else is left to take, as one with no branch is. GitHub is asked nothing more."""
+        shutil.rmtree(str(self.root / ".git"), ignore_errors=True)
+        env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="f",
+                   GIT_AUTHOR_EMAIL="f@example.invalid", GIT_COMMITTER_NAME="f", GIT_COMMITTER_EMAIL="f@example.invalid")
+
+        def git(*args):
+            proc = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True, env=env)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+        for args in (("init", "-q", "-b", "main"), ("add", "design.md"), ("commit", "-q", "-m", "base"),
+                     ("remote", "add", "origin", "git@github.com:acme/app-cards.git"),
+                     ("update-ref", "refs/remotes/origin/main", "main"), ("checkout", "-q", "-b", "card/41-idea")):
+            git(*args)
+        with (self.root / "design.md").open("a", encoding="utf-8") as fh:
+            fh.write("\nAn idea.\n")
+        git("commit", "-q", "-a", "-m", "The idea")
+        (self.bin / "issues.json").write_text(json.dumps(
+            [card for card in self.CARDS if card["number"] not in (42, 43)]))
+        self.assertIsNone(self.stop())  # #41 alone is Queued, and it only holds a draft
+        self.assertEqual(self.gh_calls(), ["issue list --repo acme/app-cards --state open --limit 200 --json "
+                                           "number,title,labels,stateReason,body,updatedAt"])
+        run = "N-" + hashlib.sha256(self.ident.encode()).hexdigest()[:12]
+        held = {"decision": "block", "reason": as_typed(ddl_gate.TURN_LEFT).format("#41", run)}
+        (self.root / "tools" / "x.py").write_text("x\n")
+        git("add", "tools/x.py")
+        git("commit", "-q", "-m", "Built")
+        self.assertEqual(self.stop(), held)
+        ddl_gate.ledger_event(str(self.root), "claude", "claude", "prompt")  # its next turn
+        git("checkout", "-q", "main")
+        git("branch", "-q", "-D", "card/41-idea")
+        self.assertEqual(self.stop(), held)
+
     def test_a_reopened_card_in_the_queue_is_left_to_take_though_its_old_item_is_done(self):
         run = "N-" + hashlib.sha256(self.ident.encode()).hexdigest()[:12]
         path = self.root / ".ddl" / "runs" / run / "run.json"
@@ -22994,6 +23338,604 @@ class TurnGoesOnTest(GrantAnswers):
         self.assertIsNone(self.stop())  # parked: no one's to take
         (self.bin / "issues.json").write_text(json.dumps(self.CARDS))
         self.assertEqual(self.stop(), {"decision": "block", "reason": as_typed(ddl_gate.TURN_LEFT).format("#42", run)})
+
+
+class AgreedBeforeBuiltTest(GrantAnswers):
+    """Nothing goes on before the principal said yes to it (tools/fixtures/rulings/agreed-before-built.md): the commit of a
+    changed sentence on a Card's branch, and the edit of a project file before a plan, while they take part. A real
+    repository on the Card's branch, and records in the hosts' own rows."""
+
+    OLD, NEW = "The principal sees every order.", "The principal sees the orders of one month."
+    NOTEBOOK = "# App\n\n## Experience\n\n- {}\n- A deleted order comes back.\n\n## Binding Decisions\n\nNone.\n"
+    COMMIT = "git commit -m 'Write what was agreed'"
+    ASKED = "Now: {}\nBecomes: {}\n\nDoes this fit?".format(OLD, NEW)
+
+    def setUp(self):
+        super().setUp()
+        for name in (".git", ".notebook.git"):
+            shutil.rmtree(str(self.root / name), ignore_errors=True)
+        environment = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.notebook(self.OLD)
+        (self.root / "design-history.md").write_text("# History\n", encoding="utf-8")
+        (self.root / ".gitignore").write_text("out/\n.ddl/\n", encoding="utf-8")
+        for args in (("init", "-q", "-b", "main"), ("add", "tools", "design.md", "design-history.md", ".gitignore"),
+                     ("commit", "-q", "-m", "base"), ("checkout", "-q", "-b", "card/12-months")):
+            self.git(*args)
+        self.present()
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME="f", GIT_AUTHOR_EMAIL="f@example.invalid", GIT_COMMITTER_NAME="f",
+                   GIT_COMMITTER_EMAIL="f@example.invalid")
+        proc = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+    def notebook(self, *sentences, add=False):
+        (self.root / "design.md").write_text(self.NOTEBOOK.format("\n- ".join(sentences)), encoding="utf-8")
+        if add:
+            self.git("add", "design.md")
+
+    def present(self, minutes=0, **fields):
+        """The principal typed or clicked on this machine `minutes` ago."""
+        place = pathlib.Path(self.grants) / "brief"
+        place.mkdir(mode=0o700, parents=True, exist_ok=True)
+        (place / ddl_gate.PRESENT_FILE).write_text(json.dumps(dict(
+            {"at": ddl_gate.utc_stamp(time.time() - 60 * minutes)}, **fields)), encoding="utf-8")
+
+    def record(self, runtime, *said):
+        """A record of the conversation, a second between its rows, ending now: each of `said` is what the principal typed
+        (`/…` a command), or what the conversation showed them, in a list."""
+        path = self.typed_record(runtime, *[one for one in said if isinstance(one, str)], hours=len(said) / 60)
+        rows, told, typed = [], [json.loads(line) for line in pathlib.Path(path).read_text().splitlines()], 0
+        per = 1 if runtime == "claude" else 2
+        for one in said:
+            if isinstance(one, str):
+                rows += told[typed * per:(typed + 1) * per]
+                typed += 1
+            elif runtime == "claude":
+                rows.append({"type": "assistant", "message": {"role": "assistant", "content": [
+                    {"type": "text", "text": one[0]}]}})
+            else:
+                rows.append({"type": "event_msg", "payload": {"type": "agent_message", "message": one[0]}})
+        write_rows(path, rows)
+        return path
+
+    def says(self, runtime, *said, **extra):
+        """The principal types the last of `said` in the conversation of `said` before it: its record then."""
+        self.run_gate("user-prompt-submit", runtime, payload(
+            runtime, "user-prompt-submit", self.record(runtime, *said[:-1]), runtime, self.cwd, prompt=said[-1],
+            **({"turn_id": "turn-now"} if runtime == "codex" else {}), **extra))
+        return self.record(runtime, *said)
+
+    def agreed(self):
+        return [(row["host"], row["words"], (self.root / ".ddl" / "agreed" / row["shown"]).read_text(encoding="utf-8"))
+                for row in events(self.root, kind="agreed")]
+
+    def forget(self):
+        """A project where nothing was agreed yet."""
+        for path in (self.root / ".ddl").glob("events*"):
+            path.unlink()
+
+    def commit(self, runtime, path, command=COMMIT):
+        """The sentence the commit is refused for, or None when neither guard of what was agreed refuses it."""
+        found = self.outcome(runtime, self.shell(runtime, command), path)
+        if not found or found[0] != "deny" or "nobody said yes to a sentence" not in found[1]:
+            return None
+        return re.search(r'commit (puts in|takes out): "(.*?)"\. ', found[1]).groups()
+
+    def held(self, runtime, path, *paths, call=None):
+        """True when the edit of `paths` waits for a plan's yes."""
+        found = self.outcome(runtime, call or self.edit(runtime, *paths), path)
+        return bool(found) and found[0] == "deny" and "nobody said yes to a plan yet" in found[1]
+
+    def test_a_yes_is_the_whole_line_and_a_denial_a_question_or_a_change_behind_it_makes_it_none(self):
+        for line in ("ok", "OK", "ｏｋ", "OK!", "いいですね、お願いします", "それで進めて", "うん、それで", "はいそれで進めてください", "その通り",
+                     "問題ない", "承認します", "よいと思います", "お願いします", "作って", "yes please", "looks good to me", "go ahead",
+                     "LGTM", "That\u2019s fine", "いいね、ありがとう", "OK、実装に入ってください", "それで進めよう", "OK👍",
+                     "Looks good. Let's start building it.", "yes, build it", "sounds good, thanks!"):
+            with self.subTest(yes=line):
+                self.assertTrue(ddl_gate.says_yes(line))
+        for line in ("よくない", "いい加減にして", "OKじゃない", "良いわけないでしょう", "いいえ", "よいか？", "違う、いいねじゃなくて",
+                     "はい、違います", "OK ボタンを直して", "OKなら進めて", "OK?", "いいから", "もういい", "結構です", "承認待ち", "作ってない",
+                     "進めてよいか", "good question", "yes or no", "yes, no", "not ok", "okay so why is this broken?", "correct the typo",
+                     "OKです。Codexが弱い傾向にあります。", "OK、でも色は違う", "OK, but not the colour", "うん、それは違うと思う",
+                     "はい、でも2番目の文は要らない", "OK I think that's wrong", "はい、1つ質問があります。どういう意味ですか？",
+                     "OK, scrap that", "お願いします。まずログを調べて", "OK\n\n> pasted: 違う", "Yes, I saw that. Now undo it.",
+                     "", None):
+            with self.subTest(no=line):
+                self.assertFalse(ddl_gate.says_yes(line))
+
+    def test_a_yes_keeps_all_that_was_shown_since_the_command_or_their_last_yes(self):
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                before = len(self.agreed())
+                self.says(runtime, "/draft #12", ["An older text."], "月ごとに見たい", ["I read the notebook."], [self.ASKED],
+                          "OKです。それで進めてください")
+                self.assertEqual(self.agreed()[before:], [(
+                    runtime, "OKです。それで進めてください", "An older text.\n\nI read the notebook.\n\n" + self.ASKED)])
+                self.says(runtime, "/draft #12", [self.ASKED], "そこは違う")  # a remark
+                self.says(runtime, "/draft #12", "OK")  # nothing was shown
+                self.assertEqual(len(self.agreed()), before + 1)
+                # What came before their last yes stands in that one; what a command before this one showed, in neither.
+                self.forget()
+                path = self.says(runtime, ["Before it."], "/draft #12", ["First."], "OK", ["Second."], "ここは青く", ["Third."], "OK")
+                self.assertEqual([shown for _, _, shown in self.agreed()], ["First.\n\nSecond.\n\nThird."])
+                root = os.path.realpath(str(self.root))
+                self.forget()
+                rows = map(json.loads, pathlib.Path(path).read_text(encoding="utf-8").splitlines())
+                ddl_gate.ledger_event(root, runtime, runtime, "agreed", words="OK", shown="x", ts=next(
+                    row["timestamp"] for row in rows if '"OK"' in json.dumps(row)))
+                self.assertEqual(ddl_gate.yes_covers(root, runtime, runtime, path)[:2], ("OK", "Second.\n\nThird."))
+                self.forget()
+
+    def test_a_changed_sentence_is_committed_once_they_said_yes_to_it_shown_whole(self):
+        self.notebook(self.NEW, add=True)
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                shutil.rmtree(str(self.root / ".ddl" / "agreed"), ignore_errors=True)
+                path = self.record(runtime, "/draft #12", [self.ASKED], "月は新しい順がいい")
+                refused = self.outcome(runtime, self.shell(runtime, self.COMMIT), path)
+                self.assertEqual(refused, ("deny", ddl_gate.for_host(ddl_gate.UNAGREED_SENTENCE, runtime).format(
+                    ddl_gate.UNAGREED_SIGNS["+"], self.NEW)))
+                # A yes to a text that shows one of the two leaves the other.
+                path = self.says(runtime, "/draft #12", ["Becomes: " + self.NEW], "OK")
+                self.assertEqual(self.commit(runtime, path), ("takes out", self.OLD))
+                path = self.says(runtime, "/draft #12", [self.ASKED], "OK")
+                self.assertIsNone(self.commit(runtime, path))
+        # What was agreed in one conversation counts in another of the project; a sentence of main taken out alone waits too.
+        self.assertIsNone(self.commit("claude", self.record("claude", "/realize #12")))
+        self.notebook(add=True)
+        self.assertIsNone(self.commit("claude", self.record("claude", "/realize #12")))  # both were shown
+        shutil.rmtree(str(self.root / ".ddl" / "agreed"))
+        self.assertEqual(self.commit("claude", self.record("claude", "/realize #12")), ("takes out", self.OLD))
+
+    def test_a_sentence_is_compared_by_its_letters_alone(self):
+        self.notebook(self.NEW, add=True)
+        for name, shown, left in (
+                ("no final stop", "Now: {}\nBecomes: {}".format(self.OLD[:-1], self.NEW[:-1]), None),
+                ("struck and bold", "The principal sees ~~every order~~ **the orders of one month**.", None),
+                ("a quotation over lines", "> {}\n\n> **The principal** sees the\n> orders of `one` month\\.".format(self.OLD), None),
+                ("other letters", self.ASKED.replace("one month", "one week"), ("puts in", self.NEW)),
+                ("the old one struck alone", "~~{}~~".format(self.OLD), ("puts in", self.NEW))):
+            with self.subTest(name=name):
+                shutil.rmtree(str(self.root / ".ddl" / "agreed"), ignore_errors=True)
+                self.assertEqual(self.commit("claude", self.says("claude", "/draft #12", [shown], "OK")), left)
+        both = "**Every order** is dated. It names who sent it."
+        self.assertEqual(ddl_gate.unshown([("+", both)], "- Every order is dated\n- It names who sent it"), [])
+        self.assertEqual(ddl_gate.unshown([("+", both)], "- Every order is dated"), [("+", both)])
+
+    def test_a_sentence_the_principal_typed_themselves_is_agreed(self):
+        self.notebook(self.NEW, add=True)
+        for runtime in ("claude", "codex"):
+            for line, left in (("「{}」に変えて。それでOK", None), ("Write: {}", None), ("「{}」は違う", ("puts in", self.NEW)),
+                               ("「{}」でいいか？", ("puts in", self.NEW)), ("「{}」は消して", ("puts in", self.NEW))):
+                with self.subTest(runtime=runtime, line=line):
+                    path = self.says(runtime, "/draft #12", ["Now: " + self.OLD], line.format(self.NEW))
+                    self.assertEqual(self.commit(runtime, path), left)
+        self.notebook(add=True)
+        self.assertEqual(self.commit("claude", self.record("claude", "/draft #12", "消して")), ("takes out", self.OLD))
+        self.assertIsNone(self.commit("claude", self.record("claude", "/draft #12", "「{}」は消して".format(self.OLD))))
+
+    def test_a_sentence_nobody_agreed_to_goes_freely(self):
+        """Only what stands on main waits for a yes to go."""
+        self.notebook(self.OLD, self.NEW, add=True)
+        self.git("commit", "-q", "-m", "A guess")
+        path = self.says("claude", "/draft #12", ["I added: " + self.NEW[:20]], "違う、それは消して")
+        self.notebook(self.OLD, add=True)
+        self.assertIsNone(self.commit("claude", path))
+        self.notebook(add=True)
+        self.assertEqual(self.commit("claude", path), ("takes out", self.OLD))
+
+    def test_what_was_agreed_is_kept_for_a_while_and_read_from_its_end(self):
+        root = os.path.realpath(str(self.root))
+        with mock.patch.object(ddl_gate, "AGREED_MOST", 3):
+            for at in range(5):
+                ddl_gate.keep_agreed(root, "claude", "claude", "OK", "Text {}".format(at))
+                os.utime(self.root / ".ddl" / "agreed" / events(self.root, kind="agreed")[-1]["shown"], (at + time.time() - 9,) * 2)
+            self.assertEqual(list(ddl_gate.agreed_texts(root)), ["Text 4", "Text 3", "Text 2"])
+            self.assertEqual(len(list((self.root / ".ddl" / "agreed").iterdir())), 3)
+            old = self.root / ".ddl" / "agreed" / events(self.root, kind="agreed")[-1]["shown"]
+            os.utime(old, (time.time() - (ddl_gate.AGREED_DAYS + 1) * 86400,) * 2)
+            ddl_gate.keep_agreed(root, "claude", "claude", "OK", "Text 5")
+            self.assertFalse(old.exists())
+        ledger, now = self.root / ".ddl" / "events.jsonl", time.time()
+
+        def line(seconds, **fields):
+            return json.dumps(dict({"v": ddl_gate.EVENT_VERSION, "ts": ddl_gate.utc_stamp(seconds), "host": "claude"}, **fields),
+                              separators=(",", ":"))
+        ledger.write_text("\n".join(
+            [line(now - 9000, kind="agreed", words="too old to be read")] + [line(now - 8000, kind="tool")] * 99
+            + [line(now - 50, kind="agreed", words="first"), line(now - 9000, kind="answered"), "torn", line(now - 40, kind="tool"),
+               line(now - 30, kind="agreed", words="last")]) + "\n")
+        with mock.patch.object(ddl_gate, "LEDGER_BLOCK", 64):
+            self.assertEqual([row["words"] for row in ddl_gate.agreed_lines(root, now - 60)], ["last", "first"])
+            self.assertEqual(len(list(ddl_gate.agreed_lines(root))), 3)
+
+    def test_a_commit_that_needs_no_new_yes_is_let_go(self):
+        path = self.record("claude", "/realize #12")
+        self.notebook(self.OLD, self.NEW, add=True)
+        self.assertEqual(self.commit("claude", path), ("puts in", self.NEW))
+        history = self.root / "design-history.md"
+        for source in ("- Added: {} (use: the log of 2026-12-20)\n", "- Added: {} (code: tools/x.py)\n"):
+            with self.subTest(source=source):  # a sentence a Close brought in from use or from the code
+                history.write_text("# History\n\n" + source.format(self.NEW), encoding="utf-8")
+                self.git("add", "design-history.md")
+                self.assertIsNone(self.commit("claude", path))
+        history.write_text("# History\n", encoding="utf-8")
+        self.git("add", "design-history.md")
+        for left in ({"minutes": ddl_gate.AWAY_SECONDS / 60 + 1}, {"left": {"at": ddl_gate.utc_stamp()}}):
+            with self.subTest(left=left):  # they do not take part: the pull request shows it
+                self.present(**left)
+                self.assertIsNone(self.commit("claude", path))
+        self.present()
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}):  # a run nobody watches
+            self.assertIsNone(self.commit("claude", path))
+        self.git("checkout", "-q", "-B", "main")  # no Card's branch
+        self.assertIsNone(self.commit("claude", path))
+        self.git("checkout", "-q", "card/12-months")
+        self.git("reset", "-q", "design.md")
+        (self.root / "tools" / "x.py").write_text("x\n")
+        self.git("add", "tools/x.py")
+        self.assertIsNone(self.commit("claude", path))  # no sentence changes in it
+        self.assertEqual(self.commit("claude", path, "git add design.md && " + self.COMMIT), ("puts in", self.NEW))
+
+    def test_a_swaps_out_table_and_a_merge_of_main_take_sentences_out_with_no_new_yes(self):
+        path = self.record("claude", "/realize #12")
+        self.notebook(add=True)
+        self.assertEqual(self.commit("claude", path), ("takes out", self.OLD))
+        (self.root / "design-history.md").write_text(
+            "# History\n\n| Out | Carried by |\n|---|---|\n| {} | A deleted order comes back. |\n".format(self.OLD), encoding="utf-8")
+        self.git("add", "design-history.md")
+        self.assertIsNone(self.commit("claude", path))
+        self.git("reset", "-q", "--hard")
+        self.git("commit", "-q", "--allow-empty", "-m", "The Card's own")
+        self.git("checkout", "-q", "main")
+        self.notebook(self.NEW, add=True)
+        self.git("commit", "-q", "-m", "Another Card's sentence")
+        self.git("checkout", "-q", "card/12-months")
+        self.git("merge", "-q", "--no-ff", "--no-commit", "main")
+        self.assertIsNone(self.commit("claude", path))
+
+    def test_the_mandate_of_a_turn_lets_no_unagreed_sentence_through_while_they_take_part(self):
+        """Inside a Turn's mandate too the commit of a sentence waits for the yes; one that changes none, and one while
+        they are out, go through as its rolling close makes them."""
+        self.NOTEBOOK = TURN_NOTEBOOK.replace("## Turn", self.NOTEBOOK.partition("\n\n")[2] + "\n## Turn", 1)
+        self.notebook(self.OLD, add=True)
+        self.git("commit", "-q", "-m", "The Turn's contract")
+        self.granted(days=5, lead="claude", paths=["tools/**", "design.md", "design-history.md"],
+                     commands=["test", "commit", "card"], turn=dict(TurnCardTest.TURN, contract=ddl_gate.turn_contract(
+                         (self.root / "design.md").read_text(encoding="utf-8"))[2]))
+        path = self.record("claude", "/turn", "月ごとに見たい")
+        self.notebook(self.NEW, add=True)
+        self.assertEqual(self.commit("claude", path), ("puts in", self.NEW))
+        self.present(left={"at": ddl_gate.utc_stamp()})
+        found = self.outcome("claude", self.shell("claude", self.COMMIT), path)
+        self.assertEqual(found[0], "allow", found)
+        self.present()
+        path = self.says("claude", "/turn", "月ごとに見たい", [self.ASKED], "うん、それで")
+        self.assertEqual(self.outcome("claude", self.shell("claude", self.COMMIT), path)[0], "allow")
+
+    def test_the_first_edit_waits_for_the_plans_yes_and_a_yes_to_the_sentences_is_none(self):
+        for runtime in ("claude", "codex"):
+            for typed in ("/draft #12", "/realize #12"):
+                with self.subTest(runtime=runtime, typed=typed):
+                    path = self.record(runtime, typed)
+                    self.assertEqual(self.outcome(runtime, self.edit(runtime, "tools/x.py"), path), (
+                        "deny", ddl_gate.for_host(ddl_gate.UNAGREED_PLAN, runtime).format("tools/x.py")))
+                    self.assertTrue(self.held(runtime, path, call=self.shell(runtime, "echo x > tools/x.py")))
+                    path = self.says(runtime, typed, [self.ASKED], "OK")
+                    self.assertTrue(self.held(runtime, path, "tools/x.py"))
+                    # its question's yes, as the gate keeps it
+                    ddl_gate.keep_agreed(os.path.realpath(str(self.root)), runtime, runtime, "Looks good", "The plan",
+                                         question="plan", id="R-" + "1" * 16)
+                    self.assertFalse(self.held(runtime, path, "tools/x.py"))
+                    self.forget()
+
+    def test_an_edit_that_waits_for_no_plan_is_let_go(self):
+        for runtime in ("claude", "codex"):
+            path = self.record(runtime, "/realize #12")
+            self.assertTrue(self.held(runtime, path, "tools/x.py"))
+            for name in ("design.md", "design-history.md", ".ddl/note.md", "out/sample.html", str(self.outside / "x.html")):
+                with self.subTest(runtime=runtime, name=name):
+                    self.assertFalse(self.held(runtime, path, name))
+            self.assertFalse(self.held(runtime, path, call=self.shell(runtime, "git status --short")))
+            for said in ((), ("hello",), ("/turn", "直して"), ("/watch",), ("/reflect",)):
+                with self.subTest(runtime=runtime, said=said):  # none of them waits for a plan
+                    self.assertFalse(self.held(runtime, self.record(runtime, *said) if said else None, "tools/x.py"))
+            self.present(left={"at": ddl_gate.utc_stamp()})
+            self.assertFalse(self.held(runtime, path, "tools/x.py"))
+            self.present(minutes=ddl_gate.AWAY_SECONDS / 60 + 1)
+            self.assertFalse(self.held(runtime, path, "tools/x.py"))
+            self.present()
+        self.granted()  # an active mandate answers, inside it and outside
+        for runtime in ("claude", "codex"):
+            for name in ("tools/x.py", "bin/x.sh"):
+                self.assertFalse(self.held(runtime, self.record(runtime, "/realize #12"), name))
+
+    def test_a_conversation_with_no_command_waits_for_a_plan_only_after_a_drafts_question(self):
+        """A yes they typed there, as to an explanation, holds nothing."""
+        path = self.says("claude", "なぜ落ちる？", [self.ASKED], "いいね、ありがとう")
+        self.assertEqual(len(self.agreed()), 1)
+        self.assertFalse(self.held("claude", path, "tools/x.py"))
+        root = os.path.realpath(str(self.root))
+        for kind, held in (("pr", False), ("draft", True), ("plan", False)):
+            ddl_gate.keep_agreed(root, "claude", "claude", "Looks good", "Its report", question=kind, id="R-" + "2" * 16)
+            self.assertEqual(self.held("claude", path, "tools/x.py"), held, kind)
+
+    def test_in_sonata_any_yes_of_theirs_is_the_plans(self):
+        """Sonata is held as Symphony is, after a command alone; its question's answer and an OK typed there both count."""
+        mark_project(self.root, line=MARKER_LINE + "\n→ DDL-SONATA")
+        for runtime in ("claude", "codex"):
+            with self.subTest(runtime=runtime):
+                self.forget()
+                self.assertFalse(self.held(runtime, self.record(runtime, "なぜ落ちる？"), "tools/x.py"))
+                self.assertTrue(self.held(runtime, self.record(runtime, "/realize"), "tools/x.py"))
+                path = self.says(runtime, "/realize", ["The plan."], "そこは違う")
+                self.assertTrue(self.held(runtime, path, "tools/x.py"))
+                self.assertFalse(self.held(runtime, self.says(runtime, "/realize", ["The plan."], "OK"), "tools/x.py"))
+
+    def test_aria_waits_for_nothing(self):
+        (self.root / "CLAUDE.md").write_text("# App\n\n→ DDL-PROTOCOL\n→ DDL-ARIA\n", encoding="utf-8")
+        self.notebook(self.NEW, add=True)
+        for runtime in ("claude", "codex"):
+            path = self.record(runtime, "/realize #12")
+            self.assertIsNone(self.commit(runtime, path))
+            self.assertFalse(self.held(runtime, path, "tools/x.py"))
+
+    def test_a_yes_the_pattern_missed_is_kept_by_the_words_they_typed(self):
+        root = os.path.realpath(str(self.root))
+
+        def kept(said, words):
+            path = self.says("claude", *said)
+            ddl_gate.ledger_event(root, "claude", "claude", "session-start", transcript=path)
+            with mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "claude"}):
+                for name in ("CODEX_THREAD_ID", "CODEX_COMPANION_SESSION_ID"):
+                    os.environ.pop(name, None)
+                proc = self.subcommand(["agreed", "--words", words], cwd=self.root)
+            return proc.returncode, proc.stderr
+        shown = ("/draft #12", [self.ASKED])
+        self.assertFalse(ddl_gate.says_yes("この方向で"))
+        self.assertEqual(kept((*shown, "この方向で"), "この方向で"), (0, ""))
+        self.assertEqual(self.agreed(), [("claude", "この方向で", self.ASKED)])
+        for said, words, why in (
+                ((*shown, "この方向で"), "looks right", "no line they typed here holds these words"),
+                ((*shown, "この方向では違う"), "この方向", "says no"),
+                ((*shown, "いいえ"), "いいえ", "says no"),
+                ((*shown, "この方向で", ["Building."], "待って"), "この方向で", "says no"),
+                (("/draft #12", "ばっちり"), "ばっちり", "showed them nothing before")):
+            with self.subTest(said=said[-1]):
+                code, told = kept(said, words)
+                self.assertEqual(code, 2)
+                self.assertIn(why, told)
+        self.assertEqual(len(self.agreed()), 1)
+        for line, words in (("この方向で。細かい所はまだだけど進めて", "この方向で"), ("これは no-op でいい", "でいい"),
+                            ("この方向で。コミットはしないで", "この方向で")):  # its caller has read the line
+            with self.subTest(line=line):
+                self.forget()
+                self.assertEqual(kept((*shown, line), words), (0, ""))
+        self.forget()  # they typed more after it
+        self.assertEqual(kept((*shown, "この方向で", ["Building."], "色は青く"), "この方向で"), (0, ""))
+        self.assertEqual([(words, text) for _, words, text in self.agreed()], [("この方向で", self.ASKED)])
+
+    def test_a_line_that_wants_no_plan_or_the_build_at_once_is_the_plans_yes(self):
+        """The refusal names the call. The gate checks that they typed the line here after their yes to the draft, or since
+        `/realize`, and that it is more than "build it", which asks for the plan."""
+        root, own = os.path.realpath(str(self.root)), {"claude": "CLAUDE_CODE_SESSION_ID", "codex": "CODEX_THREAD_ID"}
+        draft, at_once = ("/draft #12", [self.ASKED], "OK"), "計画はいらない。すぐ直して"
+
+        def kept(runtime, said, words):
+            self.forget()
+            path = self.record(runtime, *said)
+            if "OK" in said:  # their yes, a moment before the next row of the record
+                ddl_gate.keep_agreed(root, runtime, runtime, "OK", self.ASKED, question="draft", ts=ddl_gate.utc_stamp(
+                    ddl_gate.typed_commands(runtime, path)[0][2] + 0.5))
+            ddl_gate.ledger_event(root, runtime, runtime, "session-start", transcript=path)
+            held = self.held(runtime, path, "tools/x.py")
+            with mock.patch.dict(os.environ, {own[runtime]: runtime}):
+                for name in {*own.values(), "CODEX_COMPANION_SESSION_ID"} - {own[runtime]}:
+                    os.environ.pop(name, None)
+                self.subcommand(["agreed", "--words", words], cwd=self.root)
+            return (held, "plan" in [row.get("question") for row in events(self.root, kind="agreed")],
+                    self.held(runtime, path, "tools/x.py"))
+        self.assertIn("`ddl_gate.py agreed --words '<their words>'`", ddl_gate.UNAGREED_PLAN)
+        for runtime in ("claude", "codex"):
+            for said, words in (((*draft, at_once), at_once), ((*draft, ["Here is the plan."], at_once), "計画はいらない"),
+                                ((*draft, "skip the plan, just fix it"), "just fix it"), ((*draft, "すぐ直して"), "すぐ直して"),
+                                ((*draft, "計画はいらない"), "計画はいらない"), (("/realize #12", at_once), at_once)):
+                with self.subTest(runtime=runtime, said=said):
+                    self.assertEqual(kept(runtime, said, words), (True, True, False))
+            for said, words in (((*draft, "作って"), "作って"), ((*draft, "fix it"), "fix it"), ((*draft, "直してください"), "直して"),
+                                ((*draft, "色は青く"), "色は青く"), ((*draft, ["The new one."], "この方向で"), "この方向で"),
+                                (("/draft #12", [self.ASKED], at_once), at_once), ((*draft, at_once), "no plan for now"),
+                                ((*draft, at_once, ["Building."], "待って"), at_once)):
+                with self.subTest(runtime=runtime, asks_for_its_plan=said):
+                    self.assertEqual(kept(runtime, said, words), (True, False, True))
+
+    def test_a_pitch_works_on_the_cards_of_its_own_conversation_alone(self):
+        """Its own are the Card its command, a line or a question names, and the one it holds or made. With none yet, it takes the
+        first one that nobody holds. An issue or a branch of any other is left alone."""
+        root, project = os.path.realpath(str(self.root)), ddl_gate.project_decision(self.cwd)
+        issue = "gh issue close {} --repo acme/app"
+        for one in (mock.patch.object(ddl_gate, "pitch_why", return_value="left"),
+                    mock.patch.object(ddl_gate, "recorded_grants", return_value=[])):
+            one.start()
+            self.addCleanup(one.stop)
+        for runtime in ("claude", "codex"):
+            def refused(command, path):
+                name, given = self.shell(runtime, command)
+                said = ddl_gate.pitch_elsewhere(runtime, payload(runtime, "pre-tool-use", path, runtime, self.cwd, tool_name=name, tool_input=given), project, {})
+                return said and said["hookSpecificOutput"]["permissionDecisionReason"]
+            for name, typed, line in (
+                    ("its command names it", "/realize #12", None), ("a line names it", "hello", ("prompt", {"names": [12]})),
+                    ("a question names it", "hello", ("prepared", {"card": 12})), ("it holds it", "hello", ("owner", {"card": 12})),
+                    ("it made it", "hello", (ddl_gate.MADE_KIND, {"card": 12}))):
+                with self.subTest(runtime=runtime, own=name):
+                    self.forget()
+                    path = self.record(runtime, typed)
+                    if line:
+                        ddl_gate.ledger_event(root, runtime, runtime, line[0], **line[1])
+                    self.assertIsNone(refused(self.COMMIT, path))  # it stands on card/12-months
+                    self.assertIsNone(refused(issue.format(12), path))
+                    for other in (issue.format(99), "gh issue comment 99 --repo acme/app --body x", "gh issue edit 99 --repo acme/app --title x",
+                                  "git push origin card/99-other"):
+                        self.assertIn("own Card alone (#12), and nobody is there to say yes to more: Card #99 is another one", refused(other, path) or "", other)
+            with self.subTest(runtime=runtime, own="none yet"):
+                self.forget()
+                path = self.record(runtime, "hello")
+                self.assertIsNone(refused(self.COMMIT, path))
+                self.assertIsNone(refused("gh issue create --repo acme/app --title x --body x", path))
+                self.assertIn("one it has yet to make", refused(issue.format(12), path) or "")
+                ddl_gate.ledger_event(root, runtime, "another", "owner", card=12, work="Stage", line="Stage")
+                self.assertIn("Card #12 is another one", refused(self.COMMIT, path) or "")
+
+    def test_a_pitchs_commit_with_more_in_it_is_told_a_way_on_that_asks_nothing(self):
+        """The refusal names the pitch's own mandate, never the one of `/draft`, and no way of it asks a question or a review."""
+        self.assertEqual(set(ddl_gate.PITCH_WAY) - {"merge"}, set(ddl_gate.UNCOVERED_WAY) - {"apart"})  # a draft's alone
+        for name, way in ddl_gate.PITCH_WAY.items():
+            with self.subTest(way=name):
+                said = ddl_gate.PITCH_OUTSIDE.format("`bin/x.sh`", way)
+                self.assertNotRegex(said, "(?i)review|question|/draft|answer")
+                self.assertTrue(said.startswith("DDL STOP: outside this pitch's mandate: `bin/x.sh`. "))
+                self.assertTrue(said.endswith(" Name them in the pull request, and go on."))
+
+    def test_what_gh_said_of_a_private_repository_serves_ten_minutes(self):
+        """For a caller that only reads: one small file per repository in the state directory. A public one, or one gh cannot
+        read, is asked for anew each time."""
+        with mock.patch.object(ddl_gate, "state_base", return_value=self.state):
+            folder = pathlib.Path(self.state) / ddl_gate.VISIBILITY_KEPT
+            for found, asked in (("PRIVATE", 1), ("INTERNAL", 1), ("PUBLIC", 3), (None, 3)):
+                with self.subTest(found=found), mock.patch.object(ddl_gate, "repo_visibility", return_value=found) as gh:
+                    name = "acme/{}".format(str(found).lower())
+                    self.assertEqual([ddl_gate.read_visibility(one) for one in (name, name.upper(), name)], [found] * 3)
+                    self.assertEqual(gh.call_count, asked)
+            self.assertEqual(sorted(path.read_text(encoding="utf-8") for path in folder.iterdir()), ["INTERNAL", "PRIVATE"])
+            for path in folder.iterdir():
+                os.utime(path, (time.time() - ddl_gate.VISIBILITY_SECONDS - 1,) * 2)
+            with mock.patch.object(ddl_gate, "repo_visibility", return_value="PUBLIC") as gh:  # it was made public meanwhile
+                self.assertEqual([ddl_gate.read_visibility("acme/private") for _ in range(2)], ["PUBLIC"] * 2)
+                self.assertEqual(gh.call_count, 2)
+            self.assertEqual([path.read_text(encoding="utf-8") for path in folder.iterdir()], ["INTERNAL"])
+            for command, asked in (("ls", 1), ("git status", 0), ("git push origin card/1-a", 1), ("gh issue list", 1),
+                                   ("cd /x && gh pr create --fill", 1)):  # "ls" finds the aged answer
+                with self.subTest(command=command), mock.patch.object(ddl_gate, "repo_visibility",
+                                                                      return_value="INTERNAL") as gh:
+                    ddl_gate.read_visibility("acme/internal", {"tool_name": "Bash", "tool_input": {"command": command}})
+                    self.assertEqual(gh.call_count, asked)
+
+    def test_a_pitch_calls_agreed_only_what_an_agreed_text_shows(self):
+        """Whoever brought a sentence, and whether a line of the ledger names it. Where nothing of the branch was pitched, only
+        a sentence a pitch below it brought is a guess."""
+        root, brought = os.path.realpath(str(self.root)), "A deleted order comes back within a day."
+        changes = [("-", self.OLD), ("+", self.NEW), ("+", brought)]
+        there = lambda branch="card/12-months": ddl_gate.guessed_there(root, "acme/app-prs", branch, "head")
+        with mock.patch.object(ddl_gate, "sentence_changes", return_value=changes):
+            self.assertIsNone(there())
+            ddl_gate.ledger_event(root, "claude", "s", ddl_gate.PITCHED_KIND, card=12, why="mode")
+            self.assertEqual(there(), {"agreed": [], "guessed": [list(one) for one in changes], "plan": True})
+            ddl_gate.keep_agreed(root, "claude", "other", "OK", self.ASKED, question="draft")
+            self.assertEqual(there(), {"agreed": [list(one) for one in changes[:2]], "guessed": [["+", brought]], "plan": True})
+            self.assertIsNone(there("card/13-days"))
+            ddl_gate.ledger_event(root, "claude", "s", ddl_gate.GUESSED_KIND, card=12, sentences=[["+", brought], ["+", self.NEW]])
+            self.assertEqual(there("card/13-days"),
+                             {"agreed": [list(one) for one in changes[:2]], "guessed": [["+", brought]], "plan": False})
+            ddl_gate.keep_agreed(root, "claude", "s", "Approve", brought, question="pr")
+            self.assertIsNone(there())
+
+    def test_a_body_that_calls_a_guess_agreed_is_refused(self):
+        guesses = {"agreed": [["+", self.NEW]], "guessed": [["+", self.OLD]], "plan": True}
+        lines = ddl_gate.guess_lines(guesses, "en")
+        for body, wrong in ((lines, False), ("## Why\n\n{}\n\n{}\n".format(self.OLD, lines), False),
+                            (lines.replace("Agreed:", "### Agreed\n").replace("A guess, not agreed yet:", "### A guess, not agreed yet\n"), False),
+                            ("{}\n\nAgreed:\n- {}\n\nTo look at: {}".format(lines, self.NEW, self.OLD), False),
+                            (ddl_gate.guess_lines(guesses, "ja"), False), ("", True),
+                            (lines + "\n\n**Agreed**:\n\n" + self.OLD, True), (lines + "\n\n合意済み：" + self.OLD, True),
+                            (lines + "\n\n## Agreed\n- The plan (how it is built)", True)):
+            with self.subTest(body=body):
+                self.assertEqual(ddl_gate.unmarked_guess(body, guesses), wrong)
+        within = {"agreed": [["+", "Each day " + self.OLD]], "guessed": [["+", self.OLD]], "plan": False}
+        self.assertFalse(ddl_gate.unmarked_guess(ddl_gate.guess_lines(within, "en"), within))
+
+    def test_a_report_of_an_older_gate_asks_what_the_command_before_it_began(self):
+        """It names no kind, and no mark says so: a report of this gate says that it asks something else."""
+        for runtime in ("claude", "codex"):
+            for said, kind in ((("/draft #12",), "draft"), (("/realize #12",), "plan"), (("/draft #12", "/realize #12"), "plan"),
+                               (("/draft #12", "/turn"), None), (("/watch",), None), (("hello",), None)):
+                with self.subTest(runtime=runtime, said=said):
+                    of = {"session_id": runtime, "transcript_path": self.record(runtime, *said), "cwd": self.cwd}
+                    report = {"root": os.path.realpath(str(self.root)), "createdAt": time.time() + 1}
+                    self.assertEqual(ddl_gate.asked_kind(report, runtime, of), kind)
+                    self.assertIsNone(ddl_gate.asked_kind(report))
+                    for other in ({"asks": ddl_gate.ASKS_OTHER}, {"confirm": {"command": "x"}}, {"createdAt": time.time() - 9000}):
+                        self.assertIsNone(ddl_gate.asked_kind(dict(report, **other), runtime, of), other)
+            of = {"session_id": runtime, "transcript_path": self.record(runtime, "/draft #12", ["Shown."], "/realize #12"),
+                  "cwd": self.cwd}
+            at = ddl_gate.typed_commands(runtime, of["transcript_path"], most=2)[1][2] + 1  # prepared before the second one
+            self.assertEqual(ddl_gate.older_kind({"root": report["root"], "createdAt": at}, runtime, of), "draft")
+            mark = mock.patch.object(ddl_gate, "project_decision", return_value={"ddl": True, "runs": "sonata"})
+            with mark:
+                self.assertEqual(ddl_gate.older_kind(report, runtime, dict(of, transcript_path=None)), "plan")
+
+    def test_an_answer_an_older_gate_wrote_down_is_kept_as_a_yes_once(self):
+        root, report = os.path.realpath(str(self.root)), pathlib.Path(self.tmp) / "report.md"
+        report.write_text(self.ASKED, encoding="utf-8")
+        for runtime in ("claude", "codex"):
+            self.forget()
+            of = {"session_id": runtime, "transcript_path": self.record(runtime, "/draft #12"), "cwd": self.cwd}
+            stamp = ddl_gate.utc_stamp(time.time() - 60)
+            for ident, session, fields in (("R-1", runtime, {"choice": 0}), ("R-2", runtime, {"choice": 1}), ("R-3", "another", {"choice": 0}),
+                                           ("R-4", runtime, {"choice": 0, "timeout": True}), ("R-5", runtime, {"choice": None})):
+                ddl_gate.ledger_event(root, runtime, session, "answered", ts=stamp, id=ident, label="Go", **fields)
+            with mock.patch.object(ddl_gate, "load_report", return_value={"root": root, "createdAt": time.time()}), \
+                    mock.patch.object(ddl_gate, "report_project", return_value=(root, None)), \
+                    mock.patch.object(ddl_gate, "prepared_location", return_value=report):
+                for _ in range(2):
+                    ddl_gate.keep_older(runtime, of, root)
+            self.assertEqual([(row["id"], row["ts"], row["question"], row["words"]) for row in events(self.root, kind="agreed")],
+                             [("R-1", stamp, "draft", "Go")])
+            self.assertEqual(self.agreed()[0][2], self.ASKED)
+            # a yes from before the pitch, kept only now, is none to the pitch
+            ddl_gate.ledger_event(root, runtime, runtime, ddl_gate.PITCHED_KIND, card=12, why="left", ts=ddl_gate.utc_stamp(time.time() - 30))
+            ddl_gate.keep_agreed(root, runtime, runtime, "Go", "Shown", ts=stamp)
+            self.assertFalse(ddl_gate.corrected_pitch(root, runtime, runtime))
+            ddl_gate.keep_agreed(root, runtime, runtime, "Go", "Shown")
+            self.assertTrue(ddl_gate.corrected_pitch(root, runtime, runtime))
+
+    def test_what_was_agreed_is_written_by_the_gate_alone(self):
+        self.says("claude", "/draft #12", [self.ASKED], "OK")
+        for runtime in ("claude", "codex"):
+            for name in (".ddl/agreed/0123456789abcdef.txt", ".ddl/events.jsonl"):
+                found = self.outcome(runtime, self.edit(runtime, name), self.record(runtime, "hello"))
+                self.assertEqual(found and found[0], "deny", (runtime, name))
+
+    def test_only_a_question_that_shapes_the_work_goes_on_without_an_answer(self):
+        """A question that closed: a draft's, a plan's, a Card's or a sample's goes on as a pitch, and every other waits for them;
+        in Sonata, or without a repository, each waits and holds as before. They count as away from then on, unless they typed or clicked anywhere since it was asked."""
+        root, place = os.path.realpath(str(self.root)), pathlib.Path(self.grants) / "brief" / ddl_gate.PRESENT_FILE
+        for kind, runs, back, says in (
+                ("draft", "symphony", 30, "goes on as a pitch"), ("plan", "symphony", 0, "goes on as a pitch"),
+                ("card", "symphony", 30, "goes on as a pitch"), ("sample", "symphony", 30, "goes on as a pitch"),
+                ("pr", "symphony", 30, "nothing was approved. Prepare it once more"), ("decision", "symphony", 0, "nothing was approved"),
+                ("confirm", "symphony", 30, "nothing was approved"), ("gate", "symphony", 30, "nothing was approved"),
+                ("draft", "sonata", 30, "It waits for them"), ("plan", "sonata", 30, "It waits for them"),
+                ("plan", "symphony without a repository", 30, "It waits for them"),
+                ("decision", "symphony without a repository", 30, "It waits for them")):
+            for runtime in ("claude", "codex"):
+                with self.subTest(kind=kind, runs=runs, runtime=runtime):
+                    self.forget()
+                    self.present(back)
+                    ddl_gate.ledger_event(root, runtime, "here", "asked", id="R-1", ts=ddl_gate.utc_stamp(time.time() - 660))
+                    with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants}), \
+                            mock.patch.object(ddl_gate, "load_report", return_value={}), \
+                            mock.patch.object(ddl_gate, "asked_kind", return_value=kind), \
+                            mock.patch.object(ddl_gate, "report_project", return_value=(root, None)), \
+                            mock.patch.object(ddl_gate, "project_decision", return_value={"runs": runs}), \
+                            mock.patch.object(ddl_gate, "note_settled") as freed, \
+                            mock.patch.object(ddl_gate, "pitches", return_value=runs == "symphony"):
+                        self.assertIn(says, ddl_gate.ran_out(runtime, {"session_id": "here"}, root, "R-1"))
+                    self.assertEqual(freed.called, runs == "symphony")  # elsewhere it holds the conversation as before
+                    self.assertEqual([row["question"] for row in events(self.root, kind=ddl_gate.RAN_KIND)], [kind])
+                    self.assertEqual(bool(json.loads(place.read_text(encoding="utf-8")).get("left")), bool(back))
 
 
 class GrantMembershipTest(GrantAnswers):
@@ -26878,8 +27820,15 @@ class QueuedTraceTest(QueueBase):
         self.assertIn("one question at a time", found[1])
 
     def test_the_turns_end_asks_a_queued_question_once(self):
-        """With nothing left to go on with, the end of the turn is held once for it; asked, or answered, never again."""
+        """With nothing left to go on with, the end of the turn is held once for it while the principal is here; asked, or
+        answered, never again. Where nobody knows them to be here, nothing is asked."""
+        place = pathlib.Path(self.grants) / "brief"
         for runtime in ("claude", "codex"):
+            shutil.rmtree(place, ignore_errors=True)
+            waits = self.queued(runtime, ("I5",))
+            self.assert_allowed(self.stop(runtime, self.flow(runtime, waits, "prepared"), runtime + "-nobody"))
+            place.mkdir(mode=0o700, parents=True, exist_ok=True)
+            (place / ddl_gate.PRESENT_FILE).write_text(json.dumps({"at": ddl_gate.utc_stamp()}), encoding="utf-8")
             queued, session = self.queued(runtime, ("I5",)), runtime + "-unasked"
             held = json.loads(self.stop(runtime, self.flow(runtime, queued, "prepared"), session).stdout)
             self.assertEqual((held["decision"], queued["reportId"] in held["reason"]), ("block", True))
@@ -26920,6 +27869,9 @@ class AskedAgainTest(QueueBase):
                 rows[4]["toolUseResult"]["afkTimeoutMs"] = 60000
 
         record = self.flow("claude", prepared, "answered", mutate=now)
+        if idle:  # its own result was heard by no hook (an older settings file): once, and the turn that ends after it ends
+            told = json.loads(self.stop("claude", record, session).stdout)
+            self.assertTrue(told["decision"] == "block" and told["reason"].startswith(ddl_gate.RAN_OPENS), told)
         self.goes_on(self.stop("claude", record, session) if idle else self.tool("claude", record, session))
 
     def unchosen(self, runtime, session, way="typed", **fields):
@@ -26946,6 +27898,32 @@ class AskedAgainTest(QueueBase):
                                if asker["session"] == session],
                     "kinds": {kind: tuple(row[name] for name in ("asked", "approved", "revised", "held"))
                               for kind, row in ddl_run.kind_rows(rows).items()}}
+
+    def test_a_question_nobody_answered_says_so_with_its_own_result_and_the_turns_end_says_no_more(self):
+        """Claude Code hands the gate the result before its record holds it. An answer is left to the record, which proves it."""
+        def result(prepared, session, **fields):
+            return self.said(self.run_gate("post-tool-use", "claude", payload(
+                "claude", "post-tool-use", self.flow("claude", prepared, "asked"), session, self.cwd,
+                tool_name=QUESTION_TOOL["claude"], tool_input=prepared["nativeRequest"], tool_use_id="report-question",
+                tool_response=dict({"questions": [], "answers": {}, "annotations": {}}, **fields))))
+
+        def nobody(rows):
+            rows[4]["timestamp"] = ddl_gate.utc_stamp(time.time())
+            rows[4]["toolUseResult"].update(answers={}, afkTimeoutMs=60000)
+        prepared = self.held("claude")
+        self.assert_allowed(self.ask("claude", prepared, "answers"))
+        self.assertIsNone(result(prepared, "answers", answers={asked_text(prepared): option_label(prepared)}))
+        self.assertEqual(events(self.root, session="answers", kind="answered"), [])
+        self.answer("claude", prepared, 0, "answers")
+        self.assertEqual([row["choice"] for row in events(self.root, session="answers", kind="answered")], [0])
+        prepared = self.held("claude")
+        self.assert_allowed(self.ask("claude", prepared, "nobody"))
+        self.assertTrue(result(prepared, "nobody", afkTimeoutMs=60000).startswith(ddl_gate.RAN_OPENS))
+        record = self.flow("claude", prepared, "answered", mutate=nobody)
+        for _ in range(2):
+            self.goes_on(self.stop("claude", record, "nobody"))
+        self.assertNotIn(ddl_gate.RAN_OPENS, self.said(self.tool("claude", record, "nobody")) or "")
+        self.assertEqual(len(events(self.root, session="nobody", kind=ddl_gate.RAN_KIND)), 1)
 
     def test_the_question_asked_again_is_the_one_that_waits_until_its_choice(self):
         """For a decision and for a sample's question, which shows other samples the second time."""
@@ -26992,6 +27970,9 @@ class AskedAgainTest(QueueBase):
                 self.assertEqual((seen["waits"], seen["held"]["I1"], seen["held"]["I5"], len(seen["open"]), seen["screen"]),
                                  ([again["reportId"]], again["reportId"], again["reportId"], 1, []))
                 last = self.prepare_report(runtime, cwd=self.cwd)  # it does not say what it holds
+                if way == "timeout":  # they are out: nothing is asked before their next line, wherever it comes from
+                    self.assertIn("a question closed at", self.ask(runtime, last, session).stdout)
+                    self.goes_on(self.prompt(runtime, fixture(runtime + "_open.jsonl"), "Back.", session + "-other"))
                 self.assert_allowed(self.ask(runtime, last, session))
                 seen = self.reads(session)
                 self.assertEqual((seen["waits"], seen["held"]["I1"], seen["held"]["I5"], seen["open"]),
@@ -30462,11 +31443,13 @@ class ResourceAnswerTest(GrantAnswers):
         # records in the ledger; `watch` records a Watch and its messages in the gate's own stores, `brief` reads the gate's record of this machine's projects and GitHub, and `clock` reads
         # the time and sets the user's morning time and time zone: none of them needs a class. `queue` makes a Card
         # with no mandate: no grant answers it, the gate's own rule does (queue_call). `validate` runs the notebook's
-        # checks: keep of each decides it (validate_grant).
-        self.assertEqual((ddl_gate.RUN_WORDS[-15:], ddl_gate.GATE_WORDS[-10:]), (
+        # checks: keep of each decides it (validate_grant). `agreed` keeps a yes the principal typed in the ledger, and
+        # `question-time` how long they want a question to stay open.
+        self.assertEqual((ddl_gate.RUN_WORDS[-17:], ddl_gate.GATE_WORDS[-12:]), (
             ("keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate", "clock",
-             "note", "run-leave", "remarks", "ice", "setup", "wake"),
-            ("turn", "conversations", "release", "watch", "brief", "clock", "remarks", "ice", "setup", "wake")))
+             "note", "run-leave", "remarks", "ice", "setup", "wake", "agreed", "question-time"),
+            ("turn", "conversations", "release", "watch", "brief", "clock", "remarks", "ice", "setup", "wake", "agreed",
+             "question-time")))
         for word in ("keep", "validate"):  # the commands they run have the class
             self.assertNotIn(word, ddl_gate.GATE_WORDS + ddl_gate.RESOURCE_WORDS)
 
@@ -33139,6 +34122,85 @@ class OpenCodeSonataTest(GitReviewTest):
         """The call show names for the OK, as OpenCode's plugin hands it to the gate and to the shell."""
         return re.sub(r"^ddl ", 'python3 "{}" '.format(self.gate), re.search(r"`(ddl record G-\w+)`", self.printed)[1])
 
+    def summed_up(self, cwd=None):
+        """One summary of the conversation, as the plugin asks and records it: what the model is told, or None."""
+        cwd = str(cwd or self.repo)
+        out = subprocess.run([sys.executable, "-I", self.gate, "pre-compact", "--runtime", "claude"], input=json.dumps(
+            payload("claude", "pre-compact", str(self.transcript), self.SESSION, cwd, trigger="auto")),
+            capture_output=True, encoding="utf-8", env=self.gate_env(), cwd=cwd)
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+        answer = json.loads(out.stdout)
+        self.rows.append(self.row({"type": "user", "isCompactSummary": True, "kept": {"mark": answer["mark"]},
+                                   "message": {"role": "user", "content": ""}}))
+        write_rows(self.transcript, self.rows)
+        return answer.get("hookSpecificOutput", {}).get("additionalContext")
+
+    def test_opencode_a_conversation_that_changes_nothing_comes_back_to_the_person(self):
+        """Three summaries in a row with nothing changed in between; a file written by whatever means, a commit and a word of
+        the person's each begin the count anew."""
+        still = ddl_gate.STILL_TEXT["en"].format
+        self.assertEqual([self.summed_up() for _ in range(4)], [None, None, still(3), still(4)])
+        self.assertEqual([row["rounds"] for row in events(self.repo, session=self.SESSION, kind="standstill")], [3, 4])
+        self.typed("Go on.")
+        self.assertEqual([self.summed_up() for _ in range(2)], [None, None])
+        (self.repo / "notes.txt").write_text("One.\n", encoding="utf-8")
+        self.assertEqual([self.summed_up() for _ in range(2)], [None, None])
+        (self.repo / "notes.txt").write_text("Two.\n", encoding="utf-8")
+        self.assertEqual([self.summed_up() for _ in range(2)], [None, None])
+        self.git("add", "notes.txt")
+        self.git("commit", "-q", "-m", "Keep a note")
+        self.assertEqual([self.summed_up() for _ in range(3)], [None, None, still(3)])
+        self.typed("続けてください。")
+        self.assertEqual([self.summed_up() for _ in range(3)], [None, None, ddl_gate.STILL_TEXT["ja"].format(3)])
+
+    def test_opencode_a_command_alone_is_answered_in_the_cards_language(self):
+        self.rows.clear()
+        self.typed("/realize #7")
+        ddl_gate.ledger_event(str(self.repo), "claude", self.SESSION, "owner", card=7, language="ja")
+        self.assertEqual([self.summed_up() for _ in range(3)], [None, None, ddl_gate.STILL_TEXT["ja"].format(3)])
+
+    def test_opencode_a_folder_git_cannot_tell_of_is_no_standstill(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertIsNone(ddl_gate.folder_mark(folder))
+        self.assertEqual(ddl_gate.standstill(self.SESSION, None), 0)
+        # A summary at which the gate gave no mark says neither that something changed nor that nothing did.
+        still = ddl_gate.STILL_TEXT["en"].format
+        self.assertEqual([self.summed_up() for _ in range(2)], [None, None])
+        self.rows.append(self.row({"type": "user", "isCompactSummary": True, "kept": {}, "message": {"role": "user", "content": ""}}))
+        self.assertEqual(self.summed_up(), still(3))
+
+    def test_opencode_work_in_a_repository_inside_the_folder_is_a_change(self):
+        """Git shows a submodule, or a repository that lies in the folder, as one line, whatever is written in it."""
+        inner = self.repo / "lib"
+        inner.mkdir()
+        self.git("init", "-q", str(inner))
+        (inner / "a.txt").write_text("1\n", encoding="utf-8")
+        marks = [ddl_gate.folder_mark(str(self.repo))]
+        (inner / "a.txt").write_text("22\n", encoding="utf-8")
+        marks.append(ddl_gate.folder_mark(str(self.repo)))
+        for words in (("config", "user.name", "Test"), ("config", "user.email", "test@example.com"), ("add", "a.txt"), ("commit", "-q", "-m", "One")):
+            self.git("-C", str(inner), *words)
+        self.git("add", "lib")
+        self.git("commit", "-q", "-m", "Keep it as a submodule does")
+        for text in ("333\n", "4444\n"):
+            (inner / "a.txt").write_text(text, encoding="utf-8")
+            marks.append(ddl_gate.folder_mark(str(self.repo)))
+        self.assertEqual((len(set(marks)), None in marks, ddl_gate.folder_mark(str(self.repo))), (4, False, marks[-1]))
+        (self.repo / "docs").mkdir()  # a folder below the top is asked for the whole
+        self.assertEqual(ddl_gate.folder_mark(str(self.repo / "docs")), marks[-1])
+        # What came with an unpacked archive names a program for its files: reading what changed there does not run it.
+        ran = pathlib.Path(self.tmp) / "ran"
+        (inner / ".gitattributes").write_text("a.txt filter=theirs\n", encoding="utf-8")
+        self.git("-C", str(inner), "config", "filter.theirs.clean", "touch '{}'; cat".format(ran))
+        self.assertEqual((ddl_gate.folder_mark(str(self.repo)) in marks + [None], ran.exists()), (False, False))
+        # One Git cannot read says nothing of what changed there, so neither does the folder around it.
+        (inner / ".git/index").write_text("no index", encoding="utf-8")
+        self.assertIsNone(ddl_gate.folder_mark(str(self.repo)))
+        # An empty `.git` makes no repository: Git answers for the one around it, and no end would come of asking on.
+        broken = self.repo / "broken"
+        (broken / ".git").mkdir(parents=True)
+        self.assertEqual(ddl_gate.folder_mark(str(broken), time.monotonic() + 5), "")
+
     def test_opencode_in_sonata_what_show_shows_is_what_the_named_call_records(self):
         base = self.git("rev-parse", "HEAD")
         review = self.shown()
@@ -33167,8 +34229,12 @@ class OpenCodeSonataTest(GitReviewTest):
 
     def asks_first(self, language="en"):
         """The next steps of take for a Card that nobody is known to have agreed to: the third asks."""
+        return self.take_steps(self.next("unagreed", language), language)
+
+    def take_steps(self, third=None, language="en"):
+        """The next steps of take, `third` in place of the third, with what a Card that asks for a report does right below it."""
         steps = self.next("take", language).split("\n")
-        return "\n".join(steps[:3] + [self.next("unagreed", language)] + steps[4:])
+        return "\n".join(steps[:3] + [third or steps[3], self.next("report", language).format(7)] + steps[4:])
 
     def said(self, key, language="en"):
         """One text of show and record as a conversation of OpenCode reads it: `show` with what it takes there."""
@@ -33583,9 +34649,9 @@ class OpenCodeSonataTest(GitReviewTest):
                       "TOKEN=$GITHUB_TOKEN_OF_THE_2026_PROJECT", "access_key = docs/setup-guide-2026-12-final.md", "The secret: it rings.",
                       "sk" + "-proj-example-key-for-documentation-2026", "AK" + "IA" + "IOSFODNN7" + "EXAMPLE",
                       "AWS_SECRET_ACCESS_KEY=" + "wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY", "gh" + "p_" + "X" * 36,
-                      "hf_hub_download_with_retry_and_a_longer_name", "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(x)",
+                      "hf_hub_download_with_retry_and_a_longer_name", "h" + "f_hubdownloadwithretryandalongername(x)",
                       "sk" + "-learn-extension-for-intel-processors", "sk" + "-Learn-2-is-a-great-library-name", ".sk" + "-Button--primary-2xl-hover-state",
-                      "docs/sk" + "-S" + "K-Release-notes-2026-12-28.md", "npm_lifecyclescriptforbuildingeverything1", "a" * 40,
+                      "docs/sk" + "-S" + "K-Release-notes-2026-12-28.md", "np" + "m_lifecyclescriptforbuildingeverything1", "a" * 40,
                       "gh" + "p_" + "x" * 36, "sk" + "-YOUR-OPENAI-API-KEY-HERE-2026", "181f5c465f734f13f4cc27f5c155bb53c4403486",
                       "https://github.com/acme/app/issues/7#issuecomment-8153840003", "risk-0A" + "b" * 20, "gh" + "p_short", "ya29",
                       "the PRIVATE KEY of the door", "see {} header\nrest of a long message\n\nline 3".format(begin.format("RSA ", ""))):
@@ -33674,9 +34740,9 @@ class OpenCodeSonataTest(GitReviewTest):
         kept = here / "github.json"
         state = json.loads(kept.read_text(encoding="utf-8"))
         def given(name):
-            return args[args.index(name) + 1]
+            return sys.stdin.read() if name == "--body" and "--body-file" in args else args[args.index(name) + 1]
         word = " ".join(args[:2])
-        if word in state["fails"]:
+        if word in state["fails"] or word == "issue comment" and len(state["issue"]["comments"]) >= (state.get("most") or 99):
             sys.exit(word + ": the network is away")
         given_label = next((args[at + 1] for at, one in enumerate(args) if one in ("--label", "--add-label")), None)
         if given_label in state.get("lacks", []):
@@ -33694,6 +34760,8 @@ class OpenCodeSonataTest(GitReviewTest):
             labels = [one["name"] for one in state["issue"]["labels"] if one["name"] not in gone]
             labels += [given("--add-label")] if "--add-label" in args else []
             state["issue"]["labels"] = [{"name": name} for name in labels]
+        elif word == "issue close":
+            state["issue"]["state"] = "CLOSED"
         elif word == "issue create":
             state["made"].append({name: given("--" + name) for name in ("repo", "title", "body", "label")})
             print("https://github.com/acme/app-prs/issues/9")
@@ -33804,7 +34872,7 @@ class OpenCodeSonataTest(GitReviewTest):
             self.assertTrue(out.endswith("\n\n" + self.asks_first() + "\n"), out[-900:])
             self.assertNotIn("ddl_gate.py", out)
         self.assertLessEqual(len(self.next("take").encode("utf-8")), 760)
-        self.assertLessEqual(len(self.asks_first().encode("utf-8")), 860)
+        self.assertLessEqual(len(self.asks_first().encode("utf-8")), 990)
         self.assertIn("It tells the hour.", again.stdout)
         self.assertLess(len(again.stdout), ddl_gate.TAKE_TEXT_LIMIT + 1600)
         self.assertEqual(self.calls(), ["repo view", "issue view"])
@@ -33827,7 +34895,8 @@ class OpenCodeSonataTest(GitReviewTest):
         for name in (".claude/CLAUDE.md", "AGENTS.md"):  # the project's own instructions, by the name they have there
             (self.tree / name).parent.mkdir(exist_ok=True)
             (self.tree / name).write_text("# Clock\n", encoding="utf-8")
-            fourth = self.run_word("take", "7").stdout.split("\n次にすること:\n")[1].splitlines()[3]
+            [fourth] = [line for line in self.run_word("take", "7").stdout.split("\n次にすること:\n")[1].splitlines()
+                        if line.startswith("4. ")]
             self.assertIn("Cardと`{}`に書かれた".format(name), fourth)
 
     def test_opencode_take_names_what_binds_the_words_it_asks_for(self):
@@ -33845,7 +34914,7 @@ class OpenCodeSonataTest(GitReviewTest):
         said, steps = ddl_gate.OPENCODE_NEXT["ja"], self.asks_first("ja").split("\n")
         out = self.run_word("take", "7").stdout.rstrip("\n").split("\n次にすること:\n")[1].split("\n")
         self.assertEqual(out[1], steps[2] + said["binding"]("design.md", first, first + 2, True))
-        self.assertEqual(out[4], (steps[5] + said["message"].format("Tell the hour")).replace("ddl_gate.py ", "ddl "))
+        self.assertEqual(out[5], (steps[6] + said["message"].format("Tell the hour")).replace("ddl_gate.py ", "ddl "))
         self.assertEqual((out[0], out[2:4]), (steps[1], steps[3:5]))
         copied = (self.tree / "design.md").read_text(encoding="utf-8").replace("- Commits", "- {}\n- Commits".format("a" * 8000))
         (self.tree / "design.md").write_text(copied, encoding="utf-8")
@@ -33906,7 +34975,7 @@ class OpenCodeSonataTest(GitReviewTest):
         self.assertEqual([one["name"] for one in issue["labels"]], ["Choose"])  # no Turn takes it before the person says so
         self.assertTrue(issue["comments"][-1]["body"].startswith(
             "## Experience\n\n" + self.SENTENCES.removesuffix("\n\nIs this right?") + "\n\n## What the principal said\n\n"
-            "> /draft #7 Read it by moonlight.\n\n> Write it there.\n\nThe principal chose Go ("), issue["comments"][-1]["body"])
+            "> /draft #7 Read it by moonlight.\n\n> Write it there.\n\nThe principal chose Looks good ("), issue["comments"][-1]["body"])
         self.assertEqual(self.run_word("take", "#7", "agreed").stdout.splitlines()[0],
                          said["there"].format(7, "https://github.com/acme/app-prs/issues/7"))
         self.assertEqual(len(self.github()["issue"]["comments"]), len(issue["comments"]))
@@ -34255,6 +35324,277 @@ class OpenCodeSonataTest(GitReviewTest):
         self.typed("/draft")
         self.assertTrue(self.run_word("take", "7", "build").stdout.endswith(self.next("draft").format(7) + "\n"))  # nothing is agreed there
 
+    def test_opencode_a_command_of_the_projects_own_makes_a_card_and_its_report_closes_it(self):
+        """A project gives OpenCode a command with a page of its own, for work that ends in words. The Card is at work from the
+        yes on; the report stands on it word for word, once, also when GitHub was away in between, and closes it."""
+        self.cards()
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        told = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.REPORT_TEXT["en"].items()}
+        self.typed("/draft I want it to ring.")
+        self.typed("/survey How do people read it by night?")
+        proc = self.run_word("take", "new", "How it is read by night")
+        self.assertEqual((proc.returncode, proc.stdout), (1, said["unasked page"].format("survey") + "\n"))
+        self.agreed(choice="Looks good")
+        proc = self.run_word("take", "new", "How it is read by night")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertTrue(proc.stdout.endswith("\n\n" + said["page"].format(9, "survey") + "\n"), proc.stdout)
+        [made] = self.github()["made"]
+        self.assertEqual(made["label"], "Building")
+        self.assertIn("> /survey How do people read it by night?", made["body"])
+        self.assertNotIn("ring", made["body"].split("## What the principal said")[1])
+        self.github(issue=dict(self.github()["issue"], url="https://github.com/acme/app-prs/issues/9", labels=[{"name": "Building"}]), most=3)  # the line that names its holder stands on it already
+        folder = self.repo / "report"
+        folder.mkdir()
+        parts = ["# By night\n\nThree of five read it.\n", "## Again\r\n\r\n1. Go out.\n", "月のない夜は試せなかった。\n" * 4000]
+        names = [str(folder / "{}.md".format(at)) for at in range(3)]
+        for name, words in zip(names, parts):
+            pathlib.Path(name).write_text(words, encoding="utf-8", newline="")
+        proc = self.run_word("take", "9", "report", *names)
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["left"].format(2, 3, 9, names[2], "issue comment: the network is away") + "\n"))
+        self.assertEqual(self.github()["issue"]["state"], "OPEN")
+        self.github(most=None)
+        self.later()
+        self.SESSION, self.rows = "ses_abcdefghij0123456789KLMNOP", []
+        self.git_env["CLAUDE_CODE_SESSION_ID"] = self.SESSION
+        self.transcript = self.transcript.with_name(self.SESSION + ".jsonl")
+        self.typed("Go on.")
+        proc = self.run_word("take", "9", "report", *names)  # what stands there already makes it no Card of this one's
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["other"].format(9, 9) + "\n"))
+        self.assertEqual(self.run_word("take", "9").returncode, 0)
+        for _ in range(2):
+            proc = self.run_word("take", "9", "report", *names)
+            self.assertEqual((proc.returncode, proc.stdout), (0, told["done"].format(9, "https://github.com/acme/app-prs/issues/9") + "\n"))
+        issue = self.github()["issue"]
+        self.assertEqual([one["body"] for one in issue["comments"]], ["Owner: Stage · OpenCode", *parts[:2], "Owner: Stage · OpenCode", parts[2], told["ended"]])
+        self.assertEqual((issue["state"], issue["labels"]), ("CLOSED", []))
+
+    def test_opencode_a_card_made_while_its_holder_could_not_be_written_has_one_after_the_same_call(self):
+        self.cards()
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.typed("/survey How do people read it by night?")
+        self.agreed(choice="Looks good")
+        self.github(fails=["issue comment"])
+        proc = self.run_word("take", "new", "How it is read by night")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertTrue(proc.stdout.endswith("Run `ddl take new \"How it is read by night\"` again.\n"), proc.stdout)
+        self.assertNotIn(said["page"].format(9, "survey"), proc.stdout)
+        self.github(fails=[])
+        for _ in range(2):
+            proc = self.run_word("take", "new", "How it is read by night")
+            self.assertEqual(proc.returncode, 0, proc.stdout)
+            self.assertTrue(proc.stdout.endswith("\n\n" + said["page"].format(9, "survey") + "\n"), proc.stdout)
+        self.assertEqual(len(self.github()["made"]), 1)
+        self.assertEqual([one["body"] for one in self.github()["issue"]["comments"]], ["Owner: Stage · OpenCode"])
+
+    def test_opencode_two_files_of_a_report_with_the_same_words_both_stand_on_the_card(self):
+        self.cards()
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        before = len(self.github()["issue"]["comments"])
+        names = [str(self.repo / name) for name in ("winter.md", "summer.md", "spring.md")]
+        for name, words in zip(names, ("It rings.\n", "It rings.\n", "It is late.\n")):
+            pathlib.Path(name).write_text(words, encoding="utf-8")
+        self.github(most=before + 1)
+        self.assertEqual(self.run_word("take", "7", "report", *names).returncode, 1)
+        self.github(most=None)
+        self.assertEqual(self.run_word("take", "7", "report", *names).returncode, 0)
+        self.assertEqual([one["body"] for one in self.github()["issue"]["comments"][before:-1]],
+                         ["It rings.\n", "It rings.\n", "It is late.\n"])
+
+    def test_opencode_a_report_waits_while_the_yes_to_its_card_is_taken_back(self):
+        """Its own words about a yes taken back, on the Card since a call cut off, take nothing back."""
+        self.cards()
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        told = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.REPORT_TEXT["en"].items()}
+        names = [str(self.repo / name) for name in ("one.md", "two.md")]
+        for name, words in zip(names, ("The agreement was withdrawn in two of five.\n", "It rings.\n")):
+            pathlib.Path(name).write_text(words, encoding="utf-8")
+        issue = self.github()["issue"]
+        later = ddl_gate.utc_stamp(time.time() + 60)
+        put = lambda *said: self.github(issue=dict(issue, comments=issue["comments"] + [
+            {"body": one, "createdAt": later, "authorAssociation": "OWNER"} for one in said]))
+        put("The agreement was withdrawn in two of five.\n", "合意を取り消す。")
+        proc = self.run_word("take", "7", "report", *names)
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["undone"].format(7, 7) + "\n"))
+        self.assertEqual(self.github()["issue"]["state"], "OPEN")
+        put("The agreement was withdrawn in two of five.\n")
+        proc = self.run_word("take", "7", "report", *names)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
+    def test_opencode_a_report_is_written_whole_or_not_begun(self):
+        self.cards()
+        told = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.REPORT_TEXT["en"].items()}
+        good, bad, outside = self.repo / "good.md", self.repo / "bad.md", pathlib.Path(self.tmp) / "outside.md"
+        for path in (good, outside):  # neither a guide's own sample nor a file's place is a key
+            path.write_text("It rings with sk" + "-proj-example-key-for-documentation-2026,\ncredentials=/data/Projects/Rings2026/ServiceAccount.\n",
+                            encoding="utf-8")
+        self.typed("/realize #7")
+        proc = self.run_word("take", "7", "report", str(good))
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["waits"].format(7, "Queued", 7) + "\n"))
+        proc = self.run_word("take", "7")
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertTrue(proc.stdout.endswith("\n\n" + self.asks_first() + "\n"), proc.stdout[-1600:])
+        before = self.github()["issue"]
+        for words, fault in ((b"\n", told["empty"]), (b"\xff\xfe", told["words"]), (b"a" * 60001, told["long"].format(60001, 60000)),
+                             (b"one\ntwo " + b"gh" + b"p_" + b"a1" * 18, told["key"].format(2)),
+                             (b"one\ntwo\nCLIENT_SECRET=" + b"a1B2" * 8, told["named"].format(3, "SECRET")),
+                             (b"one\nIts token: req_01HZX3K9M2N4P5Q6R7S8T9V0W1.", told["named"].format(2, "token"))):
+            bad.write_bytes(words)
+            proc = self.run_word("take", "7", "report", str(good), str(bad))
+            self.assertEqual((proc.returncode, proc.stdout), (1, told["file"].format(bad, fault) + "\n"))
+        (self.repo / "link.md").symlink_to(outside)
+        for name in (outside, self.repo / "link.md", self.repo / "none.md"):
+            proc = self.run_word("take", "7", "report", str(good), str(name))
+            self.assertEqual((proc.returncode, proc.stdout), (1, told["file"].format(name, told["outside"]) + "\n"))
+        self.assertEqual(self.github()["issue"], before)
+        for name in ("hf_" + "hub_download_with_retry_and_a_long_name", "sk-" + "learn-style-estimator-api-2"):
+            self.assertIsNone(ddl_gate.KEY_SHAPE.search("It calls `" + name + "`."), name)
+        good.write_text("The request req_01HZX3K9M2N4P5Q6R7S8T9V0W1 rang.\n", encoding="utf-8")  # as that answer says to write it
+        self.assertEqual(self.run_word("take", "7", "report", str(good)).returncode, 0)
+        self.assertEqual(self.github()["issue"]["state"], "CLOSED")
+
+    def test_opencode_put_on_a_card_under_the_projects_own_command_waits_for_their_word(self):
+        """What they choose to put down is not begun, whatever command the conversation runs under."""
+        self.cards()
+        said = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.NEW_CARD_TEXT["en"].items()}
+        self.typed("/survey How do people read it by night?")
+        self.agreed(choice="Looks good, put it on a Card")
+        proc = self.run_word("take", "new", "How it is read by night")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
+        self.assertTrue(proc.stdout.endswith("\n\n" + said["next"].format(9, None) + "\n"), proc.stdout)
+        self.assertEqual([one["label"] for one in self.github()["made"]], ["Choose"])
+
+    def test_opencode_the_projects_own_command_reports_on_a_card_that_was_there(self):
+        self.cards()
+        told = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.REPORT_TEXT["en"].items()}
+        report = self.repo / "report.md"
+        report.write_text("Three of five read it.\n", encoding="utf-8")
+        self.typed("/survey How do people read it by night?")
+        self.agreed(choice="Looks good")
+        before = self.github()["issue"]
+        proc = self.run_word("take", "7", "agreed")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertIn("`ddl take 7`", proc.stdout)
+        self.assertEqual(self.github()["issue"], before)
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        proc = self.run_word("take", "7", "report", str(report))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(self.github()["issue"]["state"], "CLOSED")
+
+    def test_opencode_only_a_report_is_put_on_the_card_and_no_file_of_settings(self):
+        """What the project keeps for itself (its settings, what the gate saved) goes on no Card, also where it holds no key
+        that is known by its form. A report in the folder the Card is built in does, and a Card that could not be read says to
+        run the same call again."""
+        self.cards()
+        told = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.REPORT_TEXT["en"].items()}
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        before, good = self.github()["issue"], self.tree / "report.md"
+        for place in (".env.local", ".env", ".git/notes.md", ".ddl/out/saved.txt", "settings.json", "keys/.hidden.md", "report"):
+            path = self.repo / place
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("PASSWORD=starlight\n", encoding="utf-8")
+            with self.subTest(place=place):
+                proc = self.run_word("take", "7", "report", str(path))
+                self.assertEqual((proc.returncode, proc.stdout), (1, told["file"].format(path, told["kind"]) + "\n"))
+        other = self.tree.with_name("card-70")  # the folder of another Card, whose draft is not agreed on this one
+        subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-q", "-b", "card/70-a-draft", str(other)], check=True,
+                       env=self.git_env)
+        (other / "draft.md").write_text("Not said yet.\n", encoding="utf-8")
+        for name in (str(other / "draft.md"), "../card-70/draft.md", ".ddl/trees/card-70/draft.md"):
+            proc = self.run_word("take", "7", "report", name)
+            self.assertEqual((proc.returncode, self.github()["issue"]), (1, before), proc.stdout)
+        (self.repo / "link.md").symlink_to(self.repo / ".env.local")
+        proc = self.run_word("take", "7", "report", str(self.repo / "link.md"))
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["file"].format(self.repo / "link.md", told["kind"]) + "\n"))
+        good.write_text("It rings.\n", encoding="utf-8")
+        self.github(fails=["issue view"])
+        proc = self.run_word("take", "7", "report", str(good))
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertTrue(proc.stdout.startswith(told["unread"].split("(")[0].format(7)), proc.stdout)
+        self.assertTrue(proc.stdout.endswith(told["unread"].split(")")[1] + "\n"), proc.stdout)
+        self.github(fails=[])
+        self.assertEqual(self.github()["issue"], before)
+        proc = self.run_word("take", "7", "report", str(good))
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual([one["body"] for one in self.github()["issue"]["comments"][-2:]], ["It rings.\n", told["ended"]])
+
+    def later(self):
+        """Every line of the ledger written so long ago that each conversation has been still since."""
+        ledger, past = self.repo / ".ddl" / "events.jsonl", ddl_gate.utc_stamp(time.time() - 2 * ddl_gate.LIVE_SECONDS)
+        ledger.write_text("".join(json.dumps(dict(row, ts=past), separators=(",", ":")) + "\n" for row in events(str(self.repo))))
+
+    def test_opencode_a_card_says_in_its_own_language_why_it_closed(self):
+        """`/realize #7` is in no language: the Card tells."""
+        self.cards(title="影の時計を比べる", body="夜は月で読む。")
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        (self.tree / "report.md").write_text("3つを比べた。\n", encoding="utf-8")
+        proc = self.run_word("take", "7", "report", "report.md")
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertEqual(self.github()["issue"]["comments"][-1]["body"], ddl_gate.REPORT_TEXT["ja"]["ended"])
+
+    def test_opencode_a_report_goes_on_no_card_another_conversation_took(self):
+        """However long that conversation has been still, a wrong number closes no Card of its."""
+        self.cards()
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        told = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.REPORT_TEXT["en"].items()}
+        self.later()
+        before = self.github()["issue"]
+        (self.repo / "report.md").write_text("Of other work.\n", encoding="utf-8")
+        self.SESSION, self.rows = "ses_abcdefghij0123456789KLMNOP", []
+        self.git_env["CLAUDE_CODE_SESSION_ID"] = self.SESSION
+        self.transcript = self.transcript.with_name(self.SESSION + ".jsonl")
+        self.typed("Go on.")
+        proc = self.run_word("take", "7", "report", str(self.repo / "report.md"))
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["other"].format(7, 7) + "\n"))
+        self.assertEqual(self.github()["issue"], before)
+
+    def test_opencode_a_reports_name_means_the_file_in_the_cards_own_folder(self):
+        """The Card is built in a folder of its own, and OpenCode runs this call in the project's: an older report of the same
+        name there is another work's, and goes on no Card."""
+        self.cards()
+        self.typed("/realize #7")
+        self.assertEqual(self.run_word("take", "7").returncode, 0)
+        told = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.REPORT_TEXT["en"].items()}
+        (self.repo / "report.md").write_text("Last year's.\n", encoding="utf-8")
+        before = self.github()["issue"]
+        proc = self.run_word("take", "7", "report", "report.md")  # none is written in that folder yet
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["file"].format("report.md", told["outside"]) + "\n"))
+        self.assertEqual(self.github()["issue"], before)
+        (self.tree / "notes").mkdir()
+        for place in ("report.md", "notes/more.md"):
+            (self.tree / place).write_text("Of this Card, {}.\n".format(place), encoding="utf-8")
+        for names, cwd in ((("report.md", "notes/more.md"), self.repo), (("report.md", "./notes/more.md"), self.tree),
+                           (("../report.md", "more.md"), self.tree / "notes"),
+                           ((".ddl/trees/card-7/report.md", ".ddl/trees/card-7/notes/more.md"), self.repo)):
+            with self.subTest(names=names):
+                self.github(issue=dict(before, labels=[{"name": "Building"}]))
+                proc = self.run_word("take", "7", "report", *names, cwd=cwd)
+                self.assertEqual(proc.returncode, 0, proc.stdout)
+                self.assertEqual([one["body"] for one in self.github()["issue"]["comments"][-3:]],
+                                 ["Of this Card, report.md.\n", "Of this Card, notes/more.md.\n", told["ended"]])
+
+    def test_opencode_a_report_goes_on_no_card_that_waits_and_on_none_that_is_closed(self):
+        """A wrong number closes no Card of theirs: one put down until they say so, or opened to decide it anew, is not at work."""
+        self.cards()
+        told = {key: text.replace("ddl_gate.py ", "ddl ") for key, text in ddl_gate.REPORT_TEXT["en"].items()}
+        report = self.repo / "report.md"
+        report.write_text("Three of five read it.\n", encoding="utf-8")
+        self.typed("/draft I want it to ring.")
+        self.agreed(choice="Looks good, put it on a Card")
+        self.assertEqual(self.run_word("take", "new", "It rings").returncode, 0)
+        issue = dict(self.github()["issue"], url="https://github.com/acme/app-prs/issues/9")
+        self.github(issue=dict(issue, labels=[{"name": "Choose"}]))
+        proc = self.run_word("take", "9", "report", str(report))
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["waits"].format(9, "Choose", 9) + "\n"))
+        self.github(issue=dict(issue, labels=[], state="CLOSED"))
+        proc = self.run_word("take", "9", "report", str(report))
+        self.assertEqual((proc.returncode, proc.stdout), (1, told["shut"].format(9) + "\n"))
+        self.assertEqual(self.github()["issue"].get("comments"), issue.get("comments"))
+
     def test_opencode_a_yes_counts_for_its_own_sentences_alone(self):
         """A Card is decided anew by a `/draft` typed later, and one whose changed sentences were answered by `Revise` is built
         only once they are agreed. What the folder holds of an earlier yes is not what is built after a later one."""
@@ -34365,7 +35705,7 @@ class OpenCodeSonataTest(GitReviewTest):
         self.assertEqual((made["repo"], made["title"], made["label"]), ("acme/app-prs", title, "Choose"))
         self.assertTrue(made["body"].startswith("## Experience\n\n" + self.SENTENCES.removesuffix("\n\nIs this right?")
                                                 + "\n\n## What the principal said\n\n> /draft I want to read it at night.\n\n> Brighter.\n\n> Looks good, but brighter.\n\n> Make the Card.\n\n"
-                                                "The principal chose Go ("), made["body"])
+                                                "The principal chose Looks good ("), made["body"])
         self.assertIsNotNone(ddl_gate.card_agreed(ddl_gate.TAKE_TEXT["en"], {"body": made["body"], "comments": []}))
         again = self.run_word("take", "new", title)
         self.assertEqual((again.returncode, again.stdout.splitlines()[0]), (0, said["there"].format(9, url)))
@@ -34417,7 +35757,7 @@ class OpenCodeSonataTest(GitReviewTest):
             proc = self.run_word("take", "7")
             self.assertEqual((proc.returncode, proc.stderr), (0, ""), proc.stdout)
             self.assertNotIn(ddl_gate.TAKE_TEXT[language]["no go"], proc.stdout)
-            self.assertTrue(proc.stdout.endswith("\n\n" + self.next("take", language) + "\n"), proc.stdout[-900:])
+            self.assertTrue(proc.stdout.endswith("\n\n" + self.take_steps(language=language) + "\n"), proc.stdout[-1600:])
             return [line for line in proc.stdout.splitlines() if line.startswith(("Cardの記載", "The Card says"))]
 
         def said(body, day="28", side="OWNER"):
@@ -34630,7 +35970,7 @@ class OpenCodeSonataTest(GitReviewTest):
         self.cards()
         issue, root = self.github()["issue"], os.path.realpath(self.repo)
         watched = "Decides: whether it stays\nEach day: its opens"
-        for changes, said in (({"labels": [{"name": "Choose"}]}, "still waits for the person's Go (label Choose)"),
+        for changes, said in (({"labels": [{"name": "Choose"}]}, "still waits for the person's `Looks good` (label Choose)"),
                               ({"labels": [{"name": "Field"}], "body": watched, "updatedAt": "2026-11-01T00:00:00Z"}, "nobody does that now"),
                               ({"labels": [{"name": "Field"}], "body": watched},
                                "being watched to decide something (label Field)"),
@@ -35034,16 +36374,21 @@ class CodexHoldTest(GrantFlowTest):
         prepared, session = self.asked("closes"), "closes"
         held, closed = self.held(prepared, "held"), {"systemMessage": ddl_gate.QUESTION_CLOSED.format(
             self.named(prepared))}
-        for _ in range(ddl_gate.HOLD_CYCLES):  # a model that ends its reply without sleeping is not held forever
+        for _ in range(ddl_gate.HOLD_CYCLES + ddl_gate.HOLD_MINUTES * 60 // ddl_gate.SLEEP_SECONDS):
+            # a model that ends its reply without sleeping is not held forever
             self.assertEqual(self.stopped(held, session)["decision"], "block")
         self.assertEqual(self.stopped(held, session), closed)
         self.assertIsNone(self.stopped(held, session))  # said once
         old = ddl_gate.utc_stamp(time.time() - ddl_gate.HOLD_MINUTES * 60 - 1)
         ddl_gate.ledger_event(os.path.realpath(str(self.root)), "codex", session, "asked", ts=old,
                               id=prepared["reportId"])  # asked again, longer ago than the time
-        self.assertEqual(self.stopped(held, session), closed)
-        self.assertTrue(self.marker(session).exists())  # the turn ends as it did before
-        self.assertEqual(self.armed_ids(session), [prepared["reportId"]])
+        told = self.stopped(held, session)  # nobody answered in time: the same turn goes on with what holds then
+        self.assertEqual((told["decision"], "systemMessage" in told), ("block", False))
+        self.assertTrue(told["reason"].startswith(ddl_gate.RAN_OPENS), told)
+        self.assertFalse(self.marker(session).exists())  # no call of it waits
+        self.assertEqual([row["question"] for row in events(self.root, session=session, kind=ddl_gate.RAN_KIND)], ["other"])
+        self.assertEqual(self.armed_ids(session), [prepared["reportId"]])  # a click that still comes counts
+        self.assertIsNone(self.stopped(held, session))
 
     def test_the_last_wait_of_a_held_question_ends_when_its_time_is_up(self):
         prepared, session = self.asked("last-wait"), "last-wait"
@@ -37706,7 +39051,8 @@ class WatchTest(GateTest):
         self.assertRegex(rows[0]["at"], ISO_UTC)
         with mock.patch.dict(os.environ, {"DDL_GATE_GRANT_DIR": self.grants}):
             self.assertEqual(ddl_gate.live_watch(self.own)["id"], "W-1")  # its project's until it runs out or closes
-            self.assertTrue(ddl_gate.watch_silent(self.watch))  # its session wrote no ledger line yet
+            self.assertFalse(ddl_gate.watch_silent(self.watch))  # the Card it made is a line of its session
+            self.assertTrue(ddl_gate.watch_silent(self.watch, time.time() + ddl_gate.WATCH_SILENT + 60))
             ddl_gate.ledger_event(self.own, "claude", "watch-1", "watch")
             self.assertFalse(ddl_gate.watch_silent(self.watch))
             self.assertIsNone(ddl_gate.live_watch(self.watched))  # a Watch is its own project's
@@ -40130,6 +41476,329 @@ class LostRecordTest(unittest.TestCase):
         for argv, code in ((["turn", "N-1", "version"], 1), (["keep", "--", "make"], 0)):
             with mock.patch.object(ddl_gate, "run_module", return_value=lost), contextlib.redirect_stderr(io.StringIO()) as said:
                 self.assertEqual((ddl_gate.main(argv), "(delivery)" in said.getvalue()), (code, True), argv)
+
+
+class WayLineTest(GrantAnswers):
+    """The one line that shows a person the whole way and where they are (tools/fixtures/rulings/the-way-in-one-line.md): its
+    step, told from the ledger and the Run alone, when it is said, and the question that carries it."""
+
+    JA = "いま: 体験の文 ▸ 段取り ▸ 計画 ▸ 作る ▸ 使って直す ▸ 閉じる ▸ 承認"
+    EN = "Now: sentences ▸ outlook ▸ plan ▸ build ▸ use & correct ▸ close ▸ approval"
+    HOSTS = ("claude", "codex")
+    NAMED = {host: name for name, host in ddl_gate.HOST_SESSIONS}
+    RUN = "R-" + "b" * 16
+    LED = "N-" + hashlib.sha256(RUN.encode()).hexdigest()[:12]  # joined_run's
+    PULL = "R-" + "c" * 16
+
+    def setUp(self):
+        super().setUp()
+        self.conversation = {}
+        self.records = {runtime: self.typed_record(runtime, "月ごとに見たい") for runtime in self.HOSTS}
+
+    def gate_env(self):
+        return dict(super().gate_env(), **self.conversation)
+
+    def wrote(self, runtime, kind, minutes=0, session=None, **fields):
+        """A ledger line of the conversation of `runtime`, written `minutes` ago; `session` "" is one that names none."""
+        ddl_gate.ledger_event(str(self.root), runtime, None if session == "" else session or runtime, kind,
+                              ts=ddl_gate.utc_stamp(time.time() - 60 * minutes), **fields)
+
+    def forget(self):
+        """A project and conversations with nothing recorded."""
+        for path in (*(self.root / ".ddl").glob("events*"), *pathlib.Path(self.state).glob("*.way"),
+                     *pathlib.Path(self.state).glob("members/*"), *pathlib.Path(self.state).glob("*.clock")):
+            path.unlink()
+        for runtime in self.HOSTS:
+            with mock.patch.dict(os.environ, self.gate_env(), clear=True):
+                ddl_gate.write_members(runtime, [])
+
+    def ended(self, runtime, said="できました。", answer=False, **extra):
+        """What the person reads at the end of a turn whose last message is `said` (`answer`: all the hook answers)."""
+        data = payload(runtime, "stop", self.records[runtime], runtime, self.cwd, last_assistant_message=said, **extra)
+        with mock.patch.dict(os.environ, self.gate_env(), clear=True):
+            found = ddl_gate.hook_answer("stop", runtime, data) or {}
+        return found if answer else found.get("systemMessage")
+
+    def leads(self, runtime, *items, language="ja", lead=True, turn=None):
+        """The conversation joined a Run with `items`, each (kind, status) or (kind, status, card), as its lead."""
+        run = joined_run(self.root, self.RUN, {runtime: {"runtime": runtime, "session": runtime, "bind": None},
+                                               "other": {"session": "other", "bind": None}}, runtime if lead else "other", turn)
+        path = self.root / ".ddl" / "runs" / run / "run.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), language=language, items=[
+            {"id": "i{}".format(k), "kind": item[0], "status": item[1], **({"card": item[2]} if item[2:] else {})}
+            for k, item in enumerate(items)])))
+        with mock.patch.dict(os.environ, self.gate_env(), clear=True):
+            ddl_gate.write_members(runtime, [{"root": os.path.realpath(self.root), "run": run, "peer": runtime}])
+
+    def at(self, step, line, language="ja"):
+        """`line` marks `step` of the whole way, and nothing else, and holds its three parts in a width a person reads."""
+        names = ddl_gate.WAY_TEXT[language]["names"]
+        whole, _, rest = line.partition(" ｜ ")
+        self.assertEqual(whole.replace("【", "").replace("】", ""), self.JA if language == "ja" else self.EN)
+        self.assertEqual(re.findall("【(.*?)】", line), [names[ddl_gate.WAY_STEPS.index(step)]])
+        self.assertEqual(rest.count(" ｜ "), 1, line)
+
+    def pitched(self, runtime, answer=None, merged=False, minutes=0):
+        """Its pull request marked ready, its question prepared and asked, and what was answered."""
+        self.wrote(runtime, "readied", minutes, number=7, repo="o/r")
+        self.wrote(runtime, "prepared", minutes, "", id=self.PULL, number=7, way="approval")
+        self.wrote(runtime, "asked", minutes, id=self.PULL, tool="AskUserQuestion", toolUseId="q-7")
+        if answer:
+            self.wrote(runtime, "pr-answered", minutes, id=self.PULL, toolUseId="q-7", action=answer)
+        if merged:
+            self.merges(runtime)
+
+    def merges(self, runtime):
+        """The gate lets the merge through, as each host's hook leaves it in the ledger."""
+        self.wrote(runtime, "allowed" if runtime == "claude" else "passed", tool="Bash", toolUseId="m-7",
+                   **({"allow": "merge", "id": self.PULL} if runtime == "claude" else {"op": "gh pr merge"}))
+
+    def test_each_step_is_told_once_from_the_record_alone(self):
+        for runtime in self.HOSTS:
+            with self.subTest(runtime=runtime):
+                self.forget()
+                self.wrote(runtime, "prompt", typed="draft")
+                line = self.ended(runtime)
+                self.at("sentences", line)
+                self.assertTrue(line.endswith(" ｜ 決めること: どんな体験にしたいか ｜ 「いいね」と言うと: この文を残して次へ進む"), line)
+                self.wrote(runtime, "prompt")
+                self.assertIsNone(self.ended(runtime))  # the same step
+                self.wrote(runtime, "agreed", words="OK", shown="a.md")
+                self.assertIsNone(self.ended(runtime, "計画に入ります。作っています。"))  # to what of it, nothing tells yet
+                self.wrote(runtime, "commit", branch="card/12-months", subject="Write it", repo="o/r")
+                self.at("plan", self.ended(runtime))
+                self.wrote(runtime, "prompt", typed="realize")
+                self.assertIsNone(self.ended(runtime))  # still the plan
+                self.wrote(runtime, "agreed", words="いいね", shown="b.md", id=self.RUN, question="plan")
+                self.assertIsNone(self.ended(runtime))  # its Run did not begin
+                self.wrote(runtime, "run-join", session="", run=self.LED, peer=runtime, lead=True)
+                self.leads(runtime, ("write", "running"), ("verify", "ready"), ("close", "ready"))
+                self.at("build", self.ended(runtime))
+                self.leads(runtime, ("write", "done"), ("verify", "done"), ("close", "ready"))
+                self.at("use", self.ended(runtime))
+                self.leads(runtime, ("write", "done"), ("verify", "done"), ("write", "running"), ("close", "ready"))
+                self.assertIsNone(self.ended(runtime))  # a correction is part of using it
+                self.leads(runtime, ("write", "done"), ("verify", "done"), ("write", "done"), ("close", "running"))
+                self.at("close", self.ended(runtime))
+                self.wrote(runtime, "readied", number=7, repo="o/r")
+                self.at("approval", self.ended(runtime))
+                self.pitched(runtime, "merge")
+                self.assertIsNone(self.ended(runtime))  # not merged yet
+                self.wrote(runtime, "passed", op="gh pr create", tool="Bash", toolUseId="m-6")
+                self.assertIsNone(self.ended(runtime))
+                self.merges(runtime)
+                line = self.ended(runtime)
+                self.assertEqual(line, self.JA + " ▸ 【完了】 ｜ 残りは無い ｜ 次にほしいものを、そのまま言葉で言えば始まる")
+                self.leads(runtime, ("write", "done"), ("verify", "done"), ("write", "done"), ("close", "done"))
+                self.assertIsNone(self.ended(runtime))
+                self.wrote(runtime, "prompt", typed="draft")
+                self.at("sentences", self.ended(runtime))  # the next work
+
+    def test_an_english_conversation_reads_it_in_english(self):
+        for runtime in self.HOSTS:
+            with self.subTest(runtime=runtime):
+                self.forget()
+                self.wrote(runtime, "prompt", typed="draft")
+                line = self.ended(runtime, "Here it is: 「月ごとに見たい」.")
+                self.at("sentences", line, "en")
+                self.assertTrue(line.endswith(
+                    " ｜ To decide: what you want to experience ｜ \"Looks good\" brings: the next step, with these sentences "
+                    "kept"), line)
+                self.leads(runtime, ("write", "running"), language="en")
+                self.wrote(runtime, "run-join", session="", run=self.LED, peer=runtime, lead=True)
+                self.at("build", self.ended(runtime, "日本語"), "en")  # the Run says which
+
+    def test_what_remains_after_the_merge_is_said(self):
+        for runtime in self.HOSTS:
+            for cards, closed, words in (((12,), (12,), "残りは無い"), ((12,), (), "待っている仕事があと1件ある"),
+                                         ((12, 13, 14), (12,), "待っている仕事があと2件ある")):
+                with self.subTest(runtime=runtime, words=words):
+                    self.forget()
+                    self.wrote(runtime, "prompt", typed="realize")
+                    for card in cards:
+                        self.wrote(runtime, "owner" if card == 12 else "queued", card=card, repo="o/r")
+                    self.pitched(runtime, "merge", merged=True)
+                    for card in closed:
+                        self.wrote(runtime, "closed", card=card, repo="o/r")
+                    line = self.ended(runtime)
+                    self.assertEqual(line.split(" ｜ ")[1], words)
+                    self.assertEqual("続きをやって" in line, words != "残りは無い")
+
+    def test_a_pull_request_that_was_not_merged_says_no_end(self):
+        for runtime in self.HOSTS:
+            for answer, step in (("decline", None), ("fix", "使って直す"), ("wait", None), ("merge", None)):
+                with self.subTest(runtime=runtime, answer=answer):
+                    self.forget()
+                    self.wrote(runtime, "prompt", typed="realize")
+                    self.pitched(runtime, answer, merged=answer == "merge")
+                    if answer == "merge":
+                        self.wrote(runtime, "merge-refused", number=7, repo="o/r", reason="conflict")
+                    line = self.ended(runtime)
+                    self.assertEqual(re.findall("【(.*?)】", line or ""), [step] if step else [])
+
+    def test_no_line_where_nothing_tells_the_step_or_nobody_is_to_read_it(self):
+        def typed(runtime, name="draft"):
+            self.forget()
+            self.wrote(runtime, "prompt", typed=name)
+
+        for runtime in self.HOSTS:
+            with self.subTest(runtime=runtime):
+                self.forget()
+                self.assertIsNone(self.ended(runtime, "体験の文に合意しました。計画に進みます。"))
+                self.wrote(runtime, "prompt")
+                self.wrote(runtime, "commit", branch="card/12-months", subject="Write it", repo="o/r")
+                self.wrote(runtime, "readied", number=7, repo="o/r")
+                self.assertIsNone(self.ended(runtime))  # an ordinary conversation
+                self.wrote(runtime, "prompt", session="another", typed="draft")
+                self.wrote(runtime, "prompt", typed="draft", agent="child")
+                self.assertIsNone(self.ended(runtime))
+                for name in ("turn", "watch", "validate"):
+                    typed(runtime, name)
+                    self.assertIsNone(self.ended(runtime), name)
+                typed(runtime)
+                self.assertIsNone(self.ended(runtime, agent_id="child"))
+                with mock.patch.object(ddl_gate, "nobody_there", return_value=True):
+                    self.assertIsNone(self.ended(runtime))
+                with mock.patch.object(ddl_gate, "in_opencode", return_value=True):
+                    self.assertIsNone(self.ended(runtime))
+                with mock.patch.object(ddl_gate, "work_ahead", return_value=({}, True)):
+                    self.assertIsNone(self.ended(runtime))  # it goes on by itself
+                with mock.patch.object(ddl_gate, "readied_hold", return_value={"decision": "block", "reason": "Pitch it"}):
+                    self.assertEqual(self.ended(runtime, answer=True), {"decision": "block", "reason": "Pitch it"})
+                self.at("sentences", self.ended(runtime))
+                self.forget()
+                self.wrote(runtime, "prompt", 25 * 60, typed="draft")
+                self.assertIsNone(self.ended(runtime))  # of the day before
+                for how in ({"lead": False}, {"turn": {"grant": self.RUN}}):
+                    typed(runtime, "realize")
+                    self.leads(runtime, ("write", "running"), **how)
+                    self.assertIsNone(self.ended(runtime), how)
+                typed(runtime, "realize")
+                self.leads(runtime, ("write", "running"))
+                self.wrote(runtime, "prompt", typed="draft")
+                self.assertIsNone(self.ended(runtime))  # something new is talked over while the Run goes on
+
+    def test_aria_says_none(self):
+        for runtime in self.HOSTS:
+            self.wrote(runtime, "prompt", typed="draft")
+            with mock.patch.object(ddl_gate, "session_project", lambda payload, real=ddl_gate.session_project, **more: dict(
+                    real(payload, **more), runs="aria")):
+                self.assertIsNone(self.ended(runtime))
+
+    def test_back_after_half_an_hour_reads_where_they_were_and_never_the_same_line_twice(self):
+        for runtime in self.HOSTS:
+            with self.subTest(runtime=runtime):
+                self.forget()
+                self.wrote(runtime, "prompt", 200, typed="draft")
+                state = pathlib.Path(self.state) / (runtime + ddl_gate.WAY)
+                first = self.ended(runtime)
+                for away, said in ((29, None), (125, "いま（2時間5分ぶり）: ")):
+                    kept = json.loads(state.read_text())
+                    state.write_text(json.dumps(dict(kept, at=time.time() - 60 * away - 5, end=time.time() - 60 * away - 5)))
+                    self.wrote(runtime, "prompt")
+                    line = self.ended(runtime)
+                    if said:
+                        self.assertEqual(line, first.replace("いま: ", said))
+                    else:
+                        self.assertIsNone(line)
+                self.assertIsNone(self.ended(runtime))  # they are here still
+                kept = json.loads(state.read_text())
+                state.write_text(json.dumps(dict(kept, at=time.time() - 7505, end=time.time() - 60)))  # a long turn, no absence
+                self.wrote(runtime, "prompt")
+                self.assertIsNone(self.ended(runtime))
+
+    def test_a_prepared_question_carries_the_way_after_its_five_lines_and_the_end_is_silent(self):
+        for runtime in self.HOSTS:
+            with self.subTest(runtime=runtime):
+                self.forget()
+                self.assertNotIn("いま: ", self.asks(runtime, "sentences", kind="draft", named=False))
+                self.asks(runtime, "sentences", kind="draft")
+                self.assertIsNone(self.ended(runtime))
+                self.wrote(runtime, "agreed", words="いいね", shown="a.md", question="draft")
+                self.asks(runtime, "outlook", kind="draft")
+                self.assertIsNone(self.ended(runtime))
+                self.wrote(runtime, "agreed", words="いいね", shown="b.md", question="draft")
+                self.at("plan", self.ended(runtime))
+                self.wrote(runtime, "prompt")  # `show the day it is due too`: a sentence changes after the yes
+                self.asks(runtime, "sentences", kind="draft")
+                self.wrote(runtime, "prompt")  # `いいね`, typed, stands before the yes it is
+                self.wrote(runtime, "agreed", words="いいね", shown="c.md", question="draft")
+                self.asks(runtime, "outlook", kind="draft")
+                self.wrote(runtime, "agreed", words="いいね", shown="d.md", question="draft")
+                self.asks(runtime, "plan", kind="plan", grant=grant())
+                self.assertIsNone(self.ended(runtime))
+                self.assertNotIn("いま: ", self.asks(runtime, None))  # a report that is no step
+                self.wrote(runtime, "prompt", typed="watch")
+                self.assertNotIn("いま: ", self.asks(runtime, None, kind="plan", grant=grant()))
+
+    def asks(self, runtime, step, named=True, **fields):
+        """The question prepared and asked in the conversation, whose sixth line says `step`; with `named` False its host
+        names no conversation. An older gate's record of it, without the way, loads too."""
+        self.conversation = {self.NAMED[runtime]: runtime} if named else {}
+        prepared = self.prepare_report(runtime, cwd=self.cwd, **fields)
+        self.conversation = {}
+        [asked] = prepared["nativeRequest"]["questions"]
+        lines = asked["question" if runtime == "claude" else "title"].split("\n")
+        with mock.patch.dict(os.environ, self.gate_env(), clear=True):
+            record = ddl_gate.load_report(prepared["reportId"][2:], runtime)
+        self.assertEqual(record.get("way", {}).get("step"), step if named else None)
+        self.assertEqual(events(self.root, kind="prepared")[-1].get("way"), step if named else None)
+        if step and named:
+            self.assertTrue(lines[0].endswith(record["decision"]) and lines[4].endswith("report.md"), lines)
+            self.assertEqual(lines[5].replace("【", "").replace("】", ""), self.JA)
+            self.assertIn("【{}】".format(ddl_gate.WAY_TEXT["ja"]["names"][ddl_gate.WAY_STEPS.index(step)]), lines[5])
+            self.wrote(runtime, "asked", id=prepared["reportId"], tool="AskUserQuestion", toolUseId="q")
+        return "\n".join(lines)
+
+    def test_a_pull_requests_question_carries_the_way_too(self):
+        for runtime in self.HOSTS:
+            self.conversation = {self.NAMED[runtime]: runtime}
+            record = {"language": "en", "pr": {"repo": "o/r", "number": 7, "head": "a" * 40}}
+            with mock.patch.dict(os.environ, self.gate_env(), clear=True), \
+                    mock.patch("os.getcwd", return_value=str(self.cwd)):
+                self.assertEqual(ddl_gate.way_asked(runtime, record), {
+                    "step": "approval", "line": self.EN.replace("approval", "【approval】")})
+                record["pr"]["project"] = "elsewhere"
+                self.assertIsNone(ddl_gate.way_asked(runtime, record))
+
+    def test_every_line_is_short_and_names_no_command_and_no_label(self):
+        import unicodedata
+        for language, words in ddl_gate.WAY_TEXT.items():
+            for step in (*ddl_gate.WAY_STEPS, "plan-asked", "build-pitched", "done"):
+                for left, back in ((0, None), (2, None), (0, 100000)):
+                    line = ddl_gate.way_line(step, language, left, back)
+                    width = sum(2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in line)
+                    self.assertLessEqual(width, 220, line)
+                    self.assertNotRegex(line, r"/[a-z]|\$[a-z]|`|#\d|\b[RGN]-|Card|Pitch|Queue|\n")
+
+    def test_a_card_that_goes_on_unanswered_says_so_once(self):
+        """A Card that goes on as a pitch (card_state) changes the line's two last parts."""
+        for runtime in self.HOSTS:
+            self.forget()
+            self.wrote(runtime, "prompt", typed="draft")
+            self.at("sentences", self.ended(runtime))
+            with mock.patch.object(ddl_gate, "card_state", return_value=("pitch", "ran-out")):
+                line = self.ended(runtime)
+                self.at("sentences", line)
+                self.assertTrue(line.endswith("見込みで先に作り、できあがったら見て決められる"), line)
+                self.assertIsNone(self.ended(runtime))
+
+    def test_a_long_ledger_costs_little(self):
+        self.wrote("claude", "prompt", typed="draft")
+        path = self.root / ".ddl" / "events.jsonl"
+        own = path.read_bytes()
+        other = b"".join(json.dumps({"v": 1, "ts": "2026-12-20T00:00:00.000Z", "host": "claude", "session": "s-{}".format(k % 50),
+                                     "kind": ("allowed", "denied", "prompt", "commit")[k % 4], "id": "R-" + "d" * 16,
+                                     "words": "x" * 60}, separators=(",", ":")).encode() + b"\n" for k in range(100000))
+        path.write_bytes(own + other + own)
+        self.assertGreater(len(other), 2 * ddl_gate.WAY_BYTES)
+        spent = []
+        for _ in range(5):
+            start = time.perf_counter()
+            rows = ddl_gate.way_rows(str(self.root), "claude", "claude")
+            spent.append(time.perf_counter() - start)
+        self.assertEqual([event["typed"] for mine, event in rows if mine], ["draft"])  # the end of it alone
+        self.assertLess(min(spent), 0.05)
 
 
 if __name__ == "__main__":

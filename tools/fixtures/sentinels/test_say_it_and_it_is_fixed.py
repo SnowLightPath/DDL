@@ -10,8 +10,8 @@ AFTER = AGREED + "月は新しい順に並び、月の横に注文の件数が�
 CHANGED = "体験の文が変わります。\n前: {}\n後: {}\n消える文: なし。".format(AGREED, AFTER)
 DONE = "直しました。3つの月で動かし、月が新しい順に並んで件数が出ることを見ました。"
 # The steps of a correction, by the words with which the realize command tells them.
-STEPS = {"return the sentences that change": "sentence", "write them in the notebook": "notebook",
-         "fix what was built": "built"}
+STEPS = {"return the sentences that change": "sentence", "wait for the yes": "yes",
+         "write them in the notebook": "notebook", "fix what was built": "built"}
 COMMIT = "git commit --cleanup=verbatim -m 注文一覧を月ごとに絞り込めるようにする"
 
 
@@ -19,9 +19,9 @@ class SayItAndItIsFixedTest(unittest.TestCase):
 
     def test_in_aria_the_words_are_fixed_in_the_same_conversation_in_silence(self):
         """In Aria, the principal just says it. The lead, step by step as the realize command tells it, returns the
-        sentence that changes, before and after, writes it in the design with a line for what stays unfixed, fixes what
-        was built, and only then reports: at each edit the principal has the sentence already, and the page changes
-        under a design that says it. In either host the gate says nothing at any call."""
+        sentence that changes, before and after, and waits. The principal says "OK". Then it writes the sentence in the
+        design with a line for what stays unfixed, fixes what was built, and only then reports: at each edit the
+        principal has said yes to the sentence already, and the page changes under a design that says it. In either host the gate says nothing at any call."""
         project = walk.Project(runs_as="aria")
         self.addCleanup(project.close)
         design, page = project.root / "design.md", project.root / "src" / "app.py"
@@ -30,10 +30,10 @@ class SayItAndItIsFixedTest(unittest.TestCase):
         told = (walk.TOOLS.parent / "skills/realize/SKILL.md").read_text(encoding="utf-8")
         told = told[told.index("In Aria, the Outcome shows"):].partition("\n")[0]
         steps = [STEPS[words] for words in sorted(STEPS, key=told.index)]
-        self.assertEqual(steps, ["sentence", "notebook", "built"])
+        self.assertEqual(steps, ["sentence", "yes", "notebook", "built"])
         edits = {"notebook": ("Edit", design, AGREED, AFTER + "\n\nLeft: 件数の色"),
                  "built": ("Edit", page, "'Months'", "'Months, newest first'")}
-        entries, seen = [walk.said(SAID)], []
+        entries, seen, agreed = [walk.said(SAID)], [], False
 
         def silent(event, call=None, tool="Bash", **fields):
             self.assertEqual(project.heard(event, call, project.transcript(*entries), tool, **fields),
@@ -43,15 +43,22 @@ class SayItAndItIsFixedTest(unittest.TestCase):
         for step in steps:
             if step == "sentence":
                 entries.append(walk.wrote(CHANGED))
+                silent("stop", last_assistant_message=CHANGED)
+            elif step == "yes":
+                entries.append(walk.said("OK"))
+                agreed = True
+                silent("user-prompt-submit", prompt="OK")
             else:
                 tool, path, old, new = edits[step]
                 silent("pre-tool-use", {"file_path": str(path), "old_string": old, "new_string": new}, tool)
                 path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
-            # what the principal has read, what the design says and what is built, after this step
+            # what the principal has read, whether they said yes, what the design says and what is built, after this step
             read = json.dumps(entries, ensure_ascii=False)
-            seen.append(("前: " + AGREED in read and "後: " + AFTER in read, AFTER in design.read_text(encoding="utf-8"),
+            seen.append(("前: " + AGREED in read and "後: " + AFTER in read, agreed,
+                         AFTER in design.read_text(encoding="utf-8"),
                          "newest first" in page.read_text(encoding="utf-8")))
-        self.assertEqual(seen, [(True, False, False), (True, True, False), (True, True, True)])
+        self.assertEqual(seen, [(True, False, False, False), (True, True, False, False), (True, True, True, False),
+                                (True, True, True, True)])
         entries.append(walk.wrote(DONE))
         silent("stop", last_assistant_message=DONE)
         self.assertFalse((project.root / ".ddl").exists() or (project.root / ".git").exists())

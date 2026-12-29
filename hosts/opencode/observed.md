@@ -42,6 +42,7 @@ For whoever changes DDL in OpenCode: read this before writing. Each line: what h
 - What `execute.before` puts into a tool's input is what runs, a command's `workdir` and the paths in a patch too, and what `execute.after` puts into its result is what the model reads → a model types a relative path, or a question's ID alone, and the plugin fills in the rest.
 - OpenAI's models write with `patch`, not with `write` or `edit` → the plugin hands it to the gate as Codex's `apply_patch`, whose files the gate reads.
 - A summary of a long conversation replaces every message before it, the page of the typed command too: the next request holds the system's words and one message that begins with `<conversation-checkpoint>`; `session.hook("compaction")` runs just before → the plugin keeps the page's rules, the files no commit holds and the last step a call named, and adds them to that message, in the same words at every request.
+- 12-29, 2.6.7, a stand-in model scripted to go on reading until a call is refused: `session.hook("compaction")` waits for the gate's answer, words added there stand in the next request, and a call refused with them reaches the model as that call's error → what must happen next can be held by refusing the rest. No real model has met it yet. Where the reply to its request for a summary is a tool call, the request comes once more, and the hook runs once.
 - A plugin that fails to load says so in the log alone, and settings can switch plugins off → `doctor` reads the settings.
 
 ## Models

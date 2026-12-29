@@ -18,7 +18,7 @@ If Codex asks about new hooks when it opens, choose Trust there.
 
 Open the project in the Codex GUI and type `$ddl`; the [README](../../README.md#first-command) says what comes next. `$ddl` writes `AGENTS.md`, or only its DDL lines in one you have. A project used from both hosts also carries `.claude/CLAUDE.md` or `CLAUDE.md`.
 
-Use `$realize` to review a plan; it ends with the Close stage ([close](../../protocol/close.md)) and one Git review before committing (in Aria, which has no Git, with your OK). With a private `## GitHub` repository (Symphony), the draft asks its proposal on a Card (Go, Revise, Pass, Hold), and Close opens a pull request to approve or not.
+Use `$realize` to review a plan; it ends with the Close stage ([close](../../protocol/close.md)) and one Git review before committing (in Aria, which has no Git, with your OK). With a private `## GitHub` repository (Symphony), the draft goes on a Card once you say yes, the plan is asked there (Looks good, Revise, Pass, Hold), and Close opens a pull request to approve or not.
 
 ## Skills
 
@@ -48,7 +48,7 @@ A skill runs `INIT → SURVEY/READ → WORK → REPORT (+++STOP) → EXECUTE →
 
 ## Decisions and Git in Codex
 
-At a required STOP the agent writes the full report to a file, then asks one native question that names it. Approve all, choose a subset, request changes, or hold. A dismissal or timeout approves nothing; a typed line answers only where approval says so. The rules are in [approval](../../protocol/approval.md); a `$realize` plan's mandate and a Run's conversations are in [run](../../protocol/run.md), and Cards and versions in [turn](../../protocol/turn.md).
+At a required STOP the agent writes the full report to a file, then asks one native question that names it. Approve all, choose a subset, request changes, or hold. A question stays, also under Up Next in the desktop app, until you choose or the time the first `$ddl` asked for is up (10 or 5 minutes, or never; `$ddl 5m` changes it). In a Symphony that Card alone then goes on as a guess, up to a pull request; merging, publishing, sending, spending and deleting wait for you. A dismissal or timeout approves nothing; a typed line answers only where approval says so. The rules are in [approval](../../protocol/approval.md); a `$realize` plan's mandate and a Run's conversations are in [run](../../protocol/run.md), and Cards and versions in [turn](../../protocol/turn.md).
 
 Before a commit or push the agent shows the staged diff, message, destination and pull request as one Git review, and the hook checks the contents against your answer. When Codex asks permission for the reviewed command, the hook answers it, unless a Git hook would run too. See [Git review](../../protocol/git-review.md). `doctor.sh --codex` lists your rules that let an exit through unasked; the review holds either way.
 

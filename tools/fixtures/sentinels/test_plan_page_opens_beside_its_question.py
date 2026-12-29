@@ -21,7 +21,7 @@ class PlanPageOpensBesideItsQuestionTest(unittest.TestCase):
         project = walk.Project(turn=True)
         self.addCleanup(project.close)
         project.write("plan.html", PLAN)
-        out = project.prepare(decision="この計画で進めるか", recommendation="進める", consequence="計画のとおりに作る",
+        out = project.prepare(decision="この計画で進めるか", recommendation="いいね", consequence="計画のとおりに作る",
                               detail="## Plan\n\nThe lantern board, step by step.\n")
         for stage in (walk.prepared(out), walk.prepared(out) + walk.asked(out)):
             transcript = project.transcript(walk.said("計画を見せて"), stage)

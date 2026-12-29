@@ -336,11 +336,11 @@ def day(lang):
 
 def card(lang):
     f = Figure("card", lang, 378,
-               "Card 1枚をブランチ1本、PR 1本で進める図。提案はCardで聞き、変わる体験の文が前と後で並ぶ。「進める」で同じブランチに実装し、"
+               "Card 1枚をブランチ1本、PR 1本で進める図。提案はCardで聞き、変わる体験の文が前と後で並ぶ。「いいね」で同じブランチに実装し、"
                "実装しているあいだはPRが無い。できあがるとPRを立てて実装をピッチし、「承認する」でmainに入り、Cardがクローズされる。"
                "「承認しない」ならPRを閉じる。直すときは、直してから同じPRを開き直す。やめるときは、理由を残してCardをクローズし、仕事はそこで終わる。",
                "One Card goes through one branch and one pull request. The proposal is asked on the Card, with the "
-               "experience sentences that change, before and after. On Go, the work is built on the same branch, with no pull "
+               "experience sentences that change, before and after. On Looks good, the work is built on the same branch, with no pull "
                "request meanwhile. Once it is finished, a pull request goes up as the build pitch: Approve takes it into "
                "main, and the Card closes. On Don’t approve the pull request closes: to fix it, the work is fixed and the same "
                "one is opened again; to stop, the Card closes with the reason, and the work ends there.")
@@ -361,7 +361,7 @@ def card(lang):
         f.text(x, 366, ja, en, "f-mid f-sub")
     f.text(222, 186, "デザイン|だけを書く", "write the|experience", "f-sub")
     f.text(545, 186, "タスクごとに実装、|別のモデルがレビュー", "build item by item,|checked by another model", "f-mid f-sub")
-    for x, answer, pitch in ((312, ("①進める", "1 Go"), ("提案", "proposal")),
+    for x, answer, pitch in ((312, ("①いいね", "1 Looks good"), ("提案", "proposal")),
                              (704, ("②承認する", "2 Approve"), ("実装のピッチ", "build pitch"))):
         f.box(x, 130, 130, 44, *answer, "f-you", "f-h f-ter", 22)
         f.text(x + 65, 118, *pitch, "f-mid f-b")

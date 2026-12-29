@@ -11,7 +11,8 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 - **both**: models took "OK", the next command or a remark as approval (walked) → let the gate say what a line answers; else it waits.
 - **both**: a bare "Choose A, B or C", or the same Git question after a correction, cannot be decided (walked) → say what each gives, what changed.
 - **Claude**: the call after an answer came before the gate recorded it: refused (walked) → record a new answer before judging calls on it.
-- **Claude**: an idle timeout returns selected answers too (`approval.md`) → prove an answer from question and submission.
+- **Claude**: a timed-out panel returns no answer or a selected one, with `afkTimeoutMs`; only the user's settings set its time; terminal focus stops it, and no driver can close it (probe 12-29) → prove an answer from question and submission; walk its closing in a terminal.
+- **both**: a Stop hook's `systemMessage` stands under the reply (`Stop says:`, `Hook ·`; probe 12-29) → tell the person there.
 
 ## The sandbox and permissions
 
@@ -23,7 +24,6 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 - **Codex**: with files denied, an approved call outside reads none and has no network; a program inside reads other processes' environment (probe) → let a hook's process sign in; pass no key by variable.
 - **Codex**: a denied pattern below home stops renaming folders there; `network.enabled` without `features.network_proxy` opens every address (probe) → literal paths; set both.
 - **Claude**: `|`, `$(…)`, `>`, `&&` keep an excluded command in; an `allowWrite` pattern opens nothing; pip, uv cannot ask macOS for trust (probe) → literal paths; a CA file.
-- **Claude**: new settings reach running conversations; `additionalDirectories` are writable (probe).
 
 ## Hooks and what reaches the gate
 
@@ -32,14 +32,14 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 - **both**: a worker's call carries the lead's `session_id` plus an `agent_id` (`parallel-work.md`) → test lead-only rights with one.
 - **both**: a SessionStart hook sees its host's launch environment (probe 12-25) → mark a worker you start there.
 - **Codex**: the app gives shells and hooks Git settings (`GIT_CONFIG_*`; observed 12-26) → an `unset` reaches no hook.
-- **both**: scheduled prompts, other sessions' messages and `codex exec` turns look typed (`approval.md`) → read the record's fields.
+- **both**: scheduled prompts, other sessions' messages, `codex exec` turns look typed (`approval.md`) → read the record's fields.
 - **Codex**: a skill loads by its exact name, not by `$DDL` (probe) → the hook names the file.
 - **Codex**: records hold words and commands as `item_completed` items → try readers on real `~/.codex/sessions`.
 
 ## Shell calls models make
 
 - **both**: models wrap gate calls: `cd … &&` or `NAME=1` before, `; echo "rc=$?"` or `2>&1 | tail` after, the path in a variable (walked) → test each form.
-- **both**: a refusal giving the next call works, a list of forms does not (walked) → name that call.
+- **both**: a refusal helps by its next call, not by a list of forms (walked) → name it.
 - **Claude**: models committed a draft from outside its work tree (walked) → refuse with `cd`, then the call.
 - **Codex**: commands are recorded as `/bin/zsh -lc '…'`, a login shell that rebuilds `PATH` (walked) → unwrap it.
 
@@ -55,8 +55,7 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 ## Long work, waiting and waking
 
 - **Codex**: only the app's `automation_update` wakes an ended turn, no approval asked; hooks there are unseen → `wake` checks each time.
-- **Codex**: a hook naming one `sleep` and its length was obeyed, a vague one got empty replies (probe) → name the call.
-- **Claude**: Stop names `background_tasks`, `session_crons` (probe 12-28).
+- **Codex**: a hook naming one `sleep` and its length was obeyed, a vague one not (probe) → name the call.
 - **Claude**: a scheduled prompt runs only when idle, after `/clear` in the new conversation → its command checks whose it is.
 - **Claude**: a summary can come mid-turn, and a size set while the host ran never counted, even after `/clear` (walked 12-25; `start.md`) → expect it at the start's `autoCompactWindow` less 33,000; speak earlier.
 - **Claude**: the summary opened with the gate's `PreCompact` points and kept the person's words (a narrow text lost them), but named the main work tree → take the place from the handover.
@@ -67,11 +66,10 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 ## What the models do with the wording
 
 - **OpenAI models**: broke instructions, not rules the gate held (walked) → a rule whose breach ends the day goes in the gate; count the rest.
-- **luna**: asked to save before making the Card until a refusal listed the steps; without `claude`, never typed the gate's `turn … review` → name the gate's call.
 - **terra**: stopped after `gh pr ready` without a pitch → print the next step after it.
 - **astra**: silently rewrote agreed sentences → keep the before, after, dropped form.
 - **astra**: missed at the plan a rule only the build phase held (12-28) → say it there.
-- **Claude**: a pitch opened with the sentence and its question, as written (walked) → write its first line too.
+- **sol**: tried to close its pull request for rework (walked 12-29) → say it stays.
 - **both**: the gate cut a sentence at a quoted stop and refused the whole (walked) → cut as readers do.
 - **Haiku**: left `test` and `check` out of its mandate: each was refused → compare early.
 
@@ -79,13 +77,14 @@ Each entry: what happens → what to do. *Walked*: a model's day in a disposable
 
 - **both**: walk dispatch and questions on both hosts. Matching stamps hid different key handlers (observed 12-26) → compare each copy.
 - **both**: use a real sandbox, Mac line endings and GitHub URL. Name stand-ins. Check Git permissions and what `gh` remembers.
+- **both**: `claude -p` and `codex exec` are runs nobody watches to the gate, so no pitch began (walked 12-29) → seat a person at each hook, the first typed line too.
 - **Codex**: walks skip hook trust and subagents, and hold no installed gate or `~/.cache/ddl` (walked 12-27) → put public lists there by `--setup`.
-- **Codex**: try `codex sandbox -P <profile> -C <dir> -- <command>` without a model first.
+- **Codex**: try `codex sandbox -P <profile> -- <command>` first.
 - **Codex**: a key alone uses ChatGPT sign-in (401) → set the provider with `-c`.
 - **Codex**: `codex exec` sleeps on questions. Resume fires SessionStart, retiring them → end the step there and hide that event.
 - **Claude**: `/draft` needs a human `stream-json` line → set `origin: {"kind": "human"}`.
-- **both**: check the record for driver faults. Word checks and strict readers reject good results → ask what the person loses.
-- **Claude**: read the walk's expected words in `ps` (12-27) → keep them off its line.
+- **both**: check the record for driver faults; strict readers reject good results → ask what the person loses.
+- **Claude**: read the expected words in `ps` (12-27) → keep them off the line.
 
 ## Adding to this
 

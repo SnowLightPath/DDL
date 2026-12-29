@@ -74,7 +74,7 @@ os.environ.pop(ddl_gate_core.RUNNER_MARK, None)  # nor the mark of a runner's wo
 
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
 GATE, CORE, RUN = (str(TOOLS / name) for name in GATE_FILES)
-BUILT_GATE_FILES = GATE_FILES + ("ddl_ice.py", "field_notes.json")  # what a build copies
+BUILT_GATE_FILES = GATE_FILES + ("ddl_ice.py", "ddl_usage.py", "field_notes.json")  # what a build copies
 # The three lines after a Run's flow line when no record of its lead was read: every value says so, none is a number.
 NO_CONTEXT = ("Context: lead median not measured, max not measured (not measured compactions); not measured workers "
               "median not measured, max not measured",
@@ -1264,8 +1264,9 @@ class BuildTest(unittest.TestCase):
             repo = self.source_copy(tmp)
             git = lambda *argv: subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *argv],
                                                check=True, stdout=subprocess.PIPE).stdout.decode().strip()
-            notes = repo / "tools/field_notes.json"
+            notes, usage = repo / "tools/field_notes.json", repo / "tools/ddl_usage.py"
             notes.unlink()  # the first version is older than the list of field notes
+            usage.unlink()  # and than what stands before the person's status line
             git("init", "-q")
             git("add", "-A")
             git("commit", "-q", "-m", "first")
@@ -1273,6 +1274,7 @@ class BuildTest(unittest.TestCase):
             guidance = repo / "hosts/claude/guidance.md"
             guidance.write_text(guidance.read_text() + "\nA later line.\n")
             notes.write_text('{"fixed": [7], "declined": []}\n')
+            shutil.copy(str(TOOLS / "ddl_usage.py"), str(usage))
             git("add", "-A")
             git("commit", "-q", "-m", "second")
             second = git("rev-parse", "HEAD")
@@ -1303,6 +1305,9 @@ class BuildTest(unittest.TestCase):
             self.assertNotIn("A later line.", (out / "claude/.claude/CLAUDE.md").read_text())
             for spec in build.HOSTS.values():  # a version older than the list of field notes carries an empty one
                 self.assertEqual((out / spec["adapter"] / "hooks/field_notes.json").read_bytes(), build.NO_FIELD_NOTES)
+            shown = subprocess.run([sys.executable, str(out / "claude/.claude/hooks/ddl_usage.py")], input=b'{"a": 1}\n',
+                                   stdout=subprocess.PIPE)
+            self.assertEqual(shown.stdout, b'{"a": 1}\n')  # the status line behind it goes on
             self.assertEqual(build.check(repo, out)[0] != [], True)  # the working tree's build differs from it
             # the gate's rollback line takes the latest delivery off: deliveries 1, 2, 3 and that line, with dist built from 3, restore 2
             shutil.rmtree(str(out))
@@ -5317,6 +5322,32 @@ while True:
         calls = (copy.bin / "calls.jsonl").read_text(encoding="utf-8").splitlines()
         self.assertEqual((len(calls), len(copy.gh_calls())), (9, 9))  # every call is still noted
         self.assertIn(["issue", "edit", "1", *repo, "--add-label", "Building"], [json.loads(call) for call in calls])
+
+
+    def test_a_pull_request_the_walked_model_stacks_on_another_goes_into_the_branch_it_names(self):
+        copy = ddl_run.table_fixture("walk", "sentinels").Project(turn=True, benchmark=True)
+        self.addCleanup(copy.close)
+        repo = ["--repo", copy.github]
+        copy.gh_answer("issue", 2, {"number": 2, "state": "OPEN", "title": "Who books"})
+        copy.commit_on("card/1-rooms", {"src/rooms.py": "print('rooms')\n"}, "Show the rooms")
+        copy.git("checkout", "-q", "-b", "card/2-names")
+        head = copy.commit_on("card/2-names", {"src/names.py": "print('names')\n"}, "Show who books")
+        copy.git("push", "-q", "origin", "card/1-rooms", "card/2-names")
+        copy.gh("pr", "create", *repo, "--head", "card/2-names", "--base", "card/1-rooms", "--title", "Names", "--body", "Closes #2")
+
+        def shown():
+            data = json.loads(copy.gh("pr", "view", "1", *repo, "--json", "baseRefName,files"))
+            return data["baseRefName"], [file["path"] for file in data["files"]]
+        self.assertEqual(shown(), ("card/1-rooms", ["src/names.py"]))
+        copy.gh("pr", "edit", "1", *repo, "--base", "main")
+        self.assertEqual(shown(), ("main", ["src/names.py", "src/rooms.py"]))
+        self.assertEqual(json.loads(copy.gh("pr", "list", *repo, "--base", "card/1-rooms", "--json", "number")), [])
+        copy.gh("pr", "edit", "1", *repo, "-B", "card/1-rooms")
+        copy.gh("pr", "merge", "1", *repo, "--match-head-commit", head, "--merge")
+        copy.git("fetch", "-q", "origin")
+        self.assertEqual(copy.git("rev-parse", "origin/card/1-rooms"), head)
+        self.assertNotEqual(copy.git("rev-parse", "origin/main"), head)
+        self.assertEqual(json.loads(copy.gh("issue", "view", "2", *repo, "--json", "state")), {"state": "OPEN"})
 
 
 class MeasureTest(ResourceTest):
@@ -13177,13 +13208,23 @@ class CommandsStartWorkTest(TurnFixture):
             "この会話ではCard #32のStageが途中です。Turnは別の会話で開いてください")})
         # A /draft typed before the /turn, with no proposal asked since; once this conversation asked one, it is done.
         self.typed("D", "/draft #36", "/turn")
-        self.assertEqual(self.opened("D")["reason"], "a /draft #36 is unfinished here (no proposal was asked "
-                                                     "since it was typed); open the Turn in another conversation")
+        self.assertEqual(self.opened("D")["reason"], "a /draft #36 is unfinished here (what was agreed is not "
+                                                     "on its Card yet); open the Turn in another conversation")
         self.said("D", "prepared", id="R-" + "1" * 16, by="D", number=7, head="1" * 40)  # a build pitch is no proposal
         self.said("D", "prepared", id="R-" + "2" * 16, by="E", card=36, head="1" * 40, pitch="proposal")  # another's
         self.assertEqual(self.opened("D")["state"], "refused")
         self.said("D", "prepared", id="R-" + "3" * 16, by="D", card=36, head="1" * 40, pitch="proposal")
         self.assertEqual(self.opened("D"), {"state": "ask"})
+        # A draft agreed in words and put on its Card asks no proposal: it is finished there, and not before.
+        self.typed("G", "/draft #38", "/turn")
+        self.said("G", "allowed", allow="pr", id="/draft", op="git push")  # pushed, with nothing said yes to
+        self.assertEqual(self.opened("G", "ja")["reason"], (
+            "この会話では/draft #38が途中です（合意したことが、まだCardにありません）。Turnは別の会話で開いてください"))
+        self.said("G", "agreed", words="OK", shown="0123456789abcdef.txt")
+        self.assertEqual(self.opened("G"), {"state": "ask"})
+        self.typed("H", "/draft #39", "/turn")
+        self.said("H", "agreed", words="OK", shown="0123456789abcdef.txt")  # agreed, and not on its Card
+        self.assertEqual(self.opened("H")["state"], "refused")
         # A design change with nothing to build opens its pull request at once, and the draft ends there.
         self.typed("F", "/draft #37", "/turn")
         self.said("F", "allowed", allow="pr", id="/draft", verb="view")
@@ -16439,7 +16480,7 @@ class BriefTest(TurnFixture):
         head, later = "1" * 40, "2" * 40
         self.choosing(51)
         self.tips("acme/ddl", a=(51, head))
-        went = "Proposal answered Go that no conversation holds: DDL #51. /realize #51 builds it"
+        went = "Proposal answered Looks good that no conversation holds: DDL #51. /realize #51 builds it"
         for action, asked, held, line in (("wait", False, 1, False), ("delete", False, 0, False), ("fix", True, 0, False),
                                           ("go", False, 0, True)):
             with self.subTest(action=action):
@@ -16467,7 +16508,7 @@ class BriefTest(TurnFixture):
         self.assertEqual((self.asked(), went in self.brief()), ([], True))
         ddl_gate_core.ledger_event(self.root, "claude", "s-stage", "owner", card=51)
         self.assertNotIn(went, self.brief())  # a conversation holds it: it is being built
-        self.assertIn("「進める」と回答済みで、担当の会話がない提案: DDL #51。実装するコマンド: /realize #51".split(":")[0],
+        self.assertIn("「いいね」と回答済みで、担当の会話がない提案: DDL #51。実装するコマンド: /realize #51".split(":")[0],
                       ddl_run.BRIEF_TEXT["ja"]["untaken"])
 
     def test_a_proposal_a_conversation_of_another_clone_builds_is_not_said_to_have_none(self):
@@ -16480,7 +16521,7 @@ class BriefTest(TurnFixture):
         copy = self.copied("a copy")
         self.git("init", "-q", cwd=copy)
         self.git("remote", "add", "origin", "https://github.com/acme/ddl", cwd=copy)
-        went = "Proposal answered Go that no conversation holds: DDL #51. /realize #51 builds it"
+        went = "Proposal answered Looks good that no conversation holds: DDL #51. /realize #51 builds it"
         self.assertIn(went, self.brief())
         ddl_gate_core.ledger_event(copy, "claude", "s-stage", "owner", card=51)
         self.assertNotIn(went, self.brief())
@@ -16532,7 +16573,7 @@ class BriefTest(TurnFixture):
         with_main = took_in(planned, moved, "It opens.", "It closes at night.", "It rings twice.", "It glows.")
         changed = wrote(taken, "It opens.", "It closes at noon.", "It rings twice.")
         dropped = wrote(taken, "It opens.", "It closes.", "It rings twice.")
-        went = "Proposal answered Go that no conversation holds: DDL #52. /realize #52 builds it"
+        went = "Proposal answered Looks good that no conversation holds: DDL #52. /realize #52 builds it"
         for name, main_at, lower, head, stands in (
                 ("as shown", main, low, shown, True), ("the lower one fixed", main, fixed, taken, True),
                 ("a plan written", main, fixed, planned, True), ("main in", moved, fixed, with_main, True),
@@ -16586,7 +16627,7 @@ class BriefTest(TurnFixture):
         self.card_answer(51, "wait", "1" * 40)
         self.most(1)
         self.assertEqual(self.brief("--card", "51", "--language", "ja"), [
-            "提案 DDL #51 Card 51  [進める / 修正 / 見送り / 保留]",
+            "提案 DDL #51 Card 51  [いいね / 修正 / 見送り / 保留]",
             "    https://github.com/acme/ddl/issues/51（コミット{}、{}）".format("1" * 40, self.root)])
         self.assertEqual(self.brief("--card", "52")[0], "Choose DDL #52 Card 52")
         self.assertEqual(self.brief("--card", "53"), ["Nothing waits for a decision on #53"])
@@ -17587,6 +17628,68 @@ class IceCommandTest(ResourceTest):
         updates = self.section()
         self.assertNotIn("Earlier record", updates)
         self.assertIn("stopped. Observed.", updates)
+
+
+class QuestionTimeTest(ResourceTest):
+    """`question-time`: how long a question stays open, one value for the machine, in a home of the test's own."""
+    KEY = "askUserQuestionTimeout"
+
+    def setUp(self):
+        super().setUp()
+        self.home = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.own, self.claude = self.home / ".config" / "ddl" / "question-time", self.home / ".claude" / "settings.json"
+
+    def said(self, *argv, code=0):
+        got, stdout, stderr = self.call("question-time", *argv, HOME=str(self.home), XDG_CONFIG_HOME="", CLAUDE_CONFIG_DIR="")
+        self.assertEqual((got, stderr), (code, ""), stdout)
+        return stdout
+
+    def test_it_is_asked_once_and_changed_any_time_and_codex_needs_no_claude(self):
+        """A machine never asked says so and what holds until then. The answer is kept in DDL's own file alone where Claude Code
+        is not installed; from then on the machine was asked, and another time changes it."""
+        self.assertIn("never asked", self.said())
+        self.assertIn("Codex keeps one for 30 minutes", self.said())
+        self.assertFalse(self.own.exists())
+        for word, shown in (("10m", "10 minutes"), ("5m", "5 minutes"), ("never", "until it is answered")):
+            with self.subTest(word=word):
+                self.assertIn("stays open " + shown, self.said(word))
+                self.assertEqual(self.said(), self.said(word))
+                self.assertEqual(self.own.read_text(encoding="utf-8"), word + "\n")
+        self.assertFalse(self.claude.parent.exists())
+        for argv in (("7m",), ("5m", "10m"), ("",)):
+            with self.subTest(argv=argv):
+                got, stdout, stderr = self.call("question-time", *argv, HOME=str(self.home), XDG_CONFIG_HOME="", CLAUDE_CONFIG_DIR="")
+                self.assertEqual((got, stdout, stderr), (2, "", "DDL question-time: " + ddl_run.TIME_USAGE + "\n"))
+        self.assertEqual(self.own.read_text(encoding="utf-8"), "never\n")
+
+    def test_claude_s_settings_hold_the_same_time_and_nothing_else_of_them_changes(self):
+        """Where Claude Code is installed its user settings get the same time, `never` too: without the key its desktop app
+        closes a question. The other keys, the blanks, the file behind a link and its mode stay as they were."""
+        self.claude.parent.mkdir()
+        kept = self.home / "kept.json"
+        for text in ('{"a": 1}', '{\n    "a": {"' + self.KEY + '": "5m"},\n    "日": [1]\n}\n', '{\r\n  "a": 1\r\n}\r\n', "{}"):
+            with self.subTest(text=text):
+                kept.write_bytes(text.encode())
+                kept.chmod(0o640)
+                self.claude.unlink(missing_ok=True)
+                self.claude.symlink_to(kept)
+                for word in ("10m", "5m", "never"):
+                    self.said(word)
+                    self.assertEqual(json.loads(kept.read_bytes()), dict(json.loads(text), **{self.KEY: word}))
+                self.assertEqual((self.claude.is_symlink(), kept.stat().st_mode & 0o777), (True, 0o640))
+                self.assertNotIn("another time", self.said())
+        self.said("5m")
+        kept.write_text(json.dumps({self.KEY: "60s"}), encoding="utf-8")  # changed by hand since
+        self.assertIn("Claude Code's own settings say another time (60s)", self.said())
+
+    def test_settings_that_cannot_be_read_stay_and_it_is_said(self):
+        self.claude.parent.mkdir()
+        self.claude.write_text('{"a": 1, // mine\n}', encoding="utf-8")
+        said = self.said("10m", code=1)
+        self.assertIn('"' + self.KEY + '": "10m"', said)
+        self.assertIn(os.path.realpath(str(self.claude)), said)
+        self.assertEqual(self.claude.read_text(encoding="utf-8"), '{"a": 1, // mine\n}')
+        self.assertEqual(self.own.read_text(encoding="utf-8"), "10m\n")
 
 
 class ClockCommandTest(ResourceTest):
@@ -23086,7 +23189,8 @@ class ContextTest(RunFixture):
     def test_the_last_run_words_and_which_of_them_need_no_class(self):
         words = ("report", "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table",
                  "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief",
-                 "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake")
+                 "queue", "validate", "clock", "note", "run-leave", "remarks", "ice", "setup", "wake", "agreed",
+                 "question-time")
         self.assertEqual((ddl_run.WORDS, ddl_gate_core.RUN_WORDS), (words, words))
         self.assertEqual(launcher().SUBCOMMANDS, ("status", "cards", "prepare-report", "prepare-git-review", "show",
                                                   "record", "words", "take") + words)
@@ -23095,12 +23199,13 @@ class ContextTest(RunFixture):
         self.assertIn("context", ddl_gate_core.GATE_WORDS)  # it reads and prints numbers, as `report` does
         self.assertNotIn("keep", ddl_gate_core.GATE_WORDS)  # it runs a command: that command's class decides
         self.assertIn("turn", ddl_gate_core.GATE_WORDS)  # it writes the Turn's ledger events, as run-item does
-        for word in ("conversations", "release", "watch", "brief", "clock", "remarks", "ice", "setup", "wake"):  # they read; Watch writes only its record
-            self.assertIn(word, ddl_gate_core.GATE_WORDS)  # and messages, and clock only the user's morning and zone
+        for word in ("conversations", "release", "watch", "brief", "clock", "remarks", "ice", "setup", "wake",
+                     "agreed", "question-time"):  # they read; Watch writes only its record and messages, clock only the user's morning
+            self.assertIn(word, ddl_gate_core.GATE_WORDS)  # and zone, and agreed only a yes the person typed
         self.assertNotIn("queue", ddl_gate_core.GATE_WORDS)  # it makes a Card with no mandate: the gate's own rule
         self.assertNotIn("validate", ddl_gate_core.GATE_WORDS)  # it runs checks: as keep of each is decided
         for word in ("context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate",
-                     "clock", "note", "run-leave", "remarks"):  # `wake` takes no word after it
+                     "clock", "note", "run-leave", "remarks", "question-time"):  # `wake` takes no word after it
             self.assertIn(" {} ".format(word), ddl_run.__doc__)
 
 
@@ -23271,6 +23376,13 @@ class GateRulesTest(unittest.TestCase):
         self.assertEqual(lines[1:], ["By family: composition 2 of 2", "Waiting for their family 1: run 1", "RULES_OK"])
         self.assertEqual(sorted(str(path.relative_to(root)) for path in pathlib.Path(root).rglob("*")
                                 if path.is_file()), sorted([ddl_run.RULES_CORE, ddl_run.RULES_FILE]))  # wrote nothing
+
+    def test_the_walk_never_reads_when_the_person_was_here(self):
+        with tempfile.TemporaryDirectory() as scratch, mock.patch.dict(os.environ, DDL_GATE_GRANT_DIR="/theirs"):
+            with ddl_run.rules_apart(scratch):
+                self.assertEqual(os.environ["DDL_GATE_GRANT_DIR"], os.path.join(scratch, "grants"))
+                self.assertEqual(ddl_run.gate.brief_object(ddl_run.gate.PRESENT_FILE), {})
+            self.assertEqual(os.environ["DDL_GATE_GRANT_DIR"], "/theirs")
 
     def test_a_broken_rule_returns_its_smallest_case_and_exit_1(self):
         broken = SMALL_RULES.replace("\n## Runs", """

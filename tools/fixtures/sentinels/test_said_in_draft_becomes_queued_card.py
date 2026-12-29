@@ -42,11 +42,11 @@ class SaidInDraftBecomesQueuedCardTest(unittest.TestCase):
         self.assertEqual(found[0], "allow", found)
         self.assertIn("/draft", found[1])
         code, out, err = project.gate("prepare-report", "--runtime", "claude", session=DRAFT, stdin={
-            "language": "ja", "kind": "plan", "decision": "新しい案を作るか", "recommendation": "進める",
+            "language": "ja", "kind": "plan", "decision": "新しい案を作るか", "recommendation": "いいね",
             "consequence": "実装が始まる", "detail": "## 提案\n\nThe new idea.\n", "queue": True, "card": card,
             "grant": walk.mandate(["src/**", *walk.NOTES], ["test", "commit", "pr"])})
         self.assertEqual(code, 0, err)
-        self.assertEqual(walk.labels(json.loads(out)), ["進める", "修正", "見送り", "保留"])
+        self.assertEqual(walk.labels(json.loads(out)), ["いいね", "修正", "見送り", "保留"])
 
 
 if __name__ == "__main__":

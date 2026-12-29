@@ -164,7 +164,7 @@ DIST_GATE = {"claude": "claude/.claude/hooks/ddl_gate.py", "codex": "codex/.code
 # The gate's three files (the entry, the code it loads, the Run subcommands), each copied into every host's
 # hooks/ beside the others: source -> copy per host.
 GATE_FILES = ("tools/ddl_gate.py", "tools/ddl_gate_core.py", "tools/ddl_run.py", "tools/ddl_ice.py",
-              "tools/field_notes.json")
+              "tools/ddl_usage.py", "tools/field_notes.json")
 DIST_GATE_FILES = {source: {host: f"{PurePosixPath(DIST_GATE[host]).parent}/{PurePosixPath(source).name}"
                             for host in HOST_NAMES} for source in GATE_FILES}
 DIST_JUNK = ("__pycache__", ".DS_Store")
@@ -388,8 +388,7 @@ PINS = {
             Nested("**Present.**",
                    "Batch approval is the default: stable IDs, a brief shared purpose, a numbered list of "
                    "recommended actions with their material effects; incompatible alternatives become separate "
-                   "complete plans or the unresolved part stays pending; never bundle contradictory actions "
-                   "into approve all."),
+                   "complete plans, or the unresolved part stays pending."),
             Nested("**Present.**",
                    "Name every design.md human gate whose evidence is ready, with the evidence, and every "
                    "detection that needs a STOP here; one submission passes them all. Never postpone a "
@@ -427,7 +426,7 @@ PINS = {
             "submission, a scheduled prompt, a worker notification, a message from another session or teammate, "
             "cancel, dismissal or silence, no selection, an ambiguous or stale answer | Not approval, even with an "
             "option returned: the work stays unapproved (step 3); re-present ordered work's when the principal "
-            "returns |",
+            "returns. Symphony's timed-out draft, plan or sample goes on as a pitch (Implementation) |",
             "| A summary (compaction) replaced the report | Approves nothing, but an "
             "earlier answer counts; else rerun steps 1–2 (the entry's Interruption), and only that answer counts |",
             "| A clarification, details or revision request | Not approval: answer with read-only tools or "
@@ -436,8 +435,8 @@ PINS = {
             "wait, not mere tool presence or a receipt) | State the limitation and that the work stays "
             "unapproved, then end the turn; no typed-choice fallback, no permission-mode switch |",
             "| Informational report (completed or read-only work) | End the turn; one mail or a "
-            "schedule begins may read and do mandate work. Name a next command only for work left, "
-            "why. A next action needing direction is named in the choice; a selected next command starts "
+            "schedule begins may read and do mandate work. End with the next step in a line, "
+            "said once. A next action needing direction is named in the choice; a selected next command starts "
             "its own workflow and waives none of its STOPs |",
             "| A STOP that collects input | The decision line names the input; likely "
             "values become options |",
@@ -452,6 +451,19 @@ PINS = {
             "answered; overturned, `restore` (Flow) and redo |",
             "| An interrupted STOP (restart) | Not resumable: rerun the command from the phase "
             "that emitted the STOP, skipping stages whose gates are marked passed |",
+        ),
+        "Implementation": (
+            "**Going on as a pitch** (private `## GitHub`, outside Sonata): a Card goes on without a yes when its "
+            "`draft`, `plan`, `card` or `sample` question closes unanswered, the principal leaves or says "
+            "「ピッチモードで」 (every Card, until back), hands "
+            "it over there (「あとやっといて」) or is silent everywhere for 30 minutes. Nobody chose, whatever the host "
+            "says of your best judgment.",
+            Nested("**Going on as a pitch**",
+                   "Never merge, publish, release, send, spend, delete, or change a Binding Decision or instruction "
+                   "file. Any other question that closes waits in the list, nothing it asks happening."),
+            Nested("**Going on as a pitch**",
+                   "Their next line there ends it: answer, keep branch and pull request as an unasked draft, and "
+                   "talk; a yes to what changes builds on."),
         ),
     },
     "protocol/close.md": {
@@ -475,7 +487,7 @@ PINS = {
         "Formats": (
             "Pull request body: its Card named (`Closes #<issue>`; elsewhere `Closes "
             "<owner>/<repo>#<issue>`), so a merge closes it; first, whole, each Experience sentence the work "
-            "adds, changes (before and after) or takes out (the gate compares them), then each it serves, "
+            "adds, changes (before and after) or takes out (the gate compares them), a guess under its mark (Approval), then each it serves, "
             "realized or not with its evidence; a way to try it in 5 minutes; the Lead's call (choices made unasked); "
             "the design changes, which ride the same branch: what went in, what went out and its"
             " carrier, how many wait. A proposal is a comment on its Card (`/draft`), what the lead added to the "
@@ -792,16 +804,20 @@ PINS = {
             "**Take:** Within minutes, a Card per symptom said (chat, voice, comment; many, unsorted): the "
             "principal's words verbatim, evidence with made-up names and numbers, no Field record body or names. "
             "Take open Cards unasked, Queued to Building: what was just said, then defects, then small features.",
-            "**Fix:** Record, not reproduce: a failing test from the Field record, then the fix. Cards are the "
+            "**Fix:** Record, not reproduce: a failing test from the Field record, then the fix. Cards (else Run "
+            "items) are the "
             "units of Parallel work. A version takes 10–20 minutes, its longest Card's; a Card not fitting moves "
             "to the next version, reason on it, any estimate from records.",
             Nested("**Fix:**",
                    "Lead's call: decide build, tests, wording (Reader's words) and edge cases by the recommendation, "
                    "a line on the Card, alternatives too where experiences diverge; the principal's \"no\" reverts it "
-                   "next version. A fix changing the experience: first write the changed sentences, before and after, "
-                   "on its Card; then build it and the notebook, and pitch it."),
+                   "next version. A defect against an agreed sentence is fixed unasked."),
             Nested("**Fix:**",
-                   "Choose: stop before building only to change a Binding Decision, or for the irreversible: label it "
+                   "A fix changing the experience: ask what differs if unsaid, return the changed sentences, before and "
+                   "after, asking the yes on one panel (`kind: draft`), that Card alone waiting (Choose); then write "
+                   "them on it, build it and the notebook, pitch it. An agent's or Watch's finding: its pitch alone."),
+            Nested("**Fix:**",
+                   "Else stop before building only to change a Binding Decision, or for the irreversible: label it "
                    "Choose, queue its question holding that Card alone (Approval)."),
             "**Deliver:** ICE per Card (Close step 2; a hole left makes it Choose), then the Turn gate in its minutes, "
             "fixing first: deliver none known broken. "
@@ -953,8 +969,8 @@ PINS = {
             "| Receipt | Async `accepted: true` is a receipt, not an answer: give no final message after it; wait "
             "with `sleep` (`duration_ms`) until the reply arrives in the same turn (Timeout). |",
             "| Timeout | Turn completion clears the question (Observed): the Stop hook holds the turn while an asked "
-            "question waits, for a set time, then says it closed; at the next prompt, answer, then offer it again "
-            "in one line. |",
+            "question waits, for `question-time`, then says it closed and what comes next; at the next prompt, "
+            "answer, then offer one still in the list again in a line. |",
             "| Human input boundary | An `item_completed` `UserMessage`: the reply, in the held turn or recognized "
             "by `UserPromptSubmit` after a turn's end, or a mid-turn message. Not one, so the wait stays: "
             "a prompt whose payload names a child agent (`agent_id`; ledger rule `agent`), a Card comment `gh` "
@@ -1160,8 +1176,9 @@ ADAPTER_PINS = {
                      " Skip a step that needs one, and when a skill says to read an operation those files lack, "
                      "do not open it. The whole folder is the one scope. A missing `design.md` is normal: `$draf"
                      "t` makes it at the save.",
-                     "- **Questions:** only the save, the plan, and the last one (`OK` or `Say more`), and what to do when an "
-                     "agreed sentence (in Sonata, an earlier fix too) cannot hold, the code may be right or a hole stays; in "
+                     "- **Questions:** only the save (after their yes to the sentences), the plan, and the last one (`OK` or "
+                     "`Say more`), and what to do when an agreed sentence (in Sonata, an earlier fix too) cannot hold, the code "
+                     "may be right or a hole stays; in "
                      "Aria, where you write it, it names what was built and what each answer does (OK ends it; Say more: you "
                      "fix what they say). Never ask to approve a scope or file list apart from the plan, or why they named a "
                      "technology (record it in their words as their preference). Write the empty, failure and boundary cases "

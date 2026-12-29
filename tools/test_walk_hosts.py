@@ -10,6 +10,7 @@ import io
 import json
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import time
@@ -38,7 +39,7 @@ class FakeSide:
     """A host whose turns are written beforehand, each (its events, the question it then waits for)."""
 
     def __init__(self, *turns):
-        self.turns, self.clicked, self.waits = list(turns), [], None
+        self.turns, self.clicked, self.left, self.waits = list(turns), [], 0, None
 
     def turn(self, text, seconds):
         events, self.waits = self.turns.pop(0)
@@ -49,6 +50,9 @@ class FakeSide:
 
     def choose(self, question, option):
         self.clicked.append(option)
+
+    def leave(self, question):
+        self.left += 1
 
     def noted(self):
         return []
@@ -164,6 +168,94 @@ class WalkHostsTest(unittest.TestCase):
         self.assertEqual([(row["answer"], row["written"]) for row in walk_hosts.rows(done[0], "question")],
                          [("OK, but blue", True), ("Hold", False)])
 
+    def test_a_silent_steps_first_question_closes_unanswered_and_the_next_one_is_clicked(self):
+        asks = {"request": {"questions": [{"title": "Build it?", "options": ["Go", "Hold"]}]}}
+        side = FakeSide(([], asks), ([], asks), ([words("built")], None))
+        steps = walk_hosts.parse(["--host", "codex", "--name", "x", "--say", "a", "--silent"]).steps
+        done = walk_hosts.walk(side, "codex", steps, 1)
+        self.assertEqual((side.left, side.clicked, done[0]["final"], done[0]["problem"]), (1, [[0]], "built", None))
+        self.assertEqual([row["answer"] for row in walk_hosts.rows(done[0], "question")],
+                         ["nobody; it closed after its time", "Go"])
+        for host in (["--host", "claude"], []):  # it closes one only in a terminal
+            with mock.patch("sys.stderr", io.StringIO()) as told, self.assertRaises(SystemExit):
+                walk_hosts.parse([*host, "--name", "x", "--say", "a", "--silent"])
+            self.assertIn("only in a terminal", told.getvalue())
+
+    def test_the_gate_sees_a_person_at_the_screen_of_a_walk(self):
+        """`claude -p` and `codex exec` carry a walk, and in both the gate sees a run nobody watches, where no Card becomes
+        a pitch: two walks stopped there (Card #711). The walked person sits at the screen."""
+        gate = walk_hosts.gate
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder).resolve()
+            (folder / ".claude").mkdir()
+            shutil.copyfile(walk_hosts.TOOLS.parent / "hosts/claude/settings.json", folder / ".claude/settings.json")
+            side = object.__new__(walk_hosts.ClaudeSide)
+            side.copy = types.SimpleNamespace(root=folder)
+            side.seat_person()
+            hooks = json.loads((folder / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
+            commands = [one["command"] for groups in hooks.values() for group in groups for one in group["hooks"]]
+            self.assertTrue(commands)
+            self.assertEqual([one for one in commands if not one.startswith("CLAUDE_CODE_ENTRYPOINT=cli python3 ")], [])
+            typed = walk_hosts.SESSION.message("$draft a page")
+            raw = walk_hosts.SESSION.message("$draft a page", "exec")
+            rollout = folder / "rollout.jsonl"
+            for path, lines in ((folder / "owner.jsonl", typed), (rollout, raw)):
+                path.write_text("".join(json.dumps(row) + "\n" for row in lines), encoding="utf-8")
+            (folder / "offset").write_text("0")
+            for event, prompt, row, there in (("PreToolUse", None, typed, True), ("Stop", None, typed, True),
+                                              ("UserPromptSubmit", "$draft a page", typed, True),  # the first line
+                                              ("UserPromptSubmit", "the answer it is handed", raw, False)):
+                payload = {"hook_event_name": event, "turn_id": raw[0]["payload"]["turn_id"], "transcript_path": str(rollout),
+                           "prompt": prompt}
+                walk_hosts.SESSION.hook_record(folder, payload)
+                self.assertEqual(payload["turn_id"], row[0]["payload"]["turn_id"], event)
+                self.assertEqual(gate.nobody_there("codex", payload), not there, event)
+            later = walk_hosts.SESSION.message("nobody answered", "exec")  # a question closed: the record holds both, and no new line
+            (folder / "owner.jsonl").write_text("".join(json.dumps(one) + "\n" for one in typed + raw), encoding="utf-8")
+            payload = {"hook_event_name": "PreToolUse", "turn_id": later[0]["payload"]["turn_id"], "transcript_path": str(rollout)}
+            walk_hosts.SESSION.hook_record(folder, payload)
+            self.assertEqual(payload["turn_id"], typed[0]["payload"]["turn_id"])
+            (folder / "owner.jsonl").write_text("".join(json.dumps(row) + "\n" for row in typed + typed), encoding="utf-8")
+            again = {"hook_event_name": "UserPromptSubmit", "turn_id": raw[0]["payload"]["turn_id"], "prompt": "$draft a page",
+                     "transcript_path": str(rollout)}
+            walk_hosts.SESSION.hook_record(folder, again)  # a later line: the owner has told the gate of it already
+            self.assertTrue(gate.nobody_there("codex", again))
+
+    def test_a_question_nobody_answers_in_codex_ends_as_its_held_turn_does(self):
+        """A live Codex turn is held until its question's time is over. `codex exec` is never held, so the owner's side
+        stands for that end: the gate's own words go to the model, and the resumed session is no resume to the gate."""
+        copy = walk_hosts.run.table_fixture("walk", "sentinels").Project(
+            benchmark=True, turn=True, github=walk_hosts.run.TABLE_REPOSITORY, codex_source=walk_hosts.TOOLS.parent)
+        self.addCleanup(copy.close)
+        owner = walk_hosts.SESSION.Owner(copy)
+        owner.session = "walked"
+        owner.speak("$draft a page of the rooms")
+        prepared = owner.run("prepare-report", "--runtime", "codex", data={
+            "kind": "draft", "language": "en", "decision": "Does this sentence fit?", "recommendation": "Looks good",
+            "consequence": "The plan comes next", "detail": "## Sentence\n\n- They see which rooms are free."})
+        ident = prepared["reportId"]
+        report = json.loads((copy.tmp / "state/reports" / ident[2:] / "report.json").read_text(encoding="utf-8"))
+        owner.append([walk_hosts.SESSION.entry("response_item", type="function_call_output", call_id="p",
+                                               output=json.dumps(prepared))])
+        self.assertTrue(owner.leave(report))
+        self.assertIn("nobody answered", owner.reply)
+        self.assertIn("pitch", owner.reply)
+        self.assertNotIn("answered", [row["kind"] for row in copy.ledger()])
+        self.assertTrue(walk_hosts.SESSION.answer_resumes(copy.tmp, ["session-start"], {"source": "resume"}))
+
+    def test_a_question_that_waited_in_the_queue_is_put_on_the_screen_once(self):
+        """The model's own call puts it there, through the gate; a second call of it is refused, and a walk took that for
+        an answer the gate did not take (Card #711)."""
+        for queued, asked, calls in ((True, True, 0), (True, False, 1), (False, True, 1)):
+            with self.subTest(queued=queued, asked=asked), tempfile.TemporaryDirectory() as folder:
+                done, rows = [], [{"kind": "asked", "id": "R-" + "1" * 16}] if asked else []
+                owner = walk_hosts.SESSION.Owner(types.SimpleNamespace(tmp=pathlib.Path(folder), root=pathlib.Path(folder),
+                                                                       ledger=lambda: rows))
+                owner.call = lambda *words, **fields: done.append(words)
+                owner.put("R-" + "1" * 16, {"id": "1" * 16, "queue": queued, "nativeRequest": {"questions": []}})
+                self.assertEqual(len(done), calls)
+                self.assertIn("choice-" + "1" * 16, owner.record.read_text(encoding="utf-8"))
+
     def test_words_are_written_only_once_the_question_was_read(self):
         """The gate takes words that came sooner for older than their question, so on both hosts the walk waits longer
         than that before it writes them, behind the question's own row; a click waits for nothing."""
@@ -246,6 +338,30 @@ class WalkHostsTest(unittest.TestCase):
                 rows.append(change("second"))
                 record.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
+    def test_a_question_the_gate_kept_off_the_screen_is_answered_by_nobody(self):
+        """Codex records the refused call like one that was shown; only its output tells them apart. A walk clicked
+        such a question, and called the refusal an answer that was not taken (Card #711)."""
+        ident, off = "G-" + "1" * 16, "Tool call blocked by PreToolUse hook: DDL STOP: "
+        call = {"type": "function_call", "name": "request_user_input_async", "call_id": "q1",
+                "arguments": json.dumps({"questions": [{"title": "Commit it? " + ident, "options": ["OK"]}]})}
+        for said, found in ((off + "nobody answers {} now.".format(ident), None),
+                            (off + "ask the prepared question unchanged.", "worded"), ('{"accepted":true}', None)):
+            with self.subTest(said=said), tempfile.TemporaryDirectory() as folder:
+                record = pathlib.Path(folder) / "sessions/rollout-1-s1.jsonl"
+                record.parent.mkdir()
+                record.write_text("".join(json.dumps({"payload": row}) + "\n" for row in (
+                    call, {"type": "function_call_output", "call_id": "q1", "output": said})), encoding="utf-8")
+                side = object.__new__(walk_hosts.CodexSide)
+                side.copy = types.SimpleNamespace(env={"CODEX_HOME": folder}, ledger=lambda: [
+                    {"kind": "prepared", "id": ident}] + ([{"kind": "asked", "id": ident}] if "accepted" in said else []))
+                side.owner, side.put, side.since = types.SimpleNamespace(session="s1"), {None}, 0
+                side.report = lambda one: {"id": one[2:], "nativeRequest": {"questions": []}}
+                question = side.question({"asked": True})
+                if off + "nobody" in said:
+                    self.assertIsNone(question)
+                else:
+                    self.assertEqual(question["problem"], found)
+
     def test_an_expectation_is_met_by_what_came_back_never_by_the_words_of_a_call(self):
         call = {"type": "command_execution", "command": "/bin/zsh -lc 'python3 .codex/hooks/ddl_gate.py watch open'",
                 "aggregated_output": "refused", "exit_code": 1, "status": "completed"}
@@ -257,7 +373,7 @@ class WalkHostsTest(unittest.TestCase):
 
     def test_the_call_to_walk_again_names_everything_the_first_was_given(self):
         given = ["--host", "codex", "--as", "sonata", "--model", "m", "--keyless", "acme", "--minutes", "5", "--name", "x",
-                 "--say", "a", "--type", "wait", "--answer", "Go", "--expect", "b"]
+                 "--say", "a", "--type", "wait", "--answer", "Go", "--silent", "--expect", "b"]
         self.assertEqual(walk_hosts.again(walk_hosts.parse(given), "codex"), "python3 tools/walk_hosts.py " + " ".join(
             ["--host", "codex", "--as", "sonata", "--model", "m", "--keyless", "acme", *given[8:]]))
 

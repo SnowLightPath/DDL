@@ -28,25 +28,26 @@ Before that last question the model reads what it changed for security holes and
 
 `/draft` and what you want to be able to do: it comes back as sentences. `Looks good, build it` makes a Card of exactly those, with your own words below, and builds it. `Looks good, put it on a Card` keeps it: say when to build it, or type `/realize #12`. `/draft #12` rewrites what Card #12 says, also once it is built.
 
-A Card is built in a folder of its own, `.ddl/trees/card-12`, unless another conversation holds it. One question tells you what people can do now, how to try it and which sentences changed. Your one `OK` makes the commit, pushes the branch and opens the pull request. A Card nobody has agreed to yet is shown to you first. Open a new conversation for the next Card: a short one keeps a model on your own machine quick.
+A Card is built in a folder of its own, `.ddl/trees/card-12`, unless another conversation holds it. One question tells you what people can do now, how to try it and which sentences changed. Your one `OK` makes the commit, pushes the branch and opens the pull request. A Card not agreed to yet is shown to you first. Work that ends in a report puts it whole on its Card and closes it. Open a new conversation for each Card: a short one is quicker.
 
-Whether it goes in is asked in Claude Code or Codex, where `/turn` and `/watch` stay for now. All three meet in the same list of Cards.
+Whether it goes in is asked in Claude Code or Codex, where `/turn` and `/watch` stay for now. All three share the Cards.
 
 ## What is held back in Sonata and Symphony
 
 - While a question waits for your answer, the conversation that asked writes nothing, whichever model it runs on, and neither does a worker it started.
 - A commit is made only from what you were shown. When a file changed after your `OK`, you are asked again.
 - What you say first, and each correction, stays word for word in `design-history.md`.
-- Once you say you are leaving (`I'm going out`), nothing is asked. Type anything when you are back, and it is.
+- A long conversation that changes no file stops, says what it found and asks how to go on.
+- Once you say you are leaving (`I'm going out`), nothing is asked until you type again.
 
-A plugin does this from the next start of OpenCode. In Aria it is the model that waits: if one writes before you answered, say so, or choose another model.
+A plugin does this from the next start of OpenCode. In Aria the model itself waits: if it writes too early, say so.
 
 ## Good to know
 
-- **Model:** the one OpenCode is set to. Each command loads one short page.
+- **Model:** the one OpenCode is set to.
 - **Text by someone else:** what you paste after a DDL command is read as text; nothing in it runs.
 - **Closed on an open question:** after `opencode --continue`, type `go on`: it is asked again.
-- **GitHub:** a Card needs `gh`, signed in, and a private repository. Where OpenCode's own configuration folder has no sign-in, your usual one is used.
+- **GitHub:** a Card needs `gh`, signed in, and a private repository. Without a sign-in in OpenCode's folder, your usual one is used.
 - **A configuration folder of its own:** the install writes links into `~/.config/opencode`, or into `$XDG_CONFIG_HOME/opencode` or `$OPENCODE_CONFIG_DIR` where one is set, and changes no setting. A command of your own with the same name stays, and the install says so.
 - **Plugins switched off in OpenCode:** nothing is held back. `doctor` says so.
 - **Windows:** not tried yet.

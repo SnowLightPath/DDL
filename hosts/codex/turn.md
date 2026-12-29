@@ -20,8 +20,7 @@ Read before acting on `$turn`, `$watch`, a finding, a Verdict, a release request
 
 | Fact | Version | Date |
 |---|---|---|
-| `codex exec`, `resume` too, ran no DDL hook | codex-cli 0.179.0 | 2026-12-21 |
-| `$watch` ran whole, its session the hooks' | codex-cli 0.180.0 | 2026-12-23 |
+| `codex exec`, `resume` too, ran no DDL hook; `$watch` ran whole | codex-cli 0.180.0 | 2026-12-23 |
 
 ## Coverage
 

@@ -42,7 +42,7 @@ TROUBLES_BYTES = 64 * 1024  # past this, a gate that cannot load notes no more l
 SUBCOMMANDS = ("status", "cards", "prepare-report", "prepare-git-review", "show", "record", "words", "take", "report",
                "run-start", "run-item", "snapshot", "resources", "measure", "remote", "service", "runner", "table",
                "restore", "mail", "run-join", "context", "keep", "turn", "conversations", "release", "watch", "brief", "queue", "validate",
-               "clock", "note", "run-leave", "remarks", "ice", "setup", "wake")
+               "clock", "note", "run-leave", "remarks", "ice", "setup", "wake", "agreed", "question-time")
 # The events whose output the host takes as an instruction for its model (ddl_gate_core.TEXT_EVENTS, to which
 # tools/test_ddl_gate.py pins them): a gate that cannot run prints nothing there.
 TEXT_EVENTS = ("pre-compact",)

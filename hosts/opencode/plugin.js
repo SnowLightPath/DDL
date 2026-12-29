@@ -267,7 +267,7 @@ export default {
     }
     function talk(id) {
       if (!talks.has(id)) {
-        talks.set(id, { started: false, typed: [], notes: [], told: [], asking: 0, before: existsSync(file(id)), folder: null, page: null, next: null, summed: null })
+        talks.set(id, { started: false, typed: [], notes: [], told: [], asking: 0, before: existsSync(file(id)), folder: null, page: null, next: null, summed: null, still: null })
         if (talks.get(id).before) recall(id)
       }
       return talks.get(id)
@@ -385,6 +385,7 @@ export default {
       const who = await lead(event.sessionID)
       if (who.child) return
       const one = talk(who.id), words = asTyped(event.prompt.text)
+      one.still = null
       if (!guarded(who.place)) {
         one.typed = [...one.typed, words].slice(-500)
         return
@@ -408,6 +409,7 @@ export default {
         // The page alone: what stands in the folder is told anew.
         if (PAGE.test(words) && !words.startsWith(SUMMED)) one.page = words.split(/\n## (?:This folder|Now)\n/)[0].trim()
         if (words.startsWith(SUMMED) && one.summed) event.messages[at] = also(message, one.summed)
+        if (words.startsWith(SUMMED) && one.still) event.messages[at] = also(event.messages[at], `<ddl>\nBefore anything else: ${one.still}\n</ddl>`)
       }
       if (one && !one.started && !one.before) {
         // Closed and opened again before the folder ran as Sonata: what was typed earlier stands in the request alone.
@@ -432,6 +434,8 @@ export default {
 
     await ctx.tool.hook("execute.before", async (event) => {
       const who = await lead(event.sessionID), one = talk(who.id)
+      // Nothing changed over several summaries: the gate said to ask the person, and a model that only reads it goes on looking.
+      if (one.still && !who.child && one.asking === 0 && event.tool !== "question") throw new Error(one.still)
       // `ddl show …` is the gate's own call, short enough for a small model to type.
       if (event.tool === "shell" && beside(event.input?.command ?? "")) throw new Error(ALONE)
       if (event.tool === "shell" && OWN.test(event.input?.command ?? "")) {
@@ -515,6 +519,7 @@ export default {
         if (!failed && Array.isArray(chosen)) {
           entry.toolUseResult = { questions: fields.questions, answers: Object.fromEntries(fields.questions.map((q, i) => [q.question, (chosen[i] ?? []).join(", ")])) }
           entry.permissionDecision = { source: "user" }
+          one.still = null
           // The model named the question by its ID: it reads the choice, not the whole question again.
           const ident = atHand(event.input, who.id)
           if (prepared.has(ident)) {
@@ -574,7 +579,12 @@ export default {
       const one = talk(who.id)
       one.summed = carried(who) ?? one.summed
       const { page, next, summed } = one
-      if (one.started) write(who.id, who.place, { type: "user", isCompactSummary: true, kept: { page, next, summed }, message: { role: "user", content: "" } })
+      if (!one.started) return
+      // Whether the work goes on is the gate's to tell: it sees whether anything changed since the summaries before.
+      const at = one.folder && existsSync(one.folder) ? one.folder : who.place
+      const found = await ask("pre-compact", payload(who, at, "PreCompact", { trigger: "auto" }), at)
+      one.still = said(found) ?? null
+      write(who.id, who.place, { type: "user", isCompactSummary: true, kept: { page, next, summed, mark: found.mark }, message: { role: "user", content: "" } })
     })
 
     const made = COMMANDS.map((name) => command(ctx, name))

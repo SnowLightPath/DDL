@@ -23,12 +23,12 @@ Models per way: [English](./docs/model-table.md), [日本語](./docs/ja/model-ta
 
 In a project or empty folder, type `/ddl` (Claude) or `$ddl` (Codex uses `$`).
 
-1. **Pick one of three.** Aria (start here): a folder and its design. Sonata: Git, one draft to one commit. Symphony: GitHub, conversations side by side; steps 3 and 4 are Go on a Card and approving pull requests.
-2. **Say what you want.** Correct the sentences that come back. "Looks good" saves them.
-3. **Say "build it"** (`/realize`). "Looks good" approves the plan.
+1. **Pick one of three.** Aria (start here): a folder and its design. Sonata: Git, one draft to one commit. Symphony: GitHub, conversations side by side; step 4: Approve a pull request, a guess if you were away.
+2. **Say what you want.** Correct the sentences and outlook. "Looks good" saves them.
+3. **Say "build it"** (`/realize`). "Looks good" to the plan starts it.
 4. **Open the file it names and use it.** Say what bothers you; "OK" ends it.
 
-The [guide](https://snowlightpath.github.io/DDL/experience/guide.html#first) has each step. ICE keeps vulnerabilities out of your app.
+Silence is no yes. [Guide](https://snowlightpath.github.io/DDL/experience/guide.html#first). ICE keeps vulnerabilities out of your app.
 
 | Command | What it does |
 |---|---|

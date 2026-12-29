@@ -46,7 +46,7 @@ Close ([Close](close.md)) writes wherever `/reflect` writes, the same way.
 4. **Passed marks:** A gate passes when its command gives the expected result or the principal approves it, at the gate or in advance ([Approval](approval.md)). The marks (Formats) record progress and acceptance: `/reflect` reads them and never infers a pass from conversation memory.
 5. **Aligned check references:** When the approved `/realize` plan moves a validation target or reference, align Scopes and Validation before that stage's check, keeping its purpose, expected result and coverage, and show the old and new mapping in the change set; no gate, Binding Decision or Experience item changes, and a real failure still stops the work.
 6. **History:** The history file (Formats) is append-only; no session loads it at start, read it when a reason or a source is needed.
-   - `/draft` weaves the approved draft into the matching sections in the present tense and appends the principal's words in full with the report ID.
+   - `/draft` weaves the approved draft into the matching sections in the present tense and appends the principal's words in full with any report ID.
    - Retiring moves the passed stages and gates, their `Approved plan` line and their outcome into one entry.
    - An implemented scene may keep only its heading sentences, its body moved to the history file and the notebook naming where; that range is the scene's source: read it before work that touches the scene.
 7. **Writer:** During a Run only the lead writes design.md ([Run](run.md)); another session mails its change to the lead ([Flow](flow.md)).

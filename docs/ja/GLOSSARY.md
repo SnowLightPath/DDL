@@ -135,7 +135,8 @@ DDL自身のものを指すときには使いません。ほかの方法を紹�
 | item / ready item（Runの） | タスク / 着手できるタスク | アイテム |  |
 | thinking slot / run slot | 思考スロット / 実行スロット |  |  |
 | serial part / in parallel | 逐次処理の部分 / 並列、並行 | 直列の部分 |  |
-| provisional / confirm / overturn | 暫定で進める / 確定する / 取り消す | 見込みで |  |
+| provisional / confirm / overturn | 暫定で進める / 確定する / 取り消す |  |  |
+| Agreed / A guess, not agreed yet | 合意済み / 見込み（まだ合意していない） |  |  |
 | queued question | キューに入れた質問 |  |  |
 | plan / stage / lane | 計画 / 段階 / レーン |  | Stage（ループの名前）は英語のまま |
 | fan out / spawn | 並列に割り当てる / 起動する |  |  |
@@ -193,7 +194,7 @@ DDL自身のものを指すときには使いません。ほかの方法を紹�
 | question / native question UI | 質問 / 標準の選択画面 |  |  |
 | pending（STOPが） | 待機中 |  |  |
 | decision（ピッチへの） | 判断 |  |  |
-| Go / Revise / Pass / Hold | 進める / 修正 / 見送り / 保留 |  | 提案への答え |
+| Looks good / Revise / Pass / Hold | いいね / 修正 / 見送り / 保留 |  | 提案への答え |
 | Approve / Don't approve | 承認する / 承認しない |  | 実装のピッチへの答え |
 | human attention | 人間の注意力 |  |  |
 | budget | 予算 |  | モデルが読める量（コンテキスト）に使い、Principalの注意には使わない |

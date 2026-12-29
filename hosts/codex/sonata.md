@@ -4,14 +4,14 @@ Read this sheet in a project whose `AGENTS.md` has the line `→ DDL-SONATA`, wi
 
 ## The loop
 
-The principal says what they want. What they say first after `$ddl` is that too, even as "write it now, show me": show them the sentences and ask to save them before you build. You write it as the experience, in their words: what they see and do, with the empty, failure and boundary cases. Drop nothing they said; the save question names what they did not say, those cases included, as premises to correct. They agree, and you build only what is written.
+The principal says what they want. What they say first after `$ddl` is that too, even as "write it now, show me". You return it as the experience, in their words: what they see and do, with the empty, failure and boundary cases. Drop nothing they said. End your reply there and wait for their yes; then the save question names what they did not say, those cases included, as premises to correct.
 
 ## Three questions
 
 The principal is asked three questions, each prepared; only the Git review comes again, after a correction:
 
-1. Saving the experience: `Looks good` or `Revise`.
-2. The plan: `Looks good` or `Revise`. It says what changes and how you check it against the experience; no Card, pull request, Turn or mandate.
+1. Saving the agreed experience: `Looks good` or `Revise`.
+2. The plan, at "build it": `Looks good` or `Revise`. It says what works first, what changes and how you check it; no Card, pull request, Turn or mandate.
 3. The Git review of what you built: `OK` or `Say more`.
 
 Prepare the first two as Approval says; `show` prepares the third. Ask each unchanged with the question tool, then wait for a click or, at the first two, a typed line Approval counts (step 3). A next command or other remark answers nothing: the question still waits. Something they say is wrong is a correction (below); at the first two questions it changes the words, and the same question is asked again before you build.
@@ -41,8 +41,8 @@ Never commit another way; type no `run-start`, `run-item`, `keep` or `validate`.
 
 ## A correction
 
-1. Return first the experience sentences that change, each before and after, and the sentences dropped. Never change or drop an agreed sentence silently; wait for no answer. Before a fix that undoes an earlier one they did not ask to undo, ask in one line which side loses less for the person who uses the thing and write the answer in design.md.
-2. Then change the design, with their words whole in the history, then what you built, and report one line per experience sentence naming what satisfies it.
+1. Ask what differs if unsaid. Return the experience sentences that change, each before and after, and the sentences dropped; end your reply and wait for their yes. When none changes, say so in one line and fix it. Never change or drop an agreed sentence silently. Before a fix that undoes an earlier one they did not ask to undo, ask in one line which side loses less for the person who uses the thing and write the answer in design.md.
+2. After the yes change the design, with their words whole in the history, then what you built, and report one line per experience sentence naming what satisfies it.
 3. Look for a hole in what changed, then `show` again: its question says what changed since the one shown before.
 
 ```
@@ -51,7 +51,9 @@ You: The experience changes.
   Before: The table shows five columns: model, effort, quality, time, tokens.
   After: The table shows two columns: model and total.
   Dropped: none.
-  Then I change the page.
+  Is this right?
+Principal: Yes.
+You: change design.md, then the page.
 ```
 
 ## A question that waits

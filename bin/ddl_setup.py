@@ -339,6 +339,7 @@ ice, updates, kept_copy, opencode = (_beside(name) for name in ("ddl_permissions
 SKILLS = ["ddl-protocol", "ddl", "draft", "realize", "reflect", "validate", "commit", "docs", "refactoring", "resonate",
           "turn", "watch", "ice"]
 GATE_MARK = "ddl_gate.py"
+USAGE_MARK = "ddl_usage.py"  # what stands before the person's status line and keeps the plan's weekly usage
 FRAGMENT_WORDS = {"$comment", "description"}  # the adapter's own about its settings file, which a project's copy carries
 # The oldest Python the gate runs under (MINIMUM in tools/ddl_gate.py): install refuses an older one, doctor reports
 # one that runs it or that the hook commands name. This file stays readable by an older one, so that it can say so.
@@ -348,7 +349,7 @@ MINIMUM_PYTHON = (3, 11)
 GATE_FILES = ("ddl_gate.py", "ddl_gate_core.py", "ddl_run.py")
 # Beside them what `/ice` reads with, the VERSION file, which the gate reads to record the DDL version a conversation ran, field_notes.json
 # (the fixes the gate tells a person about) and RELEASE (the newest release tag; the build writes none without a tag).
-HOOK_FILES = GATE_FILES + ("ddl_ice.py", "VERSION", "field_notes.json", "RELEASE")
+HOOK_FILES = GATE_FILES + ("ddl_ice.py", "ddl_usage.py", "VERSION", "field_notes.json", "RELEASE")
 OPTIONAL_HOOK_FILES = ("RELEASE",)
 # The first line of a file DDL installs as a copy: a comment in TOML and in Python.
 COPY_MARK = b"# DDL's installed copy: the next DDL install overwrites this file."
@@ -367,6 +368,7 @@ EVERY_PROJECT = {
     "attribution.commit": "commits carry no attribution line",
     "attribution.pr": "pull requests carry none",
     "attribution.sessionUrl": "no link to the session",
+    "statusLine": "also keeps the plan's weekly usage and still shows what it showed",
 }
 # The line that makes a directory a DDL project (MARKERS in tools/ddl_gate_core.py), and each host's own instruction
 # files that can carry it (HOST_FILES there).
@@ -390,6 +392,7 @@ RUNTIMES = {
                   "agents/worker.md": "dist/claude/.claude/agents/worker.md",
                   **{f"hooks/{n}": f"dist/claude/.claude/hooks/{n}" for n in HOOK_FILES}},
         "settings": "settings.json",
+        "statusline": True,  # the host hands its status line the plan's usage
         "ice": "hosts/claude/ice.json",
         "fragment": "dist/claude/.claude/settings.json",
         "rewrite": ('"$CLAUDE_PROJECT_DIR"/.claude/hooks/ddl_gate.py', '"$HOME"/.claude/hooks/ddl_gate.py'),
@@ -705,7 +708,8 @@ def fragment_for(rt, python=None):
     """The adapter's settings with the hook commands rewritten for the user level; read from dist/ when
     it is built, otherwise generated in memory (uninstall needs no dist/). With `python`, each command
     begins with that interpreter's path where the adapter's begins with `python3`. On Windows a Codex hook gets its
-    `commandWindows` too."""
+    `commandWindows` too. Where the host has a status line, `statusLine.command` is what DDL puts before the
+    person's (with_usage): the user level's alone, since a project's own settings would override the person's."""
     path = ROOT / rt["fragment"]
     if path.is_file():
         data = load_json(path)
@@ -724,6 +728,9 @@ def fragment_for(rt, python=None):
                     hook["command"] = shlex.quote(python) + hook["command"][len("python3"):]
     data.pop("$comment", None)
     data.pop("description", None)
+    if rt.get("statusline") and os.name != "nt":  # on Windows the host may hand the line to PowerShell, which reads it otherwise
+        script = new.replace(GATE_MARK, USAGE_MARK)
+        data["statusLine"] = {"type": "command", "command": f"{shlex.quote(python) if python else 'python3'} {script}"}
     return data
 
 
@@ -801,6 +808,60 @@ def ddl_groups(settings):
             if isinstance(groups, list)} if isinstance(hooks, dict) else {}
 
 
+# One word as the shell reads it, and a status line command that begins with DDL's part: the interpreter, the path
+# of ddl_usage.py, and what follows them. Where that program cannot run (DDL's folder is gone), `cat` hands the person's
+# line what it would have got without DDL.
+WORD = r"""(?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+"""
+USAGE_COMMAND = re.compile(rf"(?:{{ )?({WORD}) ({WORD})( > /dev/null| \|\| cat; }} \| .*)", re.S)
+USAGE_ALONE, USAGE_BEFORE = " > /dev/null", " || cat; } | "
+
+
+def usage_parts(status):
+    """(interpreter, path of ddl_usage.py, the rest) of the command of a `statusLine` value that begins with DDL's
+    prefix, whichever interpreter and whose hooks directory it names; None for any other value."""
+    command = status.get("command") if isinstance(status, dict) else None
+    match = USAGE_COMMAND.fullmatch(command) if isinstance(command, str) else None
+    if not match:
+        return None
+    try:
+        words = shlex.split(match.group(2))
+    except ValueError:
+        return None
+    installed = len(words) == 1 and pathlib.PurePosixPath(words[0]).parts[-2:] == ("hooks", USAGE_MARK)
+    return match.groups() if installed else None
+
+
+def with_usage(settings, prefix):
+    """The `statusLine` of settings with `prefix` before the person's command, which shows what it showed; where there
+    is no status line, one that keeps the usage and shows nothing. An older prefix is renewed and the rest stays. None
+    for a value DDL cannot stand before."""
+    if "statusLine" not in settings:
+        return {"type": "command", "command": prefix + USAGE_ALONE}
+    status = settings["statusLine"]
+    command = status.get("command") if isinstance(status, dict) and status.get("type") == "command" else None
+    if not isinstance(command, str) or not command.strip():
+        return None
+    parts = usage_parts(status)
+    if parts:
+        return dict(status, command=("" if parts[2] == USAGE_ALONE else "{ ") + prefix + parts[2])
+    end = "\n)" if "#" in command or "<<" in command else " )"  # a comment or a here-document's end takes its line whole
+    return dict(status, command=f"{{ {prefix}{USAGE_BEFORE}( {command}{end}")
+
+
+def without_usage(status):
+    """A `statusLine` value without DDL's prefix: the person's command character for character, None for the value DDL
+    added where there was none, and `status` itself where it holds no prefix."""
+    parts = usage_parts(status)
+    if not parts:
+        return status
+    if parts[2] == USAGE_ALONE:
+        return None
+    theirs = parts[2][len(USAGE_BEFORE):]
+    if theirs.startswith("( ") and theirs.endswith((" )", "\n)")):
+        theirs = theirs[2:-2]
+    return dict(status, command=theirs)
+
+
 def merge(settings, frag):
     """Return (merged, notes). Existing keys are kept; DDL's hooks are replaced (without_ddl)."""
     out = json.loads(json.dumps(settings))
@@ -824,6 +885,12 @@ def merge(settings, frag):
             attr[key] = value
         elif attr[key] != value:
             notes.append(f"attribution.{key} is {attr[key]!r}, DDL expects {value!r} (kept)")
+    if "statusLine" in frag:
+        status = with_usage(out, frag["statusLine"]["command"])
+        if status is None:
+            notes.append("statusLine runs no command DDL can stand before (kept): the plan's weekly usage is not read")
+        else:
+            out["statusLine"] = status
     return out, notes
 
 
@@ -849,9 +916,17 @@ def before_ddl(path):
 def unmerge(settings, frag, before=None):
     """settings without DDL's entries, as they are where DDL is not wired into them (is_wired). An entry whose JSON
     type is not the one DDL writes holds nothing of DDL's: it is left as it is, so only what DDL installed is removed.
-    A value DDL writes that stood in `before` (before_ddl) already is the person's and stays."""
+    A value DDL writes that stood in `before` (before_ddl) already is the person's and stays. DDL's prefix of the status
+    line says itself whose it is, and goes with or without hooks: the file it runs goes too."""
     before = before or {}
     out = json.loads(json.dumps(settings))
+    if "statusLine" in frag and "statusLine" in out:
+        status = without_usage(out["statusLine"])
+        if status is not out["statusLine"]:
+            if status is None:
+                del out["statusLine"]
+            else:
+                out["statusLine"] = status
     if not is_wired(settings):
         return out
     hooks = section(out, "hooks")
@@ -913,6 +988,12 @@ def merged_state(settings, frag):
     for key, value in frag.get("attribution", {}).items():
         got = section(settings, "attribution").get(key)
         (present if got == value else differing if got is not None else missing).append(f"attribution.{key}")
+    if "statusLine" in frag:
+        wanted = command_interpreter(frag["statusLine"]["command"])[1]
+        parts = usage_parts(settings.get("statusLine"))
+        where = differing if with_usage(settings, frag["statusLine"]["command"]) is None else \
+            present if parts and parts[1] == wanted else missing
+        where.append(f"statusLine ({USAGE_MARK})")
     return present, missing, differing
 
 
@@ -1486,6 +1567,8 @@ def cmd_install(args, report):
             report.info(n)
         shared = [f"{part}.{name}" for part in ("env", "attribution") for name, value in fragment.get(part, {}).items()
                   if merged[part][name] == value]  # a value of the person's own was kept and is not DDL's doing
+        if "statusLine" in fragment and usage_parts(merged.get("statusLine")):
+            shared.append("statusLine")
         if shared:
             report.info(f"settings in {pretty(settings_path)} that reach every project, also one without DDL: "
                         + ", ".join(f"{name} ({EVERY_PROJECT.get(name, 'set by DDL')})" for name in shared))

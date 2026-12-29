@@ -19,7 +19,7 @@ class MergeAnswerStandsTest(unittest.TestCase):
         self.addCleanup(project.close)
         out = project.prepare(kind="plan", card=project.proposed("card/12-idea", "The idea works."),
                               grant=walk.mandate(["src/**", *walk.NOTES], ["test", "commit", "pr"]))
-        record = project.principal_answers(out, "進める")
+        record = project.principal_answers(out, "いいね")
         run = project.lead_run(out["reportId"], record)
         answered = project.commit_on("card/12-idea", {"src/app.py": "print('Idea')\n"}, "Build the idea")
         project.git("checkout", "-q", "main")
